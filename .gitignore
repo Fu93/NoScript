@@ -1,0 +1,26 @@
+node_modules/
+out/
+dist/
+*.log
+.DS_Store
+test-results/
+playwright-report/
+.freebuff/
+*.tsbuildinfo
+
+# ZCode 的 AI session 產物(計畫草稿等):不是專案原始碼
+.zcode/
+
+# UI 稽核產物(每次執行重新產生)
+docs/audit/
+
+# 稽核用的假裝置 fixture(產生物,由 npm run make-audio-fixture 產生)
+fixtures/audit/
+
+# 一次性 UI 目檢的捕掃產物(每次重新產生,不進版控)
+tmp-ui-audit/
+
+# 第四輪「親自用一遍」的旅程產物(69MB 截圖 + 量測 JSON)。
+# 與上一項同性質:一次性的觀察記錄,證據與結論都已寫進 docs/UX_FINDINGS.md,
+# 原始檔不進版控(每次重新產生,而且體積會隨截圖數量失控)。
+tmp-ux/

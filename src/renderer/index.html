@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      CSP。三個 `app:` 不是裝飾,少了任一個**只有安裝版會壞**:
+
+      - script-src:mediapipe 的 wasm glue(`vision_wasm_internal.js`)是
+        FilesetResolver 用 <script> 載入的,不是 fetch。少了 `app:` 就是
+        「Loading the script … violates the following CSP directive:
+        script-src」,而錯誤一路冒到 UI 變成「攝影機不可用（error）」——
+        把一個載入政策問題講成硬體問題。
+      - connect-src:wasm 二進位與 .task 模型是 fetch 來的(頁面以 file://
+        載入,Chromium 拒絕 file: 的 fetch,所以它們在 app:// bundle 底下)。
+        而 `*` 只匹配網路 scheme(http/https/ws/wss)或與文件同 scheme 的來源
+        —— 自訂的 `app:` **必須明確列出**。少了它,renderer 收到
+        `TypeError: Failed to fetch`,而 main 那一邊量到 200,main.log 一行錯都沒有。
+      - media-src:錄影完成預覽是 `<video src="app://rec/…">`。這條 directive
+        原本不存在,所以由 default-src 'self' 接管 —— 那是連 `blob:` 都不允許的
+        (實測的違規:media-src ← app、media-src ← blob),兩種來源的預覽在
+        安裝版都播不出來。'self' 保留是為了不退步,blob: 是舊路徑的預覽來源。
+
+      dev 不受影響:那裡是 http,上述全部被 `*` 與同源涵蓋。
+      e2e 受影響:它載入的是**建置產物**(file://),所以這三個 directive
+      在 e2e/稽核裡就是安裝版的形狀 —— app-origin.spec.ts 因此量得到這個缺陷。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: app:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src * app:; media-src 'self' blob: app:"
+    />
+    <title>AI 提詞機</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

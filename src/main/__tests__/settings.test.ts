@@ -1,0 +1,269 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DEFAULT_SETTINGS } from '@shared/types'
+import {
+  consumeSettingsLoadFallback,
+  createSettingsThrottle,
+  deepMerge,
+  flushSettingsSave,
+  loadSettings,
+  loadSettingsFrom,
+  mergeLoadedSettings,
+  saveSettingsThrottled,
+  writeSettingsFileAtomic
+} from '../settings'
+import { adaptiveRescueTimeout } from '../context-engine/rescueAdaptation'
+
+// 第十輪的測試要走真的 saveSettings/loadSettings —— 它們經 electron 的
+// app.getPath('userData') 定位。vi.hoisted:factory 會被提升到 const 之前,
+// 共用的目錄必須在提升階段就存在(closePromptRace.test 是同一個解法)。
+const e = vi.hoisted(() => ({ dir: '' }))
+
+vi.mock('electron', () => ({
+  app: { getPath: () => e.dir },
+  dialog: {}
+}))
+
+/**
+ * 這一組測試的存在理由:載入設定時曾經有一個 stripVolatileOverlay(),
+ * 會把 `compact` / `lensMode` 從落盤內容裡刪掉(理由是「那只是上次關閉前的
+ * 暫態 UI 狀態」)。實際後果是使用者每天都要重按一次「收合成藥丸」。
+ *
+ * 形態是使用者刻意選的顯示方式。測試在這裡把「它必須存活」變成契約,
+ * 避免下一個人又覺得那兩個旗標「髒髒的」而「清理」掉。
+ */
+describe('mergeLoadedSettings', () => {
+  it('compact / lensMode 必須跨啟動保留', () => {
+    const saved = JSON.stringify({ overlay: { compact: true, lensMode: false } })
+    const loaded = mergeLoadedSettings(saved)
+    expect(loaded.overlay.compact).toBe(true)
+    expect(loaded.overlay.lensMode).toBe(false)
+  })
+
+  it('貼鏡模式同樣保留(它不是「先還原成展開」再進去的過渡狀態)', () => {
+    const loaded = mergeLoadedSettings(JSON.stringify({ overlay: { lensMode: true } }))
+    expect(loaded.overlay.lensMode).toBe(true)
+  })
+
+  it('展開尺寸仍隨設定落盤 —— 藥丸不會把它覆蓋掉', () => {
+    // 藥丸的視窗尺寸 (460x56) 不寫回 width/height:
+    // 那兩個值代表「退出藥丸時要還原到多大」,被覆蓋就會展開成一顆藥丸。
+    const loaded = mergeLoadedSettings(JSON.stringify({ overlay: { compact: true, width: 720, height: 260 } }))
+    expect(loaded.overlay.width).toBe(720)
+    expect(loaded.overlay.height).toBe(260)
+  })
+
+  it('缺少的欄位回退到預設值(舊版 settings.json 不會讓新欄位變 undefined)', () => {
+    const loaded = mergeLoadedSettings('{}')
+    expect(loaded.overlay.width).toBe(DEFAULT_SETTINGS.overlay.width)
+    expect(loaded.overlay.compact).toBe(DEFAULT_SETTINGS.overlay.compact)
+  })
+
+  it('壞掉的 JSON 由呼叫端處理(mergeLoadedSettings 本身拋錯,loadSettings 會 catch)', () => {
+    expect(() => mergeLoadedSettings('{ not json')).toThrow()
+  })
+
+  it('深層欄位(main 用 deepMerge)不會整顆被覆蓋', () => {
+    const loaded = mergeLoadedSettings(JSON.stringify({ hotkeys: { panicRescue: 'F9' } }))
+    expect(loaded.hotkeys.panicRescue).toBe('F9')
+    // 同一層的其他熱鍵要保留預設值,不能因為 patch 只帶一個欄位就整層換掉
+    expect(loaded.hotkeys.toggleOverlay).toBe(DEFAULT_SETTINGS.hotkeys.toggleOverlay)
+  })
+})
+
+describe('deepMerge', () => {
+  it('undefined 不覆蓋既有值(IPC patch 只帶部分欄位時的行為)', () => {
+    const merged = deepMerge({ a: 1, b: 2 }, { a: undefined })
+    expect(merged).toEqual({ a: 1, b: 2 })
+  })
+
+  it('非物件值直接取代', () => {
+    expect(deepMerge({ a: 1 }, { a: 5 })).toEqual({ a: 5 })
+  })
+})
+
+/**
+ * P3 的救援時間預算是**跨場次學習**的:樣本存在 settings.personal 裡,而它只有在
+ * 「落盤 → 下次啟動載回來」成立時才有意義 —— 只在記憶體裡累積的樣本,等於每次
+ * 重開 App 都從零開始:功能看起來有,實際上永遠不生效(與 compact/lensMode 同一課)。
+ */
+describe('救援延遲樣本(settings.personal.rescue)', () => {
+  it('樣本與供應商跨啟動保留', () => {
+    const saved = JSON.stringify({ personal: { rescue: { providerId: 'groq', samples: [900, 1100, 1400] } } })
+    const loaded = mergeLoadedSettings(saved)
+    expect(loaded.personal.rescue).toEqual({ providerId: 'groq', samples: [900, 1100, 1400] })
+  })
+
+  it('陣列是取代而不是合併,空樣本也不會被預設值填回來', () => {
+    const loaded = mergeLoadedSettings(
+      JSON.stringify({ personal: { rescue: { providerId: 'ollama', samples: [] } } })
+    )
+    expect(loaded.personal.rescue?.samples).toEqual([])
+  })
+
+  it('載回來的樣本真的會放寬下一場的救援預算(落盤 → 行為,端到端)', () => {
+    const loaded = mergeLoadedSettings(
+      JSON.stringify({ personal: { rescue: { providerId: 'groq', samples: [900, 950, 1000, 2000] } } })
+    )
+    const samples = loaded.personal.rescue?.samples ?? []
+    // Groq 的基準是 900ms;p75×1.5 會把它放寬(只放寬、有 4 秒上限)
+    expect(adaptiveRescueTimeout(900, samples)).toBeGreaterThan(900)
+    expect(adaptiveRescueTimeout(900, samples)).toBeLessThanOrEqual(4000)
+  })
+})
+
+/**
+ * 第十輪(資料/生命週期視角):settings.json 的「寫入 → 退出 → 重啟」三條路。
+ *
+ * 對應 e2e 探針 P1/P2/P3 的單元側:探針驗整條路徑(有 500ms 計時性質),
+ * 這裡驗狀態機本身(fake timer,確定性)。每個缺陷各有一條會在「修法被拿掉時」
+ * 轉紅的斷言:
+ *   - 原子寫入被改回直寫 → 「舊檔完好」紅;
+ *   - flush 只清 timer 不落盤 → 「立刻落盤」紅;
+ *   - 回退不再產生說明 → 「settings.json 讀取失敗」紅。
+ */
+describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
+  const dirs: string[] = []
+  const freshDir = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'settings-t9-'))
+    dirs.push(d)
+    e.dir = d
+    mkdirSync(join(d, 'logs'), { recursive: true })
+    return d
+  }
+  // 模組層節流是共享的:每個測試前先排乾,不讓上一筆 pending 滲進下一個目錄
+  beforeEach(() => {
+    flushSettingsSave()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  afterAll(() => {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true })
+  })
+
+  describe('writeSettingsFileAtomic —— 寫入失敗時舊檔必須完好', () => {
+    it('成功:內容正確、沒有 .tmp 殘留', () => {
+      const dir = freshDir()
+      const file = join(dir, 'settings.json')
+      writeSettingsFileAtomic(file, '{"a":1}')
+      expect(readFileSync(file, 'utf-8')).toBe('{"a":1}')
+      expect(existsSync(`${file}.tmp`)).toBe(false)
+    })
+
+    it('寫入失敗(tmp 路徑被佔)時拋錯,舊檔一個位元組都不能變', () => {
+      const dir = freshDir()
+      const file = join(dir, 'settings.json')
+      writeSettingsFileAtomic(file, '{"old":true}')
+      mkdirSync(`${file}.tmp`) // 把 tmp 位置變成目錄 → writeFileSync 必然失敗
+      expect(() => writeSettingsFileAtomic(file, '{"new":true}')).toThrow()
+      expect(readFileSync(file, 'utf-8')).toBe('{"old":true}')
+      rmSync(`${file}.tmp`, { recursive: true, force: true })
+    })
+  })
+
+  describe('createSettingsThrottle —— flush 決定「退出前最後一筆」的生死', () => {
+    it('flush:立刻落盤、取消 timer,之後不再重複寫', () => {
+      vi.useFakeTimers()
+      const writes: unknown[] = []
+      const th = createSettingsThrottle((s) => {
+        writes.push(s)
+      })
+      const a = structuredClone(DEFAULT_SETTINGS)
+      th.schedule(a)
+      expect(th.pending()).toBe(true)
+      th.flush()
+      expect(writes).toEqual([a])
+      expect(th.pending()).toBe(false)
+      vi.advanceTimersByTime(1_000)
+      expect(writes, 'flush 之後 timer 必須已取消,不能寫第二次').toHaveLength(1)
+    })
+
+    it('trailing:連續排程只寫一次,且是最新的一份', () => {
+      vi.useFakeTimers()
+      const writes: unknown[] = []
+      const th = createSettingsThrottle((s) => {
+        writes.push(s)
+      })
+      const first = structuredClone(DEFAULT_SETTINGS)
+      const second = structuredClone(DEFAULT_SETTINGS)
+      second.stt.language = 'ja'
+      th.schedule(first)
+      vi.advanceTimersByTime(400)
+      th.schedule(second) // 重設 timer:400ms 那次不該先寫
+      vi.advanceTimersByTime(500)
+      expect(writes).toEqual([second])
+    })
+
+    it('沒有 pending 的 flush 是 no-op(不寫、不拋)', () => {
+      const writes: unknown[] = []
+      const th = createSettingsThrottle((s) => {
+        writes.push(s)
+      })
+      expect(() => th.flush()).not.toThrow()
+      expect(writes).toHaveLength(0)
+    })
+  })
+
+  describe('will-quit 的沖刷(走真的 saveSettings)', () => {
+    it('flushSettingsSave 把 pending 立刻寫進磁碟', () => {
+      const dir = freshDir()
+      const s = structuredClone(DEFAULT_SETTINGS)
+      s.stt.language = 'ja'
+      saveSettingsThrottled(s)
+      expect(existsSync(join(dir, 'settings.json')), '節流視窗內還沒落盤').toBe(false)
+      flushSettingsSave()
+      const onDisk = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf-8')) as {
+        stt: { language: string }
+      }
+      expect(onDisk.stt.language, '退出沖刷後最後一筆必須在磁碟上').toBe('ja')
+    })
+
+    it('落盤失敗(tmp 被佔):flush 不拋出、舊檔完好、WARN 進主日誌', () => {
+      const dir = freshDir()
+      const file = join(dir, 'settings.json')
+      writeFileSync(file, '{"old":true}', 'utf-8')
+      mkdirSync(`${file}.tmp`) // 磁碟滿的替身:寫入必然失敗
+      saveSettingsThrottled(structuredClone(DEFAULT_SETTINGS))
+      expect(() => flushSettingsSave(), '失敗不能同步 throw(uncaughtException = 退出)').not.toThrow()
+      expect(readFileSync(file, 'utf-8'), '舊檔必須完好').toBe('{"old":true}')
+      const log = readFileSync(join(dir, 'logs', 'main.log'), 'utf-8')
+      expect(log, '落盤失敗必須留痕(原本 console.error 進不了 main.log)').toContain('設定落盤失敗')
+      rmSync(`${file}.tmp`, { recursive: true, force: true })
+    })
+  })
+
+  describe('loadSettingsFrom 與回退留痕', () => {
+    it('壞 JSON → 預設值 + fallback 說明', () => {
+      const r = loadSettingsFrom(() => '{ not json')
+      expect(r.settings.stt.language).toBe(DEFAULT_SETTINGS.stt.language)
+      expect(r.fallback).toBeTruthy()
+    })
+
+    it('讀取拋錯(檔案不見) → 預設值 + fallback 說明', () => {
+      const r = loadSettingsFrom(() => {
+        throw new Error('ENOENT')
+      })
+      expect(r.settings).toEqual(DEFAULT_SETTINGS)
+      expect(r.fallback).toContain('ENOENT')
+    })
+
+    it('好檔 → 預設值疊上內容、fallback 為 null', () => {
+      const r = loadSettingsFrom(() => JSON.stringify({ stt: { language: 'ja' } }))
+      expect(r.settings.stt.language).toBe('ja')
+      expect(r.fallback).toBeNull()
+    })
+
+    it('真實路徑:壞檔 → 說明帶「settings.json 讀取失敗」,consume 單次取出', () => {
+      const dir = freshDir()
+      writeFileSync(join(dir, 'settings.json'), '{ not json', 'utf-8')
+      const loaded = loadSettings()
+      expect(loaded.stt.language, '回退到預設值(這一半原本就對)').toBe(DEFAULT_SETTINGS.stt.language)
+      const msg = consumeSettingsLoadFallback()
+      expect(msg, '這句話是 e2e 探針 P2 在 main.log 裡找的同一句').toContain('settings.json 讀取失敗')
+      expect(consumeSettingsLoadFallback(), '單次取出:同一筆不能重複報導').toBeNull()
+    })
+  })
+})

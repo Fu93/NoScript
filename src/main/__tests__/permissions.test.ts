@@ -1,0 +1,159 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * permissions.test.ts — 權限白名單(P2-10)。
+ *
+ * 為什麼這組測試重要:Electron **沒有**自訂 handler 時的預設是**核准所有權限請求**。
+ * 也就是說「我們沒有寫 handler」與「我們寫了 handler 而且它全部拒絕」在行為上
+ * 一模一樣,只有在「有人要求一個不該給的權限」時才分得出來 —— 而那正是這裡
+ * 要窮舉的方向:每一種不該給的權限都必須被拒,而且拒絕要有痕跡。
+ *
+ * vi.hoisted 是必要的:vi.mock 的 factory 會被提升到 import 之前執行,
+ * 直接引用下面的 const 會踩到 TDZ(同 appProtocol.test.ts 的說明)。
+ */
+const h = vi.hoisted(() => ({
+  request: vi.fn(),
+  check: vi.fn(),
+  log: vi.fn()
+}))
+
+vi.mock('electron', () => ({
+  session: {
+    defaultSession: {
+      setPermissionRequestHandler: h.request,
+      setPermissionCheckHandler: h.check
+    }
+  }
+}))
+// 拒絕要落進主日誌 —— 不 mock 的話它會真的去碰 app.getPath('userData')。
+vi.mock('../logging', () => ({ logMain: h.log }))
+
+import {
+  ALLOWED_PERMISSIONS,
+  __resetPermissionDenialLog,
+  decidePermission,
+  installPermissionHandlers
+} from '../permissions'
+
+/** 測試用的「自己的頁面」判斷:不用真的 electron,規則由 appUrl.test.ts 守。 */
+const isAppUrl = (url: string): boolean => url.startsWith('file:///C:/app/out/renderer/index.html')
+const appPage = 'file:///C:/app/out/renderer/index.html#overlay'
+const foreignPage = 'https://evil.example/'
+
+describe('decidePermission —— 白名單是唯一的入口', () => {
+  it('產品真的用到的兩項,來自自己的頁面時准', () => {
+    for (const p of ['media', 'display-capture']) {
+      expect(decidePermission({ permission: p, pageUrl: appPage, isAppUrl }).grant, p).toBe(true)
+    }
+  })
+
+  it('不該給的權限一律拒絕 —— 即使請求來自我們自己的頁面', () => {
+    // 這一條就是「關掉 Electron 的預設全准」的全部意義:清單外的答案永遠是 no。
+    for (const p of [
+      'notifications',
+      'geolocation',
+      'fullscreen',
+      'openExternal',
+      'pointerLock',
+      'midi',
+      'midiSysex',
+      'idle-detection',
+      'unknown',
+      'clipboard-read',
+      'window-management',
+      'hid',
+      'serial',
+      'usb'
+    ]) {
+      const d = decidePermission({ permission: p, pageUrl: appPage, isAppUrl })
+      expect(d.grant, `${p} 不該被核准`).toBe(false)
+      // 理由要說出是「哪一項」—— 否則日誌只有一句「被拒絕」,
+      // 而白名單漏了一項時分不出是哪一項。
+      expect(d.reason).toContain(p)
+    }
+  })
+
+  it('媒體權限來自別人的頁面時拒絕(這是白名單的第二半)', () => {
+    const d = decidePermission({ permission: 'media', pageUrl: foreignPage, isAppUrl })
+    expect(d.grant).toBe(false)
+    expect(d.reason).toContain(foreignPage)
+  })
+
+  it('不知道來源時拒絕,不是預設放行', () => {
+    // webContents 已死或不存在時 pageUrl 是空字串。空字串比對任何前綴都會是
+    // false,所以這裡的拒絕其實是「來源檢查」順手做到的 —— 但那一層依賴
+    // 不太明顯,所以明寫成一條理由。
+    const d = decidePermission({ permission: 'media', pageUrl: '', isAppUrl })
+    expect(d.grant).toBe(false)
+    expect(d.reason).toContain('不知道')
+  })
+
+  it('白名單本身要小:多一項就是多一條要維護與測試的路', () => {
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['display-capture', 'media'])
+  })
+})
+
+describe('installPermissionHandlers —— 兩個 handler 都要裝', () => {
+  beforeEach(() => {
+    h.request.mockReset()
+    h.check.mockReset()
+    h.log.mockReset()
+    __resetPermissionDenialLog()
+    installPermissionHandlers(isAppUrl)
+  })
+
+  const requestHandler = (): ((wc: unknown, permission: string, cb: (ok: boolean) => void) => void) =>
+    h.request.mock.calls[0][0] as never
+  const checkHandler = (): ((wc: unknown, permission: string) => boolean) => h.check.mock.calls[0][0] as never
+  const wcWith = (url: string): unknown => ({ isDestroyed: () => false, getURL: () => url })
+
+  it('請求 handler 對白名單內/外的答案不同', () => {
+    const cb = vi.fn()
+    requestHandler()(wcWith(appPage), 'media', cb)
+    expect(cb).toHaveBeenLastCalledWith(true)
+    requestHandler()(wcWith(appPage), 'geolocation', cb)
+    expect(cb).toHaveBeenLastCalledWith(false)
+  })
+
+  it('檢查 handler 也裝了(只裝請求那一半時,navigator.permissions.query 仍是預設的「有」)', () => {
+    // 這是這一條存在的原因:兩個 handler 管的是不同的問題,
+    // 而漏掉後者在功能上完全看不出來。
+    expect(h.check).toHaveBeenCalledTimes(1)
+    expect(checkHandler()(wcWith(appPage), 'media')).toBe(true)
+    expect(checkHandler()(wcWith(appPage), 'notifications')).toBe(false)
+  })
+
+  it('視窗已死時拒絕,不是丟例外(權限檢查會在任何頁面上被呼叫)', () => {
+    const dead = { isDestroyed: () => true, getURL: () => appPage }
+    expect(() => checkHandler()(dead, 'media')).not.toThrow()
+    expect(checkHandler()(dead, 'media')).toBe(false)
+    const cb = vi.fn()
+    requestHandler()(null, 'media', cb)
+    expect(cb).toHaveBeenCalledWith(false)
+  })
+
+  it('拒絕會留下痕跡 —— 而且同一個權限只記一次', () => {
+    // 去重的理由:被拒絕的權限是靜態事實,而校準/練習會反覆要麥克風。
+    // 不去重時,「白名單漏了 media」會寫出幾百行相同的拒絕,把線索沖掉。
+    const cb = vi.fn()
+    requestHandler()(wcWith(appPage), 'geolocation', cb)
+    requestHandler()(wcWith(appPage), 'geolocation', cb)
+    requestHandler()(wcWith(appPage), 'geolocation', cb)
+    expect(h.log).toHaveBeenCalledTimes(1)
+    expect(String(h.log.mock.calls[0][1])).toContain('geolocation')
+  })
+
+  it('核准**不**寫日誌(每次麥克風啟動都寫一行會把日誌洗掉)', () => {
+    const cb = vi.fn()
+    requestHandler()(wcWith(appPage), 'media', cb)
+    checkHandler()(wcWith(appPage), 'media')
+    expect(h.log).not.toHaveBeenCalled()
+  })
+
+  it('不同權限各自記一次(去重是逐權限,不是整體只記一筆)', () => {
+    const cb = vi.fn()
+    requestHandler()(wcWith(appPage), 'geolocation', cb)
+    requestHandler()(wcWith(appPage), 'notifications', cb)
+    expect(h.log).toHaveBeenCalledTimes(2)
+  })
+})
