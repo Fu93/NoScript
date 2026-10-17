@@ -1299,6 +1299,11 @@ export default function OverlayApp(): JSX.Element {
           onMouseOut={offToolbarPointer}
           onFocus={onToolbarPointer}
           onBlur={offToolbarPointer}
+          // 垂直滾輪 → 水平捲動:壳裡尾端的貼鏡/擷取/穿透只靠一條看不見的細捲軸才到得了。
+          onWheel={(e) => {
+            const el = e.currentTarget
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY
+          }}
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <div className="flex w-max items-center gap-0.5">
@@ -1531,9 +1536,6 @@ export default function OverlayApp(): JSX.Element {
                 </ToolBtn>
               </>
             )}
-            <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
-              <Minimize2 size={13} />
-            </ToolBtn>
             {toolbarTier === 'full' && (
               <>
                 <ToolBtn
@@ -1581,10 +1583,22 @@ export default function OverlayApp(): JSX.Element {
                 </ToolBtn>
               </>
             )}
-            <ToolBtn label="關閉浮層" title={`關閉(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
-              <X size={13} />
-            </ToolBtn>
           </div>
+        </div>
+        {/* 出口釘在捲動壳之外(收合 / 關閉):預設 720 寬時壳內容 626px > 壳 507px,
+            放在壳裡的話這兩顆會被 overflow 切到視窗外(關閉完全看不見、點下去 = 點到視窗外 =「沒反應」)。
+            見 e2e/overlay-exit-reachable.spec.ts。 */}
+        <div
+          data-toolbar-exits="1"
+          className="flex shrink-0 items-center gap-0.5"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
+            <Minimize2 size={13} />
+          </ToolBtn>
+          <ToolBtn label="關閉浮層" title={`關閉(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
+            <X size={13} />
+          </ToolBtn>
         </div>
       </div>
 

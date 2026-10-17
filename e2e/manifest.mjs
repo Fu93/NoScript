@@ -127,6 +127,8 @@ export const BLOCKING_SPECS = [
   // 尺寸、關閉讓浮層隱藏)。讀數那一格同時守「數字與單位一起在」與
   // 「超過可讀帶時顏色等於主題的 warn-300」。
   'overlay-min-size.spec.ts',
+  // 預設 720×260:收合/關閉釘在捲動壳之外、點得到;垂直滾輪帶動水平捲動
+  'overlay-exit-reachable.spec.ts',
   'visual.spec.ts'
 ]
 
