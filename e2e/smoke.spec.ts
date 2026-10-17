@@ -6,6 +6,7 @@
  */
 import { test, expect } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { revealMore } from './helpers/overlayMenu'
 import { launchApp as launchMain } from './helpers/launch'
 
 /**
@@ -130,6 +131,7 @@ test('浮層掉出畫面:自動拉回 + 工具列「置中」按鈕', async () =
     // 真實點擊還要過 Playwright 的 actionability(命中測試)檢查,在滿載時會不穩。
     // 而這裡要驗證的是「按鈕 → preload → IPC → 視窗移動」這條鏈,不是浮層的點擊穿透
     // ——穿透由 setOverlayVisible 處理,另有測試涵蓋。
+    await revealMore(overlayPage)
     await overlayPage.locator('button[title^="浮層置中"]').dispatchEvent('click')
     // 落在工作區內,而不只是「x 座標變正」
     await expect.poll(posOf).toBeGreaterThan(workArea.x - 10)

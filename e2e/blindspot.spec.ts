@@ -8,6 +8,7 @@
  */
 import { test, expect, _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { revealMore } from './helpers/overlayMenu'
 import { LENS_SIZE } from '../src/shared/overlayShapes'
 import type { Server } from 'node:http'
 import http from 'node:http'
@@ -360,6 +361,7 @@ test('校準 + 貼鏡 盲區巡檢', async () => {
       await window.api.setSettings({ overlay: { paceCpm: 240 } })
     })
 
+    await revealMore(overlay)
     await overlay.locator('[title^="貼鏡模式"]').click()
     await overlay.waitForTimeout(1_200)
     // 進貼鏡:設計尺寸(640×170)、lens 工具列存在

@@ -9,6 +9,7 @@
  */
 import { test, expect, _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { revealMore } from './helpers/overlayMenu'
 
 async function launchApp(): Promise<{ app: ElectronApplication; main: Page; overlay: Page }> {
   const app = await electron.launch({
@@ -95,6 +96,7 @@ test('第一次使用者的完整流程', async () => {
     // 5) 穿透單向門:展開 → 開穿透 → 畫面上必須有一句「怎麼出來」 → 隱藏 → 再顯示 → 已解除
     await pill.locator('[title="展開完整面板"]').click()
     await overlay.waitForTimeout(1_200)
+    await revealMore(overlay)
     await overlay.locator('[title^="滑鼠穿透"]').click()
     await overlay.waitForTimeout(400)
     let st = await main.evaluate(() => window.api.getSettings())

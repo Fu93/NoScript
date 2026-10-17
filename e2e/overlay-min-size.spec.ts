@@ -21,7 +21,7 @@
  *                     沒有模式切換/字級/鏡像/貼鏡/主視窗…
  *     compact (400–719) bar 的全部 + 已播/剩餘時間;其餘同上
  *     full    (≥720)  全部控制項都在(含模式切換、字級、鏡像、貼鏡、擷取、穿透、
- *                     置中、主視窗);內容比視窗寬是**現狀**,超出部分靠水平捲動
+ *                     置中、主視窗);常駐的在工具列上,次要的收進「更多」選單(兩者都必須在可見區內)
  *
  *   ⚠️ 刻意**不**斷言「低階級也有一顆它被設計移除的按鈕」—— 上一輪已經在
  *   `audit:deep` 與 `audit:effects` 各踩過一次那種假失敗(形態切換鈕在 bar 級
@@ -65,8 +65,11 @@ const EVERY_TIER = ['語音跟讀', '速度 -', '速度 +', '收合成藥丸', '
  * 這份清單就是「低階級少了什麼」的定義 —— 使用者在小尺寸上要改模式或字級,
  * 得先把浮層拉大(或按設定頁)。它是有意的取捨,不是缺陷。
  */
-const FULL_ONLY = [
-  '模式:',
+/**
+ * full 級的「更多」選單內容(title 前綴)。預設 720 寬時工具列放不下 15 顆,
+ * 次要操作收進選單;選單打開後每一項都必須在視窗內、點得到(見 runTier 的第 4b 段)。
+ */
+const MENU_ONLY = [
   '回到開頭',
   '字體縮小',
   '字體放大',
@@ -78,6 +81,7 @@ const FULL_ONLY = [
   '螢幕擷取隱形',
   '滑鼠穿透'
 ] as const
+const FULL_ONLY = ['模式:', '更多', ...MENU_ONLY] as const
 
 interface TierCase {
   tier: 'bar' | 'compact' | 'full'
@@ -87,38 +91,17 @@ interface TierCase {
   must: readonly string[]
   /**
    * `must` 之中**必須同時在可見區內而且點得到**的那些(title 前綴)。
-   *
-   * 為什麼要分開:full 級的內容(604px)比壳(429px)寬是**現狀** —— 尾端那幾顆
-   * 要在捲動之後才進得了命中區。把它們算進「當下就要點得到」等於用一條不成立
-   * 的承諾去斷言,那不是抓到缺陷,是把設計當成 bug(上一輪已經踩過兩次同型錯誤)。
-   * bar/compact 沒有這個例外:那兩級不存在「看得到但點不到」的按鈕。
+   * 嚴格:每一級都一樣,不再有「full 級尾端要捲動才搆得到」的放行 —— 內容放不下的就收進「更多」選單。
    */
   hittable: readonly string[]
-  /** 這一級是否要在最後驗「捲到最尾端之後,尾端那些真的進得了命中區」(full 的承諾) */
-  tailReachable?: boolean
+  /** 收進「更多」選單的項目(title 前綴);選單打開後逐項驗在視窗內且點得到。bar/compact 沒有選單。 */
+  menu: readonly string[]
   /** 這一級宣告**沒有**的按鈕 —— 設計刻意移除,不是缺陷 */
   absent: readonly string[]
   /** 已播/剩餘時間那一格:bar 刻意沒有它(它是最長的一段文字,先讓位) */
   transport: boolean
   /** 這一級看得到、點得到的那些 —— 只對這些驗「按下去有效果」 */
   clickable: readonly string[]
-  /** 水平捲動是否是這一級的現狀(full 是;bar/compact 不是) */
-  allowHScroll: boolean
-  /**
-   * 按鈕是否允許被「自己那一列的捲軸」切掉幾 px(full 是;bar/compact 不是)。
-   *
-   * 實測(這台機器,200% DPI):full 級的殼自己有水平捲軸,滾軸高度 10px 讓殼的
-   * 盒子比 36px 的工具列高 2px;垂直居中之後整條殼(含 28px 的按鈕)高出列頂
-   * **1px**,被面板的 `overflow-hidden` 切掉。那是**修正前就存在**的事實(不是這
-   * 一輪的分級造成的,這一輪沒動殼的 class),而且邊緣量隨平台/DPI/滾軸樣式而變
-   * (這裡量到 10px,別的機器會是別的值)。在 full 級寫死「必須完全在視窗內」會
-   * 在別的環境上製造假紅燈,所以那一級改成量**看得見的高度**(≥20px)與水平邊界,
-   * 並把真正要防的缺陷(被切到看不到、或被推到水平邊界外)留在會紅的那一側。
-   * 讀數與跟讀那一列的其他文字沒有這個問題:它們矮,完全落在可見區內。
-   * 這個 1px 沒有被修掉 —— 它屬於殼的滾軸高度處理,不在這一輪的範圍(已記在
-   * CHANGELOG 的「仍未被守住的」段)。
-   */
-  allowButtonOverhang: boolean
 }
 
 const TIERS: TierCase[] = [
@@ -128,11 +111,10 @@ const TIERS: TierCase[] = [
     h: 40,
     must: EVERY_TIER,
     hittable: EVERY_TIER,
+    menu: [],
     absent: FULL_ONLY,
     transport: false,
     clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉'],
-    allowHScroll: false,
-    allowButtonOverhang: false
   },
   {
     tier: 'compact',
@@ -140,29 +122,23 @@ const TIERS: TierCase[] = [
     h: 130,
     must: EVERY_TIER,
     hittable: EVERY_TIER,
+    menu: [],
     absent: FULL_ONLY,
     transport: true,
     clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉'],
-    allowHScroll: false,
-    allowButtonOverhang: false
   },
   {
     tier: 'full',
     w: 720,
     h: 260,
-    must: [...EVERY_TIER, ...FULL_ONLY],
-    // 實測在 720×260 的 429px 壳內:模式鈕(最左)、跟讀、速度 ±、回到開頭。
-    // 其餘的(收合 / 貼鏡 / 擷取 / 穿透 / 關閉…)要用水平捲動才進得了可見區。
-    hittable: ['模式:', '語音跟讀', '速度 -', '速度 +', '回到開頭'],
-    tailReachable: true,
+    // 主要操作常駐:跟讀、播放、速度 ±、收合、關閉、模式切換、「更多」。其餘在選單裡(menu)。
+    must: [...EVERY_TIER, '模式:', '更多'],
+    // 嚴格:720×260 下常駐的每一顆都必須完整在可見區內且點得到,不允許水平捲動、不允許被切掉。
+    hittable: [...EVERY_TIER, '模式:', '更多'],
+    menu: MENU_ONLY,
     absent: [],
     transport: true,
-    // 收合/關閉在 720 落在**可見區之外**(工具列內容 604px、壳只有 429px):
-    // 那一級允許水平捲動,所以它們不屬於「看得到又點得到」的那一組。
-    // 模式鈕在最左側,是 full 級**獨有**的那一類裡最穩的位置。
-    clickable: ['速度 +', '速度 -', '模式:逐句短語'],
-    allowHScroll: true,
-    allowButtonOverhang: true
+    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉', '模式:逐句短語'],
   }
 ]
 
@@ -329,17 +305,15 @@ async function runTier(t: TierCase): Promise<void> {
       ).toBeNull()
     }
 
-    // ── 3. 捲動壳:bar/compact 的內容必須自己縮小;full 允許水平捲動(現狀) ──
+    // ── 3. 捲動壳:bar/compact 的內容必須自己縮小;full 也不允許水平捲動(次要操作已收進「更多」選單) ──
     expect(geo.shell, '找不到工具列的捲動壳(data-toolbar-shell)').not.toBeNull()
-    if (!t.allowHScroll) {
-      expect(
-        geo.shell!.scrollW,
-        `工具列還需要水平捲動(${geo.shell!.scrollW} > ${geo.shell!.clientW})—— ` +
-          '這一級的內容必須自己縮小,捲動救不了看不見的讀數'
-      ).toBeLessThanOrEqual(geo.shell!.clientW + 1)
-      const outside = geo.buttons.filter((b) => !b.inside).map((b) => `${b.title.slice(0, 16)}${JSON.stringify(b.rect)}`)
-      expect(outside, '有按鈕被推到視窗之外(看不到就點不到)').toEqual([])
-    }
+    expect(
+      geo.shell!.scrollW,
+      `工具列還需要水平捲動(${geo.shell!.scrollW} > ${geo.shell!.clientW})—— ` +
+        '這一級的內容必須自己縮小或收進「更多」選單,捲動救不了看不見的按鈕'
+    ).toBeLessThanOrEqual(geo.shell!.clientW + 1)
+    const outside = geo.buttons.filter((b) => !b.inside).map((b) => `${b.title.slice(0, 16)}${JSON.stringify(b.rect)}`)
+    expect(outside, '有按鈕被推到視窗之外(看不到就點不到)').toEqual([])
 
     // ── 4. 這一級宣告要有的每一顆:存在(must)+ 在可見區內且點得到(hittable)──
     for (const want of t.must) {
@@ -354,18 +328,22 @@ async function runTier(t: TierCase): Promise<void> {
         rect.l >= 0 && rect.r <= geo.winW + 0.5,
         `「${want}」被推到可見區的水平邊界之外${JSON.stringify(rect)}(視窗寬 ${geo.winW})`
       ).toBe(true)
-      if (t.allowButtonOverhang) {
-        // 只能被自己那一列的滾軸切掉一點點,不能真的消失在邊界外
-        const visibleH = Math.min(rect.b, geo.winH) - Math.max(rect.t, 0)
-        expect(
-          visibleH,
-          `「${want}」只剩 ${visibleH}px 高 —— 邊緣的裁切只能是工具列自己那一條滾軸的量`
-        ).toBeGreaterThanOrEqual(20)
-        expect(rect.b, `「${want}」整顆在視窗下緣之外${JSON.stringify(rect)}`).toBeLessThanOrEqual(geo.winH + 0.5)
-      } else {
-        expect(btn!.inside, `「${want}」被推到可見區之外${JSON.stringify(rect)}`).toBe(true)
-      }
+      expect(btn!.inside, `「${want}」被推到可見區之外${JSON.stringify(rect)}`).toBe(true)
       expect(btn!.hittable, `「${want}」在可見區內但點不到(被別的元素蓋住或尺寸為 0)`).toBe(true)
+    }
+    // ── 4b. 「更多」選單:打開後每一項都在視窗內、點得到;Esc 關閉 ──
+    if (t.menu.length) {
+      await overlay.locator('[data-more-trigger]').click()
+      await expect(overlay.locator('[data-more-popover]')).toBeVisible()
+      const opened = await measure(overlay)
+      for (const want of t.menu) {
+        const btn = opened.buttons.find((b) => b.title.startsWith(want))
+        expect(btn, `選單裡少了「${want}」`).toBeTruthy()
+        expect(btn!.inside, `選單項「${want}」不在 ${t.w}×${t.h} 的可見區內${JSON.stringify(btn!.rect)}`).toBe(true)
+        expect(btn!.hittable, `選單項「${want}」被別的元素蓋住`).toBe(true)
+      }
+      await overlay.keyboard.press('Escape')
+      await expect(overlay.locator('[data-more-popover]')).toHaveCount(0)
     }
     for (const gone of t.absent) {
       const hits = geo.buttons.filter((b) => b.title.startsWith(gone))
@@ -483,36 +461,6 @@ async function runTier(t: TierCase): Promise<void> {
     expect(colors.readout, `${t.tier} 級:讀數超過可讀帶時必須轉成 warn 色(台上才看得到「你跟不上了」)`).toBe(colors.warn)
     await main.evaluate(() => window.api.setSettings({ overlay: { paceCpm: 240 } }))
 
-    // ── 8. full 的尾巴必須真的搆得到:捲到最尾端之後,先前在可見區外的那幾顆
-    //       要進得了命中區(「存在」不等於「搆得到」—— 這正是這一條存在的理由)──
-    if (t.tailReachable) {
-      const tail = t.must.filter((m) => !t.hittable.includes(m))
-      const end = await overlay.evaluate(() => {
-        const shell = document.querySelector('[data-toolbar-shell="1"]')
-        if (!shell) throw new Error('找不到工具列的捲動壳')
-        shell.scrollLeft = shell.scrollWidth
-        return { scrollLeft: Math.round(shell.scrollLeft), clientW: shell.clientWidth, scrollW: shell.scrollWidth }
-      })
-      expect(end.scrollLeft, 'full 級的工具列捲不動 —— 尾端的控制項就真的沒有入口了').toBeGreaterThan(0)
-      const scrolled = await measure(overlay)
-      const unreachable = tail.filter((m) => {
-        const btn = scrolled.buttons.find((b) => b.title.startsWith(m))
-        if (!btn || !btn.rect) return true
-        // 同一個「看得見的高度」標準(見 allowButtonOverhang 的註解)
-        const visibleH = Math.min(btn.rect.b, scrolled.winH) - Math.max(btn.rect.t, 0)
-        const horizontal = btn.rect.l >= 0 && btn.rect.r <= scrolled.winW + 0.5
-        return !(btn.hittable && horizontal && visibleH >= 20)
-      })
-      expect(
-        unreachable,
-        `full 級捲到最尾端之後仍然搆不到:${unreachable.join(' / ')} —— 它們存在,但使用者沒有辦法按到`
-      ).toEqual([])
-      // 還原捲動位置(不要把後人的畫面留在捲過的狀態)
-      await overlay.evaluate(() => {
-        const shell = document.querySelector('[data-toolbar-shell="1"]')
-        if (shell) shell.scrollLeft = 0
-      })
-    }
   } finally {
     await app.close().catch(() => undefined)
   }

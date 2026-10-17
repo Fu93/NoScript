@@ -36,6 +36,8 @@ import { PhraseVisuals } from '../lib/teleprompter/constants'
 import { effectiveEngineRate } from '../lib/calibration'
 import { useTeleprompterEngine } from './useTeleprompterEngine'
 import { useFollowMode } from './useFollowMode'
+import { MoreMenu } from './MoreMenu'
+import type { MoreMenuItem } from './MoreMenu'
 import { LENS_SIZE, useMorph } from './useMorph'
 import {
   bottomBarOwnerOf,
@@ -986,22 +988,27 @@ export default function OverlayApp(): JSX.Element {
             </>
           )}
         </div>
-        <button
-          onClick={playing ? controls.pause : controls.play}
-          title={playing ? `暫停(${playKey})` : `播放(${playKey})`}
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
-          {playing ? <Pause size={13} /> : <Play size={13} />}
-        </button>
-        <button
-          onClick={exitCompact}
-          title="展開完整面板"
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
-          <Maximize2 size={12} />
-        </button>
+        {/* 兩顆按鈕包在 no-drag 的 div 裡(與展開態工具列同一個寫法:app-region 掛在容器上)。
+            真正讓藥丸「真實滑鼠點不到」的元兇是 .lg-rim::after,見 global.css 該規則的說明。 */}
+        <div className="flex shrink-0 items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <button
+            onClick={playing ? controls.pause : controls.play}
+            title={playing ? `暫停(${playKey})` : `播放(${playKey})`}
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            {playing ? <Pause size={13} /> : <Play size={13} />}
+          </button>
+          <button
+            onClick={exitCompact}
+            title="展開完整面板"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            <Maximize2 size={12} />
+          </button>
+
+        </div>
       </div>
     )
   }
@@ -1203,6 +1210,96 @@ export default function OverlayApp(): JSX.Element {
    */
   const toolbarTier = toolbarTierOf(winW)
 
+  // 「更多」選單的內容:次要操作(外觀 / 視窗與形態)。主要操作留在工具列上。
+  // title 與舊工具列按鈕逐字相同(e2e 與稽核以 title 前綴定位)。
+  const moreItems: MoreMenuItem[] = [
+    ...(isBullet
+      ? []
+      : [
+          {
+            id: 'restart',
+            label: '回到開頭',
+            title: '回到開頭',
+            icon: <span className="text-[12px] font-bold leading-none">↺</span>,
+            onSelect: controls.restart,
+          },
+        ]),
+    {
+      id: 'font-down',
+      label: '字體縮小',
+      title: '字體縮小',
+      icon: <span className="text-[11px] font-bold leading-none">A-</span>,
+      onSelect: () => void patchOverlay({ fontSize: Math.max(16, o.fontSize - 2) }),
+    },
+    {
+      id: 'font-up',
+      label: '字體放大',
+      title: '字體放大',
+      icon: <span className="text-[13px] font-bold leading-none">A+</span>,
+      onSelect: () => void patchOverlay({ fontSize: Math.min(72, o.fontSize + 2) }),
+    },
+    {
+      id: 'mirror',
+      label: '鏡像',
+      title: '鏡像(提詞器反射罩用)',
+      icon: <FlipHorizontal2 size={13} />,
+      active: o.mirror,
+      onSelect: setMirror,
+    },
+    {
+      id: 'recenter',
+      label: '浮層置中',
+      title: '浮層置中(找不到浮層時按這裡)',
+      icon: <Crosshair size={13} />,
+      onSelect: () => void window.api.recenterOverlay(),
+    },
+    // 叫回主視窗:主視窗關閉後,這條浮層可能就是 App 的全部(見 UX_FINDINGS 第三輪 P0-2)。
+    // title 一併把「浮層隱藏後 10 秒 App 會結束」講出來。
+    {
+      id: 'show-main',
+      label: '主視窗',
+      title: '開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)',
+      icon: <AppWindow size={13} />,
+      effectId: 'overlay-show-main',
+      onSelect: () => void window.api.showMain(),
+    },
+    {
+      id: 'lens',
+      label: '貼鏡模式',
+      title: '貼鏡模式:貼近攝影機 5cm 內,眼神自然對準鏡頭(建議搭配逐句短語)',
+      icon: <ScanFace size={13} />,
+      active: o.lensMode,
+      onSelect: () => {
+        // 貼鏡沒有跟讀 UI:帶著麥克風進貼鏡會變成看不到也停不掉的背景錄音,先停跟讀。
+        if (followStatus !== 'idle') follow.stopFollow()
+        enterLens(o)
+        // 凝視錨點的自動停靠;未鎖定/螢幕已拔時 main 會退回上中,退回要說一句話
+        // (文案與手動路徑共用 gazeFallbackMessage)。
+        if (o.gazeAnchor) {
+          void window.api.snapOverlayGaze().then((r) => {
+            if (!r.docked) showGazeHint(gazeFallbackMessage(r.stale))
+          })
+        }
+      },
+    },
+    {
+      id: 'capture',
+      label: '擷取隱形',
+      title: o.captureProtected ? '螢幕擷取隱形:開(分享畫面看不到此視窗)' : '螢幕擷取隱形:關',
+      icon: <ScanEye size={13} />,
+      active: o.captureProtected,
+      onSelect: () => void window.api.overlaySetCaptureProtection(!o.captureProtected),
+    },
+    {
+      id: 'click-through',
+      label: '滑鼠穿透',
+      // 開啟前唯一讀得到的一句;與設定頁同一份文案(lib/clickThroughCopy)
+      title: clickThroughToggleTitle(clickThroughKeys, o.clickThrough),
+      icon: <MousePointerClick size={13} />,
+      active: o.clickThrough,
+      onSelect: () => void window.api.overlaySetClickThrough(!o.clickThrough),
+    },
+  ]
   return (
     <div
       data-overlay-surface="expanded"
@@ -1248,7 +1345,7 @@ export default function OverlayApp(): JSX.Element {
               它只有 6px,而且它是「現在是跟讀/播放/穿透」的唯一形狀語彙。 */}
           {toolbarTier === 'full' && (
             <span
-              className="max-w-[130px] truncate text-xs font-medium text-studio-300"
+              className="max-w-[84px] truncate text-xs font-medium text-studio-300"
               // 藥丸分支同欄位有 title;這裡沒有就是「截斷了但看不到全文」
               // (專案自己的 truncated-no-label 規則,講稿標題可長到 130px 裝不下)
               title={payload.title || '提詞浮層'}
@@ -1377,11 +1474,6 @@ export default function OverlayApp(): JSX.Element {
                 >
                   {playing ? <Pause size={13} /> : <Play size={13} />}
                 </ToolBtn>
-                {toolbarTier === 'full' && (
-                  <ToolBtn label="回到開頭" title="回到開頭" onClick={controls.restart}>
-                    <span className="text-[11px] font-bold">↺</span>
-                  </ToolBtn>
-                )}
               </>
             )}
 
@@ -1470,119 +1562,12 @@ export default function OverlayApp(): JSX.Element {
               </>
             ) : null}
 
-            {/* ── 群組三:顯示(字級與鏡像)── */}
-            {/* full 限定:這四顆(含分隔線)是「調整外觀」,不是「操作提詞機」——
-              在 400–719px 與 <400px 這兩級裡,它們的位置留給讀數與出口。 */}
-            {toolbarTier === 'full' && (
-              <>
-                <Divider />
-                <ToolBtn
-                  label="字體縮小"
-                  title="字體縮小"
-                  onClick={() =>
-                    void patchOverlay({
-                      fontSize: Math.max(16, o.fontSize - 2),
-                    })
-                  }
-                >
-                  <span className="text-[11px] font-bold">A-</span>
-                </ToolBtn>
-                <ToolBtn
-                  label="字體放大"
-                  title="字體放大"
-                  onClick={() =>
-                    void patchOverlay({
-                      fontSize: Math.min(72, o.fontSize + 2),
-                    })
-                  }
-                >
-                  <span className="text-[13px] font-bold">A+</span>
-                </ToolBtn>
-                <ToolBtn label="鏡像" title="鏡像(提詞器反射罩用)" active={o.mirror} onClick={setMirror}>
-                  <FlipHorizontal2 size={13} />
-                </ToolBtn>
-              </>
-            )}
-
             {/* ── 群組四:視窗與形態(置中 / 收合 / 貼鏡 / 擷取 / 穿透 / 關閉)──
               這六顆是「改變浮層本身」而不是「改變內容」的操作。
 
               收合與關閉是**每一級都留著**的兩顆 —— 一個把控制項藏起來的版面
               必須自己留出口,否則在小尺寸上就只剩「拖大」一條路(而使用者未必
               知道可以拖)。其餘四顆 full 限定。 */}
-            {toolbarTier === 'full' && (
-              <>
-                <Divider />
-                <ToolBtn
-                  label="浮層置中"
-                  title="浮層置中(找不到浮層時按這裡)"
-                  onClick={() => void window.api.recenterOverlay()}
-                >
-                  <Crosshair size={13} />
-                </ToolBtn>
-                {/* 叫回主視窗:主視窗關閉後,這條浮層可能就是 App 的全部,而沒有這顆
-              鈕時空狀態那句「到主視窗按開始提詞」是一條死路(浮層是 skipTaskbar,
-              沒有工作列圖示;當時唯一的重建路徑是再啟動一次 App —— 系統匣選單是
-              2026-10-16 才有的第二個入口,而它可能在匣被折疊時看不到)。
-              見 UX_FINDINGS 第三輪 P0-2。title 一併把「浮層隱藏後 10 秒 App 會結束」講出來 ——
-              那件事本來只寫在 main 端的程式碼裡。 */}
-                <ToolBtn
-                  label="主視窗"
-                  title="開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)"
-                  effectId="overlay-show-main"
-                  onClick={() => void window.api.showMain()}
-                >
-                  <AppWindow size={13} />
-                </ToolBtn>
-              </>
-            )}
-            {toolbarTier === 'full' && (
-              <>
-                <ToolBtn
-                  label="貼鏡模式"
-                  title="貼鏡模式:貼近攝影機 5cm 內,眼神自然對準鏡頭(建議搭配逐句短語)"
-                  active={o.lensMode}
-                  onClick={() => {
-                    // 貼鏡沒有跟讀 UI(音柱與狀態列都不渲染):帶著麥克風進貼鏡會變成
-                    // 看不到也停不掉的背景錄音。與「隱藏浮層自動停跟讀」同一族處置,
-                    // 也與 setMode 切離 scroll 時停跟讀同一語意。
-                    if (followStatus !== 'idle') follow.stopFollow()
-                    enterLens(o)
-                    // 凝視錨點的自動停靠(從 useMorph.enterLens 搬來):搬到呼叫端是為了
-                    // 能讀 IPC 的結果 —— 未鎖定/螢幕已拔時 main 會把浮層退回上中,
-                    // 而這個退回原本是**靜默**的(視窗自己跳走,沒有一個字解釋為什麼,
-                    // 台上的人只會以為提詞機壞了;手動按「◉ 鏡頭」反而有提示)。
-                    // 文案與手動路徑共用 gazeFallbackMessage —— 兩份字串遲早漂移。
-                    if (o.gazeAnchor) {
-                      void window.api.snapOverlayGaze().then((r) => {
-                        if (!r.docked) showGazeHint(gazeFallbackMessage(r.stale))
-                      })
-                    }
-                  }}
-                >
-                  <ScanFace size={13} />
-                </ToolBtn>
-                <ToolBtn
-                  label="螢幕擷取隱形"
-                  title={o.captureProtected ? '螢幕擷取隱形:開(分享畫面看不到此視窗)' : '螢幕擷取隱形:關'}
-                  active={o.captureProtected}
-                  onClick={() => void window.api.overlaySetCaptureProtection(!o.captureProtected)}
-                >
-                  <ScanEye size={13} />
-                </ToolBtn>
-                <ToolBtn
-                  label="滑鼠穿透"
-                  // 這一句是**開啟前**唯一讀得到的一句(hover 在穿透之後永遠不會再出現),
-                  // 而它過去只寫「重新顯示時自動解除」—— 隱藏現在也是一步出口,
-                  // 所以它跟設定頁那顆開關讀同一份文案(lib/clickThroughCopy)。
-                  title={clickThroughToggleTitle(clickThroughKeys, o.clickThrough)}
-                  active={o.clickThrough}
-                  onClick={() => void window.api.overlaySetClickThrough(!o.clickThrough)}
-                >
-                  <MousePointerClick size={13} />
-                </ToolBtn>
-              </>
-            )}
           </div>
         </div>
         {/* 出口釘在捲動壳之外(收合 / 關閉):預設 720 寬時壳內容 626px > 壳 507px,
@@ -1593,6 +1578,7 @@ export default function OverlayApp(): JSX.Element {
           className="flex shrink-0 items-center gap-0.5"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
+          {toolbarTier === 'full' && <MoreMenu items={moreItems} />}
           <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
             <Minimize2 size={13} />
           </ToolBtn>

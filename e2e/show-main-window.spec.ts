@@ -34,6 +34,7 @@
  */
 import { test, expect } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { revealMore } from './helpers/overlayMenu'
 import { launchApp } from './helpers/launch'
 
 const TITLE = '叫回主視窗的回歸'
@@ -109,7 +110,8 @@ test('主視窗真的被關掉之後:浮層的「主視窗」鈕把它重建回�
       .toContain(CONTENT.slice(0, 8))
 
     // 工具列上的「主視窗」鈕此刻應該只有一顆(空狀態那顆在有稿時不渲染)
-    await expect(showMainBtn(ov), '有稿時應該只有工具列那一顆').toHaveCount(1)
+    await revealMore(ov)
+    await expect(showMainBtn(ov), '有稿時應該只有「更多」選單裡那一顆').toHaveCount(1)
 
     // 真的關掉主視窗。走 close 事件(守衛與寬限計時器都照真的走),不繞過它們。
     await app.evaluate(({ BrowserWindow }) => {
@@ -150,6 +152,7 @@ test('主視窗真的被關掉之後:浮層的「主視窗」鈕把它重建回�
     expect(ov.isClosed(), '浮層必須還活著,否則使用者連按鈕都沒有').toBe(false)
 
     // 按「主視窗」
+    await revealMore(ov)
     await showMainBtn(ov).first().click()
 
     const revived = await waitForMainWindow(app)
@@ -192,6 +195,7 @@ test('主視窗只是被隱藏時:按鈕把它叫回來,而且不得多長一扇
     expect(main.isClosed(), '隱藏不等於關閉').toBe(false)
 
     const before = app.windows().length
+    await revealMore(ov)
     await showMainBtn(ov).first().click()
 
     await expect.poll(() => mainWindowVisible(app), { timeout: 15_000 }).toBe(true)
