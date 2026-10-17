@@ -380,6 +380,31 @@ export function trimmedReadingSecs(
 export const CAMERA_FIRST_FRAME_TIMEOUT_MS = 8000
 
 /**
+ * 「有影像、卻一直找不到人臉」的提示門檻。
+ *
+ * 為什麼 CAMERA_FIRST_FRAME_TIMEOUT_MS 沒管到這件事(旅程體驗 2026-10-18 的疑問):
+ * 那個逾時只問「相機有沒有送影」。相機一直有送影(只是鏡頭前沒有臉、或背光、或太暗)時,
+ * isCameraDeliveringFrames 為 true,逾時被收回 —— 這是設計如此,不是壞掉。
+ * 但使用者看到的是同一個畫面:預覽沒有標記、按鈕永遠寫「等待距離穩定…」。
+ * 所以「有影無臉」要有自己的判定與提示;門檻同樣取 8 秒。
+ */
+export const CAMERA_NO_FACE_HINT_MS = 8000
+
+/**
+ * 該不該顯示「找不到人臉」的提示。
+ *
+ * - msSinceCameraOn:相機開啟至今
+ * - msSinceLastFace:距離上一次偵測到臉的時間;從沒偵測到臉為 null(此時以開啟時間起算)
+ */
+export function shouldShowNoFaceHint(s: {
+  cameraOn: boolean
+  msSinceCameraOn: number
+  msSinceLastFace: number | null
+}): boolean {
+  if (!s.cameraOn) return false
+  return (s.msSinceLastFace ?? s.msSinceCameraOn) >= CAMERA_NO_FACE_HINT_MS
+}
+/**
  * 「這個 video 真的有在送影」的判定。
  *
  * 為什麼兩個條件都要:readyState >= 2(HAVE_CURRENT_DATA)代表有**當前**影格,

@@ -19,6 +19,7 @@ import { describeError, type ErrorContext } from '../lib/describeError'
 import { cn } from '../lib/utils'
 import {
   CAMERA_FIRST_FRAME_TIMEOUT_MS,
+  shouldShowNoFaceHint,
   DEFAULT_HFOV_DEG,
   MAX_IPD_MM,
   MAX_VIEWING_DISTANCE_CM,
@@ -260,7 +261,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
    * 計時器最該被驗的行為,而它們得能在沒有相機的機器上被測。
    */
   const firstFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
+  // A3:有影無臉的提示(見 lib/calibration.ts CAMERA_NO_FACE_HINT_MS)
+  const cameraOnAtRef = useRef(0)
+  const lastFaceAtRef = useRef<number | null>(null)
+  const [noFaceHint, setNoFaceHint] = useState(false)
   const startCamera = useCallback(async (): Promise<void> => {
     // 嘗試要有痕跡:「他按了但相機沒開起來」與「他從沒按過」在報告裡必須不同。
     reportEvent('calibration_started', { message: '眼距校準:開啟攝影機偵測', fields: { step: 'camera' } })
@@ -298,6 +302,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         return
       }
       setCameraOn(true)
+      cameraOnAtRef.current = performance.now()
+      lastFaceAtRef.current = null
+      setNoFaceHint(false)
 
       // 拿到 stream 不代表真的有影像會來。從這裡開始計時:逾時且還沒有
       // 任何一格,就當作「相機開得起來但不送影」—— 這是 getUserMedia 丟錯
@@ -425,6 +432,25 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     }
   }, step === 0 ? cameraOn : step === 1 && recording)
 
+  // 每秒檢查一次「有影無臉」:rAF 迴圈在沒臉時不會更新任何 state,所以要獨立的計時
+  useEffect(() => {
+    if (!cameraOn) {
+      setNoFaceHint(false)
+      return
+    }
+    const t = setInterval(() => {
+      const now = performance.now()
+      setNoFaceHint(
+        shouldShowNoFaceHint({
+          cameraOn: true,
+          msSinceCameraOn: now - cameraOnAtRef.current,
+          msSinceLastFace: lastFaceAtRef.current === null ? null : now - lastFaceAtRef.current
+        })
+      )
+    }, 1000)
+    return () => clearInterval(t)
+  }, [cameraOn])
+
   const loop = (attempt: number): void => {
     let lastUiUpdate = 0
     const tick = (): void => {
@@ -447,6 +473,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           canvas.width = det?.frameWidth ?? video.videoWidth
           canvas.height = det?.frameHeight ?? video.videoHeight
           ctx.clearRect(0, 0, canvas.width, canvas.height)
+        }
+        if (det) {
+          lastFaceAtRef.current = performance.now()
+          setNoFaceHint(false)
         }
         if (!det || !ctx) {
           if (!det) {
@@ -1041,6 +1071,17 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             </div>
           </div>
 
+          {cameraOn && noFaceHint && distanceCm == null && (
+            // 8 秒沒找到臉:講出最常見的兩個原因,並把退路(手動輸入)指給他看
+            <div
+              role="status"
+              data-testid="no-face-hint"
+              className="rounded-lg border border-warn-600/40 px-3 py-2 text-xs text-warn-600"
+            >
+              還是沒偵測到人臉。請正對鏡頭、讓臉部有足夠的光線(避免背光、不要只開螢幕光)。
+              不想等的話，可以直接在下方「手動輸入距離」。
+            </div>
+          )}
           {cameraOn && poseOffAxis && (
             // 為什麼要說出「距離會偏高」而不是只說「請正面對鏡頭」:使用者的下一步
             // 取決於他知道還是不知道後果(歪臉 → 距離偏高 → 字級偏大)。
@@ -1067,7 +1108,13 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             <div className="text-xs text-warn-600">攝影機不可用（{cameraError}）</div>
           )}
 
-          <div className="border-t border-rule pt-4">
+          <div
+            data-testid="manual-distance-block"
+            className={cn(
+              'border-t border-rule pt-4',
+              noFaceHint && cameraOn && distanceCm == null && 'rounded-lg border border-ink-300/60 px-3 pb-3'
+            )}
+          >
             <div className="label">沒有攝影機？直接填你平常的觀看距離</div>
             <div className="flex items-center gap-2">
               <input

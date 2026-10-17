@@ -85,6 +85,8 @@ export const BLOCKING_SPECS = [
   'calibration-manual-distance.spec.ts',
   // 語速量測先探測麥克風、不先下載模型、文案不提攝影機
   'calibration-mic-first.spec.ts',
+  // 有影無臉 8 秒:提示 + 凸顯手動輸入距離
+  'calibration-no-face-hint.spec.ts',
   // 打包版的 app:// 資源路徑(main 的 scheme handler + CSP 的三個 app:)。
   // 這一條路徑先前完全沒有覆蓋,而它壞掉的方式正是這個專案最貴的一種:
   // 只有安裝版會壞。calibration-escape 的相機段在模型載不起來時是「跳過」,
