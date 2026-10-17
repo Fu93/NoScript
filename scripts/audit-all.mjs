@@ -33,6 +33,8 @@ const npm = isWin ? 'npm.cmd' : 'npm'
 const AUDITS = [
   { name: 'ui', script: 'audit:ui' },
   { name: 'edge', script: 'audit:edge' },
+  // 真實桌面視窗層(頁面截圖看不到的 DWM/視窗底色/材質);只在 Windows 互動桌面上跑
+  ...(isWin ? [{ name: 'window', script: 'audit:window' }] : []),
   { name: 'deep', script: 'audit:deep' },
   { name: 'journey', script: 'audit:journey' },
   { name: 'states', script: 'audit:states' },
