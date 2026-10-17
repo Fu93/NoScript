@@ -14,7 +14,7 @@ import { registerAuditControl } from '../lib/auditBridge'
 import { confirmDialog } from '../lib/confirm'
 import { runCloseFlush, useCloseGuard } from '../lib/closeGuard'
 import { setCaptureIndicator } from '../lib/captureIndicator'
-import { describeImportTooLarge } from '../lib/scriptImport'
+import { describeImportTooLarge, describeImportUnsupported } from '../lib/scriptImport'
 import { shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
 import { formatLastUsed, sortScripts } from '../lib/scriptOrder'
 import type { ScriptOrder } from '../lib/scriptOrder'
@@ -392,6 +392,11 @@ export default function Scripts({
   const importFile = async (file: File): Promise<void> => {
     // 先擋大小再讀內容:file.text() 會把整份檔案變成字串,選到影片或資料備份
     // 時就是直接吃光 renderer 的記憶體,而且畫面上什麼都不會說(見 scriptImport.ts)。
+    const unsupported = describeImportUnsupported(file.name)
+    if (unsupported) {
+      toast.error(unsupported)
+      return
+    }
     const tooLarge = describeImportTooLarge(file.size)
     if (tooLarge) {
       toast.error(tooLarge)

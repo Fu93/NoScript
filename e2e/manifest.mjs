@@ -43,6 +43,8 @@ export const BLOCKING_SPECS = [
   'settings-density-advice.spec.ts',
   'backup.spec.ts',
   'scripts-import.spec.ts',
+  // 不支援的副檔名要有提示
+  'scripts-import-unsupported.spec.ts',
   // 講稿不能因為使用者忘了按「儲存」而消失。特別是 Ctrl+S:它沒有接的時候
   // 症狀是「什麼事都沒發生」,使用者會合理地以為自己存過了(見檔頭)
   'script-autosave.spec.ts',

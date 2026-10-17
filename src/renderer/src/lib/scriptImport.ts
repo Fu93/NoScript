@@ -37,3 +37,25 @@ export function describeImportTooLarge(
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= max) return null
   return `這個檔案是 ${mb(size)},超過講稿匯入的上限 ${mb(max)}。講稿是文字稿 —— 大到這種程度通常不是選錯了檔案(例如影片或資料備份)。請確認後再匯入一次。`
 }
+
+/** 講稿匯入支援的副檔名(沒有副檔名的純文字檔也放行) */
+export const SUPPORTED_IMPORT_EXTS = ['.txt', '.md', '.markdown'] as const
+
+/** 使用者最常拿來匯入、但我們讀不了的「文件類」格式:給他針對性的下一步 */
+const DOCUMENT_EXTS = new Set(['.doc', '.docx', '.pdf', '.ppt', '.pptx', '.rtf', '.odt', '.pages', '.key', '.xls', '.xlsx'])
+
+/**
+ * 副檔名不支援時要顯示的訊息;可以匯入回傳 null。
+ *
+ * 旅程體驗(2026-10-18):選了 .docx,畫面毫無反應 —— 或更糟,把 zip 二進位當成文字貼進編輯器。
+ * 文件類格式直接告訴他兩條路:另存成 .txt,或整段複製貼上。
+ */
+export function describeImportUnsupported(fileName: string): string | null {
+  const m = /\.[^./\\]+$/.exec(fileName)
+  const ext = m ? m[0].toLowerCase() : ''
+  if (!ext || (SUPPORTED_IMPORT_EXTS as readonly string[]).includes(ext)) return null
+  if (DOCUMENT_EXTS.has(ext)) {
+    return `不支援直接匯入 ${ext} 檔案。請在原本的程式裡另存成 .txt,或把內容複製後貼上到編輯區。`
+  }
+  return `不支援 ${ext} 檔案。講稿匯入只接受 ${SUPPORTED_IMPORT_EXTS.join(' / ')};也可以直接把文字貼上到編輯區。`
+}
