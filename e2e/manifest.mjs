@@ -129,6 +129,8 @@ export const BLOCKING_SPECS = [
   'overlay-min-size.spec.ts',
   // 預設 720×260:收合/關閉釘在捲動壳之外、點得到;垂直滾輪帶動水平捲動
   'overlay-exit-reachable.spec.ts',
+  // 各顯示模式 × 字級:工具列按鈕命中率 100%、正文不蓋住工具列
+  'overlay-toolbar-hit.spec.ts',
   'visual.spec.ts'
 ]
 

@@ -1,4 +1,5 @@
-import type { JSX } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import type { JSX, ReactNode } from 'react'
 import { AlignJustify, AudioLines, List, Type } from 'lucide-react'
 import type { AppSettings, OverlayDisplayMode } from '@shared/types'
 import { LENS_BODY_FONT_PX, LENS_CONTEXT_FONT_PX } from '@shared/overlayShapes'
@@ -184,6 +185,80 @@ export function ScrollSurface({
   )
 }
 
+/**
+ * 正文用的字級 = 使用者字級 × 縮放係數(--fit,由 FitColumn 量出來寫進去)。
+ * 所有 FitColumn 內的字級都要走這個函式,否則該段文字不會跟著縮。
+ */
+export const fitPx = (px: number): string => `calc(var(--fit, 1) * ${px}px)`
+
+/** 縮到最小也不低於這個字級(再小就不是提詞了;放不下的部分由 overflow-hidden 裁掉,不會蓋到工具列) */
+const FIT_MIN_PX = 14
+
+/**
+ * FitColumn — 逐句 / 重點 / 逐詞三個「單頁式」表面的正文容器。
+ *
+ * 2026-10-18 旅程體驗抓到的缺陷:原本是 `flex-col justify-center`,內容比容器高時
+ * 往**上下兩側**溢出 —— 720×260、字級 30 的逐句短語,文字上緣進到工具列(10 顆按鈕 9 顆被
+ * 文字蓋住,連真實滑鼠都點不到,使用者出不了這個模式)。
+ *
+ * 修法三件事:
+ *   1. 容器 overflow-hidden:再怎麼樣都不會蓋到容器之外(工具列在容器之外)。
+ *   2. 安全置中:內層用 `my-auto` 而不是父層 justify-center —— 放得下時置中,放不下時
+ *      貼齊頂端而不是兩邊溢出。
+ *   3. 依可用高度自動縮字:量內層高度,超過容器就把 --fit 往下調(最多縮到 FIT_MIN_PX)。
+ *      這個量測在 useLayoutEffect 裡同步完成,瀏覽器畫出來之前就定案,不會閃一下大字。
+ *      每次 render 都重量(內容換句、視窗改尺寸、字級改都會重量),從 1 開始往下收斂。
+ */
+export function FitColumn({
+  fontSize,
+  className,
+  children
+}: {
+  /** 使用者設定的字級(用來算「縮到不低於 FIT_MIN_PX」的係數下限) */
+  fontSize: number
+  className?: string
+  children: ReactNode
+}): JSX.Element {
+  const outerRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+
+  const fit = (): void => {
+    const outer = outerRef.current
+    const inner = innerRef.current
+    if (!outer || !inner) return
+    const cs = getComputedStyle(outer)
+    const avail = outer.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+    const minScale = Math.min(1, FIT_MIN_PX / Math.max(1, fontSize))
+    let s = 1
+    inner.style.setProperty('--fit', '1')
+    for (let k = 0; k < 6; k++) {
+      const need = inner.offsetHeight
+      if (need <= avail + 0.5 || s <= minScale) break
+      s = Math.max(minScale, s * (avail / need) * 0.97)
+      inner.style.setProperty('--fit', String(s))
+    }
+  }
+
+  useLayoutEffect(fit)
+
+  // 視窗縮放(使用者拖大小)也要重量;內容沒變所以上面的 effect 不會觸發
+  useLayoutEffect(() => {
+    const outer = outerRef.current
+    if (!outer || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => fit())
+    ro.observe(outer)
+    return () => ro.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontSize])
+
+  return (
+    <div ref={outerRef} className={cn('flex min-h-0 flex-1 flex-col overflow-hidden px-7 py-4', className)}>
+      <div ref={innerRef} className="my-auto">
+        {children}
+      </div>
+    </div>
+  )
+}
 export function PhraseSurface({
   model,
   state,
@@ -201,11 +276,11 @@ export function PhraseSurface({
     state.stepDurationMs - state.stepElapsedMs <= PhraseVisuals.UPCOMING_PHRASE_ADVANCE_MS
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center px-7 py-4">
+    <FitColumn fontSize={fontSize}>
       {/* 行寬鎖 30-35 字(W3C 中文排版甜蜜點),一眼掃完不動頭 */}
       <div
         className="flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
-        style={{ fontSize, lineHeight: PhraseVisuals.LINE_HEIGHT }}
+        style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
         {phrases.map((p, i) => {
           const isActive = i === state.phraseIndex
@@ -235,12 +310,12 @@ export function PhraseSurface({
       {nextSentence && (
         <div
           className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
-          style={{ fontSize: Math.max(14, fontSize * 0.55) }}
+          style={{ fontSize: fitPx(Math.max(14, fontSize * 0.55)) }}
         >
           下一句:{nextSentence}
         </div>
       )}
-    </div>
+    </FitColumn>
   )
 }
 
@@ -264,15 +339,15 @@ export function BulletSurface({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center px-7 py-4 select-none">
+    <FitColumn fontSize={fontSize * 1.05} className="select-none">
       <div
         className="font-semibold text-white"
-        style={{ fontSize: fontSize * 1.05, lineHeight: 1.7, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
+        style={{ fontSize: fitPx(fontSize * 1.05), lineHeight: 1.7, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
       >
         {bullet.title}
       </div>
       {bullet.subPoints.length > 0 && (
-        <ul className="mt-2 space-y-1 text-studio-300" style={{ fontSize: Math.max(14, fontSize * 0.58) }}>
+        <ul className="mt-2 space-y-1 text-studio-300" style={{ fontSize: fitPx(Math.max(14, fontSize * 0.58)) }}>
           {bullet.subPoints.map((sp, i) => (
             <li key={i} className="flex gap-1.5">
               <span className="text-studio-400">•</span>
@@ -284,7 +359,7 @@ export function BulletSurface({
       <div className="mt-3 text-[10px] tabular-nums text-studio-400">
         {state.bulletIndex + 1} / {model.bullets.length} ・ ← → 切換
       </div>
-    </div>
+    </FitColumn>
   )
 }
 
@@ -434,11 +509,11 @@ export function KaraokeSurface({
   const totalChunks = model.karaokeChunks.length
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center px-7 py-4 select-none">
+    <FitColumn fontSize={fontSize} className="select-none">
       {/* 同 LensSurface:詞距只留在原文有空白的邊界(見 karaokeTokenSpacing) */}
       <div
         className="flex flex-wrap gap-y-0.5 font-semibold"
-        style={{ fontSize, lineHeight: PhraseVisuals.LINE_HEIGHT }}
+        style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
         {words.map((w, i) => {
           const done = i < state.karaokeWordIndex
@@ -462,6 +537,6 @@ export function KaraokeSurface({
       <div className="mt-2 text-[10px] tabular-nums text-studio-400">
         {Math.min(state.karaokeChunkIndex + 1, totalChunks)} / {totalChunks}
       </div>
-    </div>
+    </FitColumn>
   )
 }

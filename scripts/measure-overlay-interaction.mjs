@@ -130,6 +130,23 @@ for (const c of CASES) {
   }
   await sleep(400)
 }
+// 各顯示模式 × 大字級:真實滑鼠點工具列上的「連續捲動」鈕,pointerdown 必須落在那顆鈕上
+// (2026-10-18 旅程抓到:逐句短語的正文蓋住工具列,真實點擊只點到文字)
+await ensure()
+await overlay.evaluate(() => { window.__pdt = []; addEventListener('pointerdown', (e) => window.__pdt.push(e.target.closest('button')?.title ?? e.target.tagName), true) })
+for (const mode of ['phrase', 'bullet', 'karaoke']) {
+  for (const fs of [30, 72]) {
+    await main.evaluate(async ([m, f]) => { await window.api.setSettings({ overlay: { displayMode: m, fontSize: f } }) }, [mode, fs])
+    await sleep(1200)
+    const b = await find(/^模式:連續捲動/)
+    if (!b) { results.push({ re: `stress ${mode}@${fs}`, found: false }); continue }
+    await overlay.evaluate(() => { window.__pdt.length = 0 })
+    await click(b); await sleep(600)
+    const hit = await overlay.evaluate(() => window.__pdt.slice())
+    results.push({ title: `stress ${mode}@${fs}px → 點「連續捲動」`, via: 'stress', mode: OS ? 'os' : 'cdp', inWindow: true, pointerdownReceived: hit.some((t) => t.startsWith('模式:連續捲動')), hitTargets: hit })
+  }
+}
+await main.evaluate(() => window.api.setSettings({ overlay: { displayMode: 'scroll', fontSize: 30 } }))
 await ensure()
 const lag = await overlay.evaluate(() => window.__lag)
 const missed = results.filter((r) => r.found === false || r.pointerdownReceived === false || r.inWindow === false)

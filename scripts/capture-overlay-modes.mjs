@@ -10,6 +10,7 @@ import { join } from 'path'
 process.env.AI_TP_E2E = '1'
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).split('=')[1]
 const TAG = arg('tag', 'after')
+const FONT = Number(arg('font', 0))
 const OUT = arg('out', 'C:/Users/nn201/Desktop/NoScript_evidence')
 mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -26,12 +27,12 @@ for (let i = 0; i < 60; i++) {
 }
 await overlay.waitForLoadState('domcontentloaded')
 for (const mode of ['scroll', 'phrase', 'bullet', 'karaoke']) {
-  await main.evaluate(async ([m, c]) => {
-    await window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: m, width: 720, height: 260 } })
+  await main.evaluate(async ([m, c, F]) => {
+    await window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: m, width: 720, height: 260, ...(F ? { fontSize: F } : {}) } })
     await window.api.overlayShow({ title: '這是一個很長的講稿標題用來壓版面', content: c })
-  }, [mode, content])
+  }, [mode, content, FONT])
   await sleep(1500)
-  await overlay.screenshot({ path: join(OUT, `modes-720-${mode}-${TAG}.png`) })
+  await overlay.screenshot({ path: join(OUT, `modes-720-${mode}${FONT ? '-f' + FONT : ''}-${TAG}.png`) })
   if (TAG === 'after') {
     await overlay.locator('[data-more-trigger]').click().catch(() => {})
     await sleep(300)
