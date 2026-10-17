@@ -27,6 +27,70 @@ export const CORNER_CONTRAST = 40
  *  視窗層吃掉圓角),不是驗半徑到次像素。 */
 export const CORNER_TOL_PX = 4
 
+/** 圓角外像素與桌布(背景)亮度差的容許值(0-255 級)。antialias 邊緣另外用 margin 排除。 */
+export const OUTSIDE_TOL = 6
+
+/** 圓弧邊界往外多留的 device px:antialias 與 rim 暗環不屬於「圓角外」。 */
+export const OUTSIDE_MARGIN_PX = 2
+
+/**
+ * 「圓角外」像素檢查:視窗矩形裡、圓弧以外的那四塊小區域,必須與桌布一樣。
+ *
+ * 為什麼需要:視窗 hasShadow:false 且視窗大小 = 面板大小,面板的 box-shadow 會被
+ * 裁成視窗的直角矩形 —— 圓角外的角落出現灰三角,像一圈長方形白邊。cornerScan 只看
+ * 「對角線第一個材質像素在哪」,而陰影是淺灰、又以中位數當背景,量不出這件事。
+ *
+ * 做法:對每個角,以 (r,r) 為圓心、r 為半徑,凡是落在角落 r×r 方塊內、且距圓心
+ * 大於 r + OUTSIDE_MARGIN_PX 的像素,與 bgLum 的差都必須 <= OUTSIDE_TOL;
+ * 若截圖有 alpha 通道,也必須 alpha 與預期一致時才比對(此處只比對亮度)。
+ *
+ * @param {string} path 截圖(PNG),必須剛好是視窗/表面的 bounding box
+ * @param {{w: number, h: number}} box 表面 CSS px 尺寸
+ * @param {number} radiusCss 宣告半徑(CSS px)
+ * @param {number} bgLum 該桌布的已知亮度(白 = 255,#808080 = 128)
+ * @returns {Promise<{pixels: number, bad: number, maxDiff: number, perCorner: number[], pass: boolean}>}
+ */
+export async function cornerOutsideScan(path, box, radiusCss, bgLum) {
+  const { default: sharp } = await import('sharp')
+  const { data, info } = await sharp(path).raw().toBuffer({ resolveWithObject: true })
+  const { width, height, channels: ch } = info
+  const dpr = width / Math.max(1, box.w)
+  const r = Math.min(radiusCss, Math.min(box.w, box.h) / 2) * dpr
+  const lum = (x, y) => {
+    const i = (y * width + x) * ch
+    return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+  }
+  const side = Math.ceil(r)
+  const perCorner = [0, 0, 0, 0]
+  let pixels = 0
+  let bad = 0
+  let maxDiff = 0
+  // [原點 x, 原點 y, x 方向, y 方向]
+  const corners = [
+    [0, 0, 1, 1],
+    [width - 1, 0, -1, 1],
+    [0, height - 1, 1, -1],
+    [width - 1, height - 1, -1, -1]
+  ]
+  corners.forEach(([ox, oy, sx, sy], k) => {
+    for (let dy = 0; dy < side; dy++) {
+      for (let dx = 0; dx < side; dx++) {
+        // 像素中心到圓心 (r,r) 的距離(像素中心 = +0.5)
+        const dist = Math.hypot(dx + 0.5 - r, dy + 0.5 - r)
+        if (dist <= r + OUTSIDE_MARGIN_PX) continue
+        const diff = Math.abs(lum(ox + sx * dx, oy + sy * dy) - bgLum)
+        pixels++
+        if (diff > maxDiff) maxDiff = diff
+        if (diff > OUTSIDE_TOL) {
+          bad++
+          perCorner[k]++
+        }
+      }
+    }
+  })
+  return { pixels, bad, maxDiff: Math.round(maxDiff * 10) / 10, perCorner, pass: pixels > 0 && bad === 0 }
+}
+
 /**
  * 掃描截圖的四個角。
  *

@@ -19,7 +19,7 @@ import sharp from 'sharp'
 import { mkdtempSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { CORNER_TOL_PX, cornerScan } from '../corner-scan.mjs'
+import { CORNER_TOL_PX, cornerOutsideScan, cornerScan } from '../corner-scan.mjs'
 
 const OUT = mkdtempSync(join(tmpdir(), 'corner-scan-'))
 
@@ -98,5 +98,54 @@ describe('cornerScan — 量測失效不能假綠', () => {
     const r = await cornerScan(file, { w: PILL.w, h: PILL.h }, PILL.radius)
     expect(r.pass).toBe(false)
     for (const d of r.firsts) expect(d).toBe(-1)
+  })
+})
+
+/* ── cornerOutsideScan:圓角外像素必須等於桌布 ──
+   抓的是「外層 box-shadow 被視窗矩形裁成直角灰三角」:陰影在圓角外留下一圈
+   比桌布暗的像素,cornerScan 的對角線掃描量不到它(它只找第一個材質像素)。 */
+async function drawWithShadow({ w, h, radius, dpr = 2, shadow = false, fill = '#ffffff' }) {
+  const W = w * dpr
+  const H = h * dpr
+  // 模擬被視窗裁掉的外層陰影:整個視窗矩形鋪一層灰,圓角形狀疊在上面
+  const veil = shadow ? `<rect width="${W}" height="${H}" fill="#000000" fill-opacity="0.25"/>` : ''
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <rect width="${W}" height="${H}" fill="${fill}"/>
+    ${veil}
+    <rect width="${W}" height="${H}" rx="${radius * dpr}" ry="${radius * dpr}" fill="#404450"/>
+  </svg>`
+  const file = join(OUT, `outside-${w}x${h}-r${radius}-${shadow ? 'sh' : 'clean'}-${fill.slice(1)}.png`)
+  await sharp(Buffer.from(svg)).png().toFile(file)
+  return file
+}
+
+describe('cornerOutsideScan — 圓角外像素必須等於桌布', () => {
+  it('乾淨的圓角(白桌布)必須 pass', async () => {
+    const file = await drawWithShadow({ ...PILL })
+    const r = await cornerOutsideScan(file, { w: PILL.w, h: PILL.h }, PILL.radius, 255)
+    expect(r.pass).toBe(true)
+    expect(r.bad).toBe(0)
+    expect(r.pixels).toBeGreaterThan(100)
+  })
+
+  it('圓角外有被裁成直角的灰陰影必須 fail(這就是長方形白邊)', async () => {
+    const file = await drawWithShadow({ ...PILL, shadow: true })
+    const r = await cornerOutsideScan(file, { w: PILL.w, h: PILL.h }, PILL.radius, 255)
+    expect(r.pass).toBe(false)
+    expect(r.bad).toBeGreaterThan(0)
+    expect(r.perCorner.every((n) => n > 0)).toBe(true)
+  })
+
+  it('灰桌布上同理:陰影必須 fail、乾淨必須 pass', async () => {
+    const clean = await drawWithShadow({ ...PANEL, fill: '#808080' })
+    const dirty = await drawWithShadow({ ...PANEL, fill: '#808080', shadow: true })
+    expect((await cornerOutsideScan(clean, { w: PANEL.w, h: PANEL.h }, PANEL.radius, 128)).pass).toBe(true)
+    expect((await cornerOutsideScan(dirty, { w: PANEL.w, h: PANEL.h }, PANEL.radius, 128)).pass).toBe(false)
+  })
+
+  it('方角(角被材質填滿)必須 fail', async () => {
+    const file = await draw({ ...PILL, square: true })
+    const r = await cornerOutsideScan(file, { w: PILL.w, h: PILL.h }, PILL.radius, 255)
+    expect(r.pass).toBe(false)
   })
 })

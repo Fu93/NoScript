@@ -32,7 +32,7 @@
 import { _electron as electron } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'fs'
 import sharp from 'sharp'
-import { CORNER_TOL_PX, cornerScan } from './lib/corner-scan.mjs'
+import { CORNER_TOL_PX, OUTSIDE_TOL, cornerOutsideScan, cornerScan } from './lib/corner-scan.mjs'
 
 process.env.AI_TP_E2E = '1'
 process.env.AI_TP_AUDIT = '1'
@@ -130,13 +130,13 @@ const innerOf = (a) => avg(a.slice(Math.floor(a.length * 0.35), Math.ceil(a.leng
 
 const results = []
 const BACKDROPS = [
-  ['dark', '#0b0d12'],
-  ['white', '#ffffff'],
+  ['dark', '#0b0d12', 12],
+  ['white', '#ffffff', 255],
   // 中灰是**新增**的,而它不是湊數:藥丸的底色是 rgba(8,10,16,0.78),
   // 深色桌布上內部只有 11,於是 rim 的相對亮度被放大(實測深底 lift 2.87、
   // 白底只有 1.24)。只測純白桌布會漏掉最嚴重的那一種;純白是白邊的傳統
   // 測試場,但這個缺陷的嚴重程度取決於底色與桌布的對比,不是桌布本身多白。
-  ['gray', '#808080']
+  ['gray', '#808080', 128]
 ]
 /** 邊緣亮度上限(0-255)。真正的白邊是 150+ 的刺眼亮線。 */
 const EDGE_CAP = 70
@@ -257,7 +257,7 @@ for (const [id, toolTitle] of SURFACES) {
   })
   await sleep(500)
 
-  for (const [bgName, bgColor] of BACKDROPS) {
+  for (const [bgName, bgColor, bgLum] of BACKDROPS) {
     // 浮層視窗本來是透明的,背後就是桌布。把 html 背景設成指定色
     // 就等於模擬該顏色的桌布 —— 這是白邊唯一會真正現形的條件。
     await overlay.evaluate((c) => {
@@ -277,6 +277,12 @@ for (const [id, toolTitle] of SURFACES) {
     let corners = null
     if (bgName === 'white') {
       corners = await cornerScan(file, box, cornerRadiusCss)
+    }
+    // 圓角外像素:視窗矩形裡圓弧以外的四塊必須與桌布一樣(不得有陰影灰三角/材質)。
+    // 白與灰桌布判定;深色桌布與陰影(黑)對比不足,不判。
+    let outside = null
+    if (bgName !== 'dark') {
+      outside = await cornerOutsideScan(file, box, cornerRadiusCss, bgLum)
     }
     const w = p.width
     const h = p.height
@@ -298,7 +304,8 @@ for (const [id, toolTitle] of SURFACES) {
       .filter(([, s]) => s.lift >= cap && s.bandMax - s.inner >= RIM_LIFT_MIN_ABS)
       .map(([k]) => k)
     const worstLift = Math.max(...Object.values(judged).map((s) => s.lift))
-    const pass = worstEdge < EDGE_CAP && offenders.length === 0 && (corners === null || corners.pass)
+    const pass = worstEdge < EDGE_CAP && offenders.length === 0 && (corners === null || corners.pass) &&
+      (outside === null || outside.pass)
 
     results.push({
       id,
@@ -312,6 +319,7 @@ for (const [id, toolTitle] of SURFACES) {
       sides,
       judged,
       corners,
+      outside,
       size: `${Math.round(w)}x${Math.round(h)}`
     })
   }
@@ -353,15 +361,20 @@ for (const r of results) {
     r.corners && r.corners.firsts
       ? `  四角 ${r.corners.firsts.join('/')}px 理論${r.corners.theory}px${r.corners.pass ? '' : ' ← 角落幾何不符(方角?半徑被吃掉?)'}`
       : ''
+  const outsideDetail = r.outside
+    ? `  圓角外 ${r.outside.pixels}px 中 ${r.outside.bad} 個異常(最大差 ${r.outside.maxDiff} 級,容許 ${OUTSIDE_TOL})${r.outside.pass ? '' : ' ← 圓角外有非桌布內容(外層陰影/材質溢出?)'}`
+    : ''
   const why =
     r.status === 'pass'
       ? ''
       : r.worstEdge >= EDGE_CAP
         ? ' 超出絕對上限'
+        : r.outside && !r.outside.pass
+          ? ' 圓角外有內容'
         : r.corners && !r.corners.pass
           ? ' 角落幾何不符'
           : ` 有硬亮帶:${r.offenders.join('')} >${r.cap}x 且差 ${RIM_LIFT_MIN_ABS} 級以上`
-  console.log(`[${r.id}/${r.bg}] ${mark} ${r.shape} ${r.size}  ${detail}${cornerDetail}${why}`)
+  console.log(`[${r.id}/${r.bg}] ${mark} ${r.shape} ${r.size}  ${detail}${cornerDetail}${outsideDetail}${why}`)
   if (r.status !== 'pass') failed++
 }
 console.log('')
