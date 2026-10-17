@@ -14,20 +14,11 @@ import { buildDataTrust, hasExternalTransfer, backupExcludesKeys } from '../data
 import { DEFAULT_SETTINGS } from '@shared/types'
 import type { AppSettings } from '@shared/types'
 
-const keys = { secureStoreHasSttKey: false, secureStoreHasAiKey: false }
+const keys = { secureStoreHasSttKey: false }
 
 const cloudStt = (baseUrl: string): AppSettings => ({
   ...DEFAULT_SETTINGS,
   stt: { ...DEFAULT_SETTINGS.stt, engine: 'cloud', cloud: { baseUrl, apiKey: 'sk-x', model: 'whisper' } }
-})
-
-const cloudAi = (baseUrl: string): AppSettings => ({
-  ...DEFAULT_SETTINGS,
-  ai: {
-    provider: 'openai-compatible',
-    ollama: DEFAULT_SETTINGS.ai.ollama,
-    openaiCompatible: { baseUrl, apiKey: 'sk-x', model: 'gpt-4o-mini' }
-  }
 })
 
 const rowOf = (rows: ReturnType<typeof buildDataTrust>, id: string) =>
@@ -37,10 +28,9 @@ describe('buildDataTrust', () => {
   it('預設(本地引擎)沒有任何一列會離開這台電腦', () => {
     const rows = buildDataTrust({ settings: DEFAULT_SETTINGS, ...keys })
     expect(hasExternalTransfer(rows)).toBe(false)
-    // 講稿與逐字稿永遠是本機 —— 即使他改了雲端設定也一樣,
+    // 講稿永遠是本機 —— 即使他改了雲端設定也一樣,
     // 而那正是使用者最需要被保證的一件事
     expect(rowOf(rows, 'scripts')?.kind).toBe('local')
-    expect(rowOf(rows, 'sessions')?.kind).toBe('local')
   })
 
   it('切到雲端 STT:面板必須主動變,不能維持原話', () => {
@@ -52,21 +42,20 @@ describe('buildDataTrust', () => {
     expect(stt?.where).toContain('groq.com')
   })
 
-  it('切到雲端 AI:逐字稿會送到那裡 —— 這件事必須寫出來', () => {
-    const rows = buildDataTrust({ settings: cloudAi('https://api.openai.com/v1'), ...keys })
-    const ai = rowOf(rows, 'ai')
-    expect(ai?.kind).toBe('upload')
-    // 具體到「什麼內容」:只寫「會上傳」不足以讓他判斷要不要繼續用
-    expect(ai?.where).toContain('摘要')
-    expect(ai?.where).toContain('發言')
+  it('不列已經不存在的路徑 —— 面板只講現在真的會發生的事', () => {
+    // 回帰:這一列原本叫 'ai'(AI 助理的摘要與改寫會把逐字稿送出去)。
+    // 那條管線整條移除之後,留著這一列就是一個**憑空的警告** ——
+    // 而一個會警告不存在的事的面板,其他列的警告也會被當成裝飾品。
+    const rows = buildDataTrust({ settings: cloudStt('https://api.groq.com/openai/v1'), ...keys })
+    expect(rowOf(rows, 'ai')).toBeUndefined()
   })
 
   it('端點只顯示主機名,path 與 query 不進畫面', () => {
     const rows = buildDataTrust({
-      settings: cloudAi('https://ai.example.com/v1/tenant-9999?key=leaked'),
+      settings: cloudStt('https://ai.example.com/v1/tenant-9999?key=leaked'),
       ...keys
     })
-    const where = rowOf(rows, 'ai')?.where ?? ''
+    const where = rowOf(rows, 'stt')?.where ?? ''
     expect(where).toContain('ai.example.com')
     expect(where).not.toContain('tenant-9999')
     expect(where).not.toContain('leaked')
@@ -84,9 +73,8 @@ describe('buildDataTrust', () => {
 
   it('金鑰:填了要說明存哪、備份裡有沒有', () => {
     const rows = buildDataTrust({
-      settings: cloudAi('https://api.openai.com/v1'),
-      secureStoreHasAiKey: true,
-      secureStoreHasSttKey: false
+      settings: cloudStt('https://api.groq.com/openai/v1'),
+      secureStoreHasSttKey: true
     })
     const keysRow = rowOf(rows, 'keys')
     expect(keysRow?.where).toContain('Windows 加密儲存區')
@@ -99,19 +87,6 @@ describe('buildDataTrust', () => {
     expect(rowOf(rows, 'keys')?.where).toContain('不需要')
   })
 
-  it('Panic 救援在雲端 AI 下要單獨列出(它會送上下文)', () => {
-    const off = buildDataTrust({ settings: cloudAi('https://api.openai.com/v1'), ...keys })
-    expect(rowOf(off, 'panic')).toBeDefined()
-    // 關掉 AI 模式之後就不再送 —— 面板要反映實際行為而不是設定的預設值
-    const on = buildDataTrust({
-      settings: {
-        ...cloudAi('https://api.openai.com/v1'),
-        scenario: { ...DEFAULT_SETTINGS.scenario, aiModeEnabled: false }
-      },
-      ...keys
-    })
-    expect(rowOf(on, 'panic')).toBeUndefined()
-  })
 
   it('設定還沒載完時回空陣列,而不是半套的清單', () => {
     // 半套的清單比沒有更糟:它會漏掉「會上傳」那一列,而那正是最重要的。

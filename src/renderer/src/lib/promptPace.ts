@@ -9,12 +9,12 @@
  *   也就是**一個固定的 240 字/分**。它與浮層實際的節奏沒有任何關係,而預設
  *   設定下它是錯的:
  *
- *   1. 預設顯示模式是「連續捲動」(DEFAULT_SETTINGS.overlay.displayMode),
- *      而捲動速度的單位是 px/s —— 實際字速 = speed ÷ fontSize × 60
- *      (中文字寬 ≈ 1em,這條關係就是 calibration.ts 的 speedFromRate)。
- *      用預設值(60 px/s、30px)算出來是 **120 字/分**,不是 240:那行
- *      「約 N 分鐘」在預設設定下只有真實時間的一半。使用者照著「約 2 分鐘」
- *      安排上台的時間,實際要 4 分鐘。
+ *   1. 預設顯示模式是「連續捲動」(DEFAULT_SETTINGS.overlay.displayMode)。
+ *      這一條之後又測出第二層錯誤:原本的估時走 `speed ÷ fontSize × 60`,
+ *      而那個公式少了行高與每行字數 —— 在真實版面上差 **約 13 倍**(實測:
+ *      預設 60 px/s 其實是 1553 字/分,舊公式說 120)。現在捲動模式直接讀
+ *      `overlay.paceCpm`(字/分)—— 那是使用者的值本身,不經過任何換算,
+ *      所以這行字就是他真的會經歷的節奏。換算與修法見 shared/scrollPace.ts。
  *
  *   2. 改成「重點要點」時引擎根本不自動推進(engine.ts 的
  *      computeStepDuration 在 bullet 回 Infinity,只能手動翻頁)—— 那個分鐘數
@@ -28,6 +28,7 @@
  *   節奏的模式不給數字 —— 給一個做不到的承諾比不給更糟。
  */
 import type { OverlayDisplayMode } from '@shared/types'
+import { clampPace } from '@shared/scrollPace'
 
 /**
  * 逐句/逐詞在 1× 時的字速基準(字/分)。
@@ -57,10 +58,14 @@ export interface PromptPace {
 
 export interface PromptPaceInput {
   mode: OverlayDisplayMode
-  /** 浮層字級(px)。連續捲動的字速換算需要它 */
-  fontSize: number
-  /** 連續捲動速度(px/s) */
-  speed: number
+  /**
+   * 連續捲動的目標語速(中文字/分)。
+   *
+   * 為什麼不再收 fontSize/speed:那個組合就是「估時要先知道版面」的來源,
+   * 而它算錯了 13 倍(見檔頭)。使用者調的旋鈕本来就是字/分,
+   * 估時直接用它,沒有任何中間換算。
+   */
+  paceCpm: number
   /** 語速倍率(逐句/逐詞用) */
   rate: number
   /** 個人化校準量到的語速;沒有校準時為 null */
@@ -76,12 +81,12 @@ export function promptPace(o: PromptPaceInput): PromptPace {
   }
 
   if (o.mode === 'scroll') {
-    // 與 calibration.ts 的 speedFromRate 互為反函式,刻意用同一個模型:
-    // 中文字寬 ≈ 1em = fontSize px → 字/分 = speed(px/s) ÷ fontSize(px) × 60
-    const charsPerMin = o.fontSize > 0 ? Math.round((o.speed / o.fontSize) * 60) : 0
+    // 捲動模式的字速**就是**設定裡的那個字/分(clampPace 會處理壞值與帶外值),
+    // 不經過 px/s ↔ 字/分的換算 —— 那條換算過去算錯 13 倍。
+    const charsPerMin = clampPace(Math.round(o.paceCpm))
     return {
       charsPerMin,
-      basis: `依連續捲動速度 ${o.speed} px/s ÷ 字級 ${o.fontSize}px`
+      basis: `依連續捲動速度 ${charsPerMin} 字/分（「設定」頁可調）`
     }
   }
 

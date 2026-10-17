@@ -8,14 +8,15 @@
  *   「我調了大小,結果只有字變大、膠囊沒變」。
  *
  *   這條測試從真實的 range 滑桿(鍵盤,不是直接呼叫 API)開始,一路對到
- *   window.innerWidth/innerHeight,並且在兩端(0.8× / 1.3×)確認藥丸仍然是
- *   一個「真膠囊」(半徑 = 高度一半),而不是被壓成圓角矩形。
+ *   window.innerWidth/innerHeight,並且在 0.8× 確認圓角跟著倍率等比縮小
+ *   (= OVERLAY_RADIUS_PX × 倍率,14px 的 cue plate 而不是 h/2 的膠囊)。
  *
  * 執行需先 `npm run build`;AI_TP_E2E 由 playwright.config 注入(userData 隔離 →
  * 每次啟動都是預設設定,所以藥丸基準是 320×48 / 1.00×)。
  */
 import { test, expect, _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { pillRadiusOf } from '../src/shared/overlayShapes'
 
 async function launch(): Promise<{ app: ElectronApplication; main: Page; overlay: Page }> {
   const app = await electron.launch({ args: ['.'], timeout: 60_000 })
@@ -119,7 +120,7 @@ test('藥丸大小滑桿:數值、換算說明、真實視窗尺寸三者一致'
     expect(await slider.inputValue()).toBe('1.3')
     await expectWinSize(overlay, { w: 416, h: 62 })
 
-    // 下端 0.8×:仍然要是真膠囊(半徑 = 高度一半),不是圓角矩形
+    // 下端 0.8×:圓角要跟著倍率等比縮小(不是固定 14px,也不是變回膠囊)
     for (let i = 0; i < 10; i++) await main.keyboard.press('ArrowLeft')
     await overlay.waitForTimeout(1_200)
     expect(await slider.inputValue()).toBe('0.8')
@@ -133,7 +134,9 @@ test('藥丸大小滑桿:數值、換算說明、真實視窗尺寸三者一致'
       }
     })
     expect(geo).not.toBeNull()
-    expect(geo!.radius).toBeGreaterThanOrEqual(geo!.h / 2 - 1)
+    // 藥丸是 cue plate:半徑 = OVERLAY_RADIUS_PX × 倍率(0.8× → 11px),
+    // 而不是高度的一半(38/2 = 19,那是膠囊)。
+    expect(Math.abs(geo!.radius - pillRadiusOf(0.8))).toBeLessThanOrEqual(1)
   } finally {
     await app.close().catch(() => undefined)
   }

@@ -12,7 +12,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   parseMicScenario,
-  parseOllamaScenario,
   isFaultInjected,
   describeEnv,
   E2E_ENV_DEFAULT
@@ -26,7 +25,6 @@ describe('情境解析:預設必須是乾淨的', () => {
     // 所以診斷訊息會印出實際套用的情境(見 helpers/env.ts 的 envSummary)。
     for (const bad of [undefined, null, '', '  ', 'DENIED_', 'yes', 'false', '1']) {
       expect(parseMicScenario(bad as string | undefined)).toBe('ok')
-      expect(parseOllamaScenario(bad as string | undefined)).toBe('ok')
     }
   })
 
@@ -34,20 +32,16 @@ describe('情境解析:預設必須是乾淨的', () => {
     expect(parseMicScenario('DENIED')).toBe('denied')
     expect(parseMicScenario('  Busy ')).toBe('busy')
     expect(parseMicScenario('not-found')).toBe('not-found')
-    expect(parseOllamaScenario('DOWN')).toBe('down')
-    expect(parseOllamaScenario(' No-Model ')).toBe('no-model')
   })
 
   it('isFaultInjected 只在真的有注入時為 true', () => {
     expect(isFaultInjected(E2E_ENV_DEFAULT)).toBe(false)
-    expect(isFaultInjected({ mic: 'denied', ollama: 'ok' })).toBe(true)
-    expect(isFaultInjected({ mic: 'ok', ollama: 'down' })).toBe(true)
+    expect(isFaultInjected({ mic: 'denied' })).toBe(true)
   })
 
-  it('describeEnv 兩個情境都出現(失敗訊息靠它辨識世界)', () => {
-    const s = describeEnv({ mic: 'busy', ollama: 'no-model' })
-    expect(s).toContain('mic=busy')
-    expect(s).toContain('ollama=no-model')
+  it('describeEnv 說得出跑在哪個世界(失敗訊息靠它辨識世界)', () => {
+    expect(describeEnv({ mic: 'busy' })).toBe('mic=busy')
+    expect(describeEnv(E2E_ENV_DEFAULT)).toBe('mic=ok')
   })
 })
 
@@ -89,7 +83,7 @@ describe('installE2EFaults —— 注入出去的形狀必須與 Chromium 一致
   })
 
   it('denied → NotAllowedError(權限被拒的那一個名稱)', async () => {
-    installE2EFaults({ mic: 'denied', ollama: 'ok' })
+    installE2EFaults({ mic: 'denied' })
     await expect(call()).rejects.toMatchObject({ name: 'NotAllowedError' })
   })
 
@@ -97,34 +91,24 @@ describe('installE2EFaults —— 注入出去的形狀必須與 Chromium 一致
     // 這一條是本組最重要的斷言:兩者若都丟 NotAllowedError,使用者會被
     // 導去「Windows 設定 → 麥克風權限」—— 而他真正的問題是另一個程式
     // 占著麥克風。診斷錯了,代價是他的時間。
-    installE2EFaults({ mic: 'busy', ollama: 'ok' })
+    installE2EFaults({ mic: 'busy' })
     await expect(call()).rejects.toMatchObject({ name: 'NotReadableError' })
   })
 
   it('not-found → DevicesNotFoundError', async () => {
-    installE2EFaults({ mic: 'not-found', ollama: 'ok' })
+    installE2EFaults({ mic: 'not-found' })
     await expect(call()).rejects.toMatchObject({ name: 'DevicesNotFoundError' })
   })
 
   it('安裝了什麼會被回報出來(讓失敗訊息看得出這是注入而不是缺陷)', () => {
-    expect(installE2EFaults({ mic: 'denied', ollama: 'ok' })).toEqual([
-      'getUserMedia → NotAllowedError'
-    ])
+    expect(installE2EFaults({ mic: 'denied' })).toEqual(['getUserMedia → NotAllowedError'])
   })
 
   it('重複安裝不會疊兩層(React 掛兩次是常見的)', async () => {
-    installE2EFaults({ mic: 'denied', ollama: 'ok' })
+    installE2EFaults({ mic: 'denied' })
     // 第二次必須是 no-op:否則第二層包裝會 reject 掉「已經是 Promise.reject
     // 的錯誤」,而那種錯誤在堆疊裡看不出是注入來的。
-    expect(installE2EFaults({ mic: 'denied', ollama: 'ok' })).toEqual([])
+    expect(installE2EFaults({ mic: 'denied' })).toEqual([])
     await expect(call()).rejects.toMatchObject({ name: 'NotAllowedError' })
-  })
-
-  it('只有 Ollama 情境時不動麥克風', async () => {
-    // Ollama 的注入在 main 端(見 src/main/ollama.ts)。這裡確保 renderer
-    // 不會多管閒事 —— 一個「順便也擋掉麥克風」的注入器會讓 Ollama 測試
-    // 順帶測到麥克風,失敗時診斷方向就錯了。
-    installE2EFaults({ mic: 'ok', ollama: 'down' })
-    await expect(call()).resolves.toBeDefined()
   })
 })

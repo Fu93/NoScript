@@ -1,11 +1,10 @@
 /**
- * env.ts — e2e 的**環境情境**啟動器(麥克風、Ollama)。
+ * env.ts — e2e 的**環境情境**啟動器(麥克風)。
  *
  * ── 解決什麼問題 ──
- *   「麥克風權限被拒」與「Ollama 沒開」是使用者最常撞到的兩面牆,而它們
- *   在 CI 上測不到:麥克風權限是 OS 層級的,Ollama 要真的跑服務並下載幾百 MB
- *   模型。結果是 E_MIC_PERMISSION_DENIED / E_MIC_BUSY / E_MIC_NOT_FOUND
- *   三個錯誤碼與它們的三段文案,**從來沒有被執行過一次**。
+ *   「麥克風權限被拒」是使用者最常撞到的第一面牆,而它在 CI 上測不到:
+ *   麥克風權限是 OS 層級的。結果是 E_MIC_PERMISSION_DENIED / E_MIC_BUSY /
+ *   E_MIC_NOT_FOUND 三個錯誤碼與它們的三段文案,**從來沒有被執行過一次**。
  *
  *   而「使用者撞到的第一面牆要有人陪」正是 describeError 存在的理由。
  *   一條沒有被驗過的翻譯很可能翻錯了,而不會有人知道。
@@ -48,7 +47,6 @@ export function e2eEnv(opts: LaunchEnvOptions = {}): Record<string, string> {
   // 只在明確指定時才寫變數。不指定就不寫,讓 parseMicScenario 走預設 'ok' ——
   // 兩條路都得到 'ok',但寫出變數會讓「這條測試有沒有要注入」變得看不出來。
   if (opts.mic && opts.mic !== 'ok') env.AI_TP_E2E_MIC = opts.mic
-  if (opts.ollama && opts.ollama !== 'ok') env.AI_TP_E2E_OLLAMA = opts.ollama
   if (opts.audit) env.AI_TP_AUDIT = '1'
   return env
 }
@@ -60,5 +58,5 @@ export function e2eEnv(opts: LaunchEnvOptions = {}): Record<string, string> {
  * 這是量測層說謊最常見的形狀,而且它每次都長得像真的。
  */
 export function envSummary(opts: LaunchEnvOptions = {}): string {
-  return `[e2e env] ${describeEnv({ mic: opts.mic ?? 'ok', ollama: opts.ollama ?? 'ok' })}`
+  return `[e2e env] ${describeEnv({ mic: opts.mic ?? 'ok' })}`
 }

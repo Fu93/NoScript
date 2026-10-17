@@ -4,7 +4,7 @@
  * 這份報告存在的唯一理由:讓「回報問題」從「貼一段沒有上下文的日誌」變成
  * 「貼一份能直接回答九成問題的摘要」。回報者最常卡住的三個問題是:
  *   1. 他用的是哪個引擎?(本地 Whisper 還是雲端 STT)
- *   2. AI 連到哪裡?(本機 Ollama 還是某個雲端服務)
+ *   2. 那個引擎連到哪裡?(本機、或是他自己填的某個端點)
  *   3. 這台機器上出過什麼錯?(錯誤碼與次數)
  * 這三件事原本在 main.log 裡**完全不存在** —— 日誌記的是過程,不是環境。
  *
@@ -15,7 +15,7 @@
  *   見 __tests__/diagnostics.test.ts 對每一個欄位名稱的斷言。
  *
  * ── 這裡不做的事 ──
- *   不放逐字稿、不放講稿內容、不放金鑰、不放個人校準的實際數值(眼距是
+ *   不放講稿內容、不放金鑰、不放個人校準的實際數值(眼距是
  *   個人生理特徵,除錯不需要)。放的是「會影響行為的旗標」。
  */
 import { app } from 'electron'
@@ -41,24 +41,12 @@ export function settingsSummary(settings: AppSettings): Record<string, string | 
     stt_language: settings.stt.language,
     // 雲端 STT 的端點:只到主機名。完整 URL 可能含路徑與專案識別。
     stt_endpoint: settings.stt.engine === 'cloud' ? endpointHost(settings.stt.cloud.baseUrl) : '(未使用)',
-    // 布林而不是字串 'true'/'false':這兩個欄位名含 key(會被遮蔽規則視為敏感),
+    // 布林而不是字串 'true'/'false':這個欄位名含 key(會被遮蔽規則視為敏感),
     // 而「敏感命名的欄位只准放布林或數字」是 observability.test.ts 釘住的契約 ——
     // 用字串的話契約會被自己的欄位破掉,那道閘門就等於沒有。
-    stt_key_set: !!settings.stt.cloud.apiKey,
-    ai_provider: settings.ai.provider,
-    ai_model: settings.ai.provider === 'ollama' ? settings.ai.ollama.model : settings.ai.openaiCompatible.model,
-    ai_endpoint:
-      settings.ai.provider === 'ollama'
-        ? endpointHost(settings.ai.ollama.baseUrl)
-        : endpointHost(settings.ai.openaiCompatible.baseUrl),
-    ai_key_set: settings.ai.provider === 'openai-compatible' && !!settings.ai.openaiCompatible.apiKey,
-    ai_mode_enabled: settings.scenario.aiModeEnabled,
-    overlay_display_mode: settings.overlay.displayMode,
+    stt_key_set: !!settings.stt.cloud.apiKey,    overlay_display_mode: settings.overlay.displayMode,
     overlay_click_through: settings.overlay.clickThrough,
-    overlay_capture_protected: settings.overlay.captureProtected,
-    overlay_turn_yield: settings.overlay.turnYield,
-    overlay_coaching: settings.overlay.coaching,
-    overlay_glass: settings.overlay.glass,
+    overlay_capture_protected: settings.overlay.captureProtected,    overlay_glass: settings.overlay.glass,
     // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
     calibrated: settings.personal.profile ? 'true' : 'false',
     // 固定 0,之後由 buildDiagnosticsReport 蓋掉。

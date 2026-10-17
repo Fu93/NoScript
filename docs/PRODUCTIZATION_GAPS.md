@@ -27,13 +27,22 @@ SSRF 黑名單、遮蔽規則的單元測試)。真正還缺的東西**幾乎都
 |---|---|---|
 | P1-9 事件名一對一 | **已修** | `EventName` 補上四個名字,五個被誤用的呼叫端換過去;`backup_failed` 現在只剩真正的備份 |
 | P1-6 `message` 沒有遮蔽 | **已修** | `redactMessageSecrets` 在 `events.ts` 的單一出入口遮蔽(記憶體與檔案共用同一個值) |
-| P2-10 權限處理器沒關 | **已修** | 白名單 `{media, display-capture}`,兩個 handler 都裝,拒絕會落主日誌 |
+| P2-10 權限處理器沒關 | **已修,後續再收緊** | 白名單上線時是 `{media, display-capture}`;雙軌轉錄移除後 `display-capture` 已無呼叫端,名單收成 `{media}`。兩個 handler 都裝,拒絕會落主日誌 |
 | P1-7 沒有 App 內回報管道 | **已修** | 設定頁多一顆「回報問題」:開啟預填 issue + 完整報告進剪貼簿 |
 | P0-2 沒有退場機制 | **演練已寫下** | [RELEASE_ROLLBACK.md](RELEASE_ROLLBACK.md);程式面(分批/最低版本)仍然沒做 |
 
 實作細節、測試與**負向驗證**(把修正拿掉要紅在對的那一行)記在文末
 「第二輪:這一輪做了什麼」。下面 P0/P1/P2 的原始盤點**一字未改** ——
 它記錄的是當時為什麼要修,而那仍然是決定優先順序的理由。
+
+> **後續(2026-10-15):產品範圍縮小了。** 錄音轉錄、面試練習、雙軌轉錄(系統音訊)
+> 與整區「AI 助理」(LLM 供應商、Ollama、Panic 救援、情境框架)已從這個 App 移除,
+> 產品收斂成純提詞機:提詞浮層、語音跟讀、錄影提詞、個人化校準、資料在你手上。
+> 側欄從六頁變成四頁,設定頁從九區變成七區,IndexedDB 也只剩 `scripts` 一個 store。
+> 下面每一條的**理由與當時的證據保持原樣**(那是這份文件存在的意義);但凡是
+> 「現在是什麼樣子」的句子(包括上面的白名單與測試條數),以這一條註記為準。
+> 對應的稽核腳本(audit-deep / audit-states / audit-journey / audit-effects 與
+> 它們的登記表)已同步對緊,不再對已移除的畫面宣告狀態。
 
 ---
 
@@ -362,13 +371,15 @@ tenant/專案識別不進報告」。
 ### P2-10 權限白名單
 
 新增 `src/main/permissions.ts`:
-- `ALLOWED_PERMISSIONS = {media, display-capture}`(只有這兩項 ——
-  麥克風/相機的 media,與系統音訊的 display-capture)。
+- `ALLOWED_PERMISSIONS`。寫這一輪時是 `{media, display-capture}`(麥克風/相機的
+  media,與系統音訊的 display-capture);display-capture 服務的雙軌轉錄整條移除後,
+  `getDisplayMedia` 沒有任何呼叫端,名單**收成只剩 `media`** —— 這一支存在的
+  全部理由就是「只開真的會用到的那幾項」。
 - `decidePermission`(純函式:權限白名單 + 來源檢查)與
   `installPermissionHandlers`(`setPermissionRequestHandler` **與**
   `setPermissionCheckHandler` 都裝:只裝前者時 `navigator.permissions.query`
   仍然是預設的「有」)。
-- 拒絕會落主日誌,但**同一個權限只記一次**:校準與練習會反覆要麥克風,
+- 拒絕會落主日誌,但**同一個權限只記一次**:校準與跟讀會反覆要麥克風,
   不去重時「白名單漏了 media」會寫出幾百行相同的拒絕把線索沖掉。
 
 新增 `src/main/appUrl.ts`:把原本寫死在 `windows.ts` 的
@@ -378,12 +389,14 @@ Electron 的視窗模組)。順手收緊一個邊界:`http://localhost:51730/`
 不再被判成 `http://localhost:5173`(埠號的前綴不是邊界)。
 
 `index.ts` 在 **建立任何視窗之前** 呼叫 `installPermissionHandlers`。
-測試:`appUrl.test.ts` 十條 + `permissions.test.ts` 十一條(窮舉不該給的十四種權限:
+測試:`appUrl.test.ts` 十條 + `permissions.test.ts` 十二條(窮舉不該給的十四種權限:
 `notifications` / `geolocation` / `fullscreen` / `openExternal` / `pointerLock` /
 `midi` / `midiSysex` / `idle-detection` / `unknown` / `clipboard-read` /
 `window-management` / `hid` / `serial` / `usb`)。
-[實測] `npx playwright test e2e/quit-flush.spec.ts`(真的開麥克風錄音)通過 ——
-也就是說 `media` 仍然走得到白名單裡的核准,不是「裝了就把錄音關掉」。
+[實測] 當時用 `npx playwright test e2e/quit-flush.spec.ts`(真的開麥克風錄音)驗過:
+`media` 仍然走得到白名單裡的核准,不是「裝了就把錄音關掉」。那一支 spec 隨錄音
+功能一起刪除,同一個結論現在由真的開攝影機與麥克風的 `e2e/video-recording.spec.ts`
+與校準那兩支 spec 繼續守著。
 
 ### P1-7 App 內回報管道
 

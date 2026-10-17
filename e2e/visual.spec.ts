@@ -3,18 +3,16 @@
  * 執行:npx playwright test e2e/visual.spec.ts(需先 npm run build)
  *
  * 觸發路徑皆為真實使用者操作(可重現):
- * - toast:Record 兩來源全不勾 → 「請至少選擇一個音訊來源」;Practice 空職位 → 「請填寫職位或情境」
  * - 折射:開浮層 → 收合成藥丸;Chromium 不支援時驗證「降級路徑」(無折射 class = 正確 fallback)
  *
  * 產出(test-results/screenshots/,gitignored;刻意刷新文件截圖用 scripts/capture-ui.mjs):
- * - 12-toast-stack.png        toast 堆疊(scale 遞減)
- * - 13-toast-hover-pause.png  hover 暫停中的 toast
  * - 14-pill-refraction.png    藥丸折射 + specular(CSS 變數注入後)
  * - 15-overlay-refraction.png 展開浮層狀態
  */
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
+import { OVERLAY_RADIUS_PX } from '../src/shared/overlayShapes'
 
 /**
  * 用共用 helper 而不是自己寫 firstWindow()。
@@ -34,64 +32,6 @@ function navTo(main: Page, label: string): void {
     nav?.click()
   }, label)
 }
-
-test('toast 堆疊與 hover 暫停截圖', async () => {
-  const { app, main } = await launchApp()
-  test.setTimeout(90_000)
-  try {
-    // toast 1:Record 頁,兩來源全不勾 → 按開始聆聽
-    navTo(main, '錄音轉錄')
-    await main.locator('input[type="checkbox"]').first().waitFor({ state: 'attached' })
-    await main.evaluate(() => {
-      const mic = document.querySelector('input[type="checkbox"]') as HTMLInputElement | null
-      if (mic?.checked) mic.click() // 取消麥克風(系統音訊預設關)
-    })
-    await main.evaluate(() => {
-      const start = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始聆聽'))
-      start?.click()
-    })
-    await main.locator('.toast-item').first().waitFor({ state: 'visible', timeout: 10_000 })
-
-    // toast 2:切到 Practice 頁,空職位按開始練習(跨頁堆疊 = 全域 store 的展示)
-    navTo(main, '面試練習')
-    await main
-      .locator('button', { hasText: '開始練習' })
-      .first()
-      .waitFor({ state: 'visible', timeout: 10_000 })
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始練習'))
-      btn?.click()
-    })
-    // 等「兩則」而不是等固定時間:固定 600ms 在慢機器上不夠,而這支測試
-    // 偶發失敗時報的就是「預期 2 實際 1」。
-    await expect(main.locator('.toast-item')).toHaveCount(2, { timeout: 10_000 })
-    await main.screenshot({ path: 'test-results/screenshots/12-toast-stack.png' })
-
-    // hover 暫停:滑入第一則,超過 toast2 剩餘壽命後兩則都還在。
-    //
-    // 這裡**必須**等真實的 2.5 秒(產品行為:暫停計時器應該在這段期間不計時),
-    // 但斷言改成「時間到了之後仍然是 2 則」—— 原本也是這樣,差別在於前面的
-    // 等待全部改成條件式,於是這支測試的預算不再被無謂的 sleep 吃光。
-    const first = main.locator('.toast-item').first()
-    await first.hover()
-    await main.waitForTimeout(2500)
-    expect(await main.locator('.toast-item').count()).toBe(2)
-    await main.screenshot({ path: 'test-results/screenshots/13-toast-hover-pause.png' })
-
-    // 移開滑鼠 → 到期消失。
-    // 這兩則都是錯誤,停留 12s 而非資訊的 4s(lib/toast.ts 的 ERROR_DISPLAY_MS):
-    // 使用者看到「麥克風權限被拒」之後要離開 App 去 Windows 設定改權限再回來,
-    // 4 秒不夠他讀完一句話。
-    await main.mouse.move(10, 10)
-    // 原本是 sleep(4000) 之後斷言「還有 >0 則」。改成直接等到歸零:
-    // 「錯誤比資訊久」這件事由 12_000 這個常數與這條等待的時長共同保證,
-    // 不需要靠 sleep 精確命中「4 秒剛好過、12 秒還沒到」這個窄窗口 ——
-    // 而那個窄窗口正是這支測試偶發失敗的原因。
-    await expect(main.locator('.toast-item')).toHaveCount(0, { timeout: 25_000 })
-  } finally {
-    await app.close()
-  }
-})
 
 test('藥丸折射 + 輪廓光截圖', async () => {
   const { app, main } = await launchApp()
@@ -172,10 +112,11 @@ test('藥丸折射 + 輪廓光截圖', async () => {
     expect(removed.spec).toBe(false)
     expect(removed.glow).not.toContain('""') // 舊的呼吸光暈 ::before 已不存在
 
-    // 靈動島改版的兩條反向錨定:
-    //  1. 藥丸必須是「真膠囊」:radius ≥ 高的一半(rounded-full 的 9999px 由引擎
-    //     繪製時夾到 h/2,所以比對的是「不小於」;半徑較小就是圓角長方形,
-    //     也就是「看起來像有白邊的長方形」那個症狀)。
+    // 藥丸幾何的兩條反向錨定:
+    //  1. 藥丸是「cue plate」而不是膠囊:半徑 = OVERLAY_RADIUS_PX(14px × 倍率),
+    //     不是高度的一半。這一條釘住的是「它沒有變回膠囊」—— 舊版的 rounded-full
+    //     讓它讀成別人的形狀語彙,而且 9999px 由引擎夾到 h/2 之後,直邊上會
+    //     浮出一條假的白邊(那正是它被改掉的原因)。
     //  2. 藥丸 root **不能**有任何動畫:舊版的 content-morph-in(delay 120ms +
     //     fill both)讓 morph 的前 120ms 整顆膠囊是空白的,那是量得到的缺陷。
     const island = await overlay.evaluate(() => {
@@ -190,7 +131,7 @@ test('藥丸折射 + 輪廓光截圖', async () => {
       }
     })
     expect(island).not.toBeNull()
-    expect(island!.radius).toBeGreaterThanOrEqual(island!.h / 2 - 1)
+    expect(Math.abs(island!.radius - OVERLAY_RADIUS_PX)).toBeLessThanOrEqual(1)
     expect(island!.w / island!.h).toBeLessThan(7) // 比例:不再是 8:1 的狀態列
     expect(island!.animations).toBe(0)
 

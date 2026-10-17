@@ -63,10 +63,12 @@ test('空稿時說明為什麼不能按;寫了內容之後解鎖,而且估時跟
     // (舊行為:不管設定是什麼都除以 240)
     const overlay = await main.evaluate(async () => {
       const s = await window.api.getSettings()
-      return { displayMode: s.overlay.displayMode, fontSize: s.overlay.fontSize, speed: s.overlay.speed }
+      return { displayMode: s.overlay.displayMode, paceCpm: s.overlay.paceCpm }
     })
     expect(overlay.displayMode, '這條測試預設值的前提:隔離的 userData 是預設的連續捲動').toBe('scroll')
-    const charsPerMin = (overlay.speed / overlay.fontSize) * 60
+    // 字速**就是**設定裡的字/分 —— 不再從 px/s 反推(那條換算少了行高與每行字數,
+    // 在真實版面上差約 13 倍,見 shared/scrollPace.ts)。
+    const charsPerMin = overlay.paceCpm
     const minutes = Math.max(1, Math.round(CHARS / charsPerMin))
     await expect(estimate).toHaveText(`約 ${minutes} 分鐘（${CHARS} 字）`)
     // 依據必須滑得到:沒有依據的數字,使用者無從判斷可不可信

@@ -21,7 +21,7 @@
  * 頁面切換不再比對側欄文字:改用 __auditForce('app.navigate', id)。
  * 文字比對的失敗模式是靜默 no-op —— 找不到按鈕時畫面不變,而「這一頁沒問題」
  * 與「這一頁沒被量到」在截圖與報告上長得一模一樣。現在切換失敗會回報,
- * 而且六頁的截圖必須兩兩不同(同一個 hash 出現兩次 = 其中一次根本沒切過去)。
+ * 而且每一頁的截圖必須兩兩不同(同一個 hash 出現兩次 = 其中一次根本沒切過去)。
  */
 import { _electron as electron } from 'playwright-core'
 import { mkdirSync } from 'fs'
@@ -40,11 +40,15 @@ mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** 頁面 id 對應 app.navigate 的參數,label 只用在報告裡 */
+/**
+ * 四個頁面。錄音轉錄與面試練習整條移除之後,這裡曾經留著那兩個 id ——
+ * 症狀是每次稽核都有 2 個 state-unreached(「導航沒有生效:控制項未註冊」):
+ * 量測層在說「有兩頁沒被量到」,而那兩頁已經不存在了。
+ * 一份宣稱有六頁、實際只有四頁的清單,會讓「全部量到了」永遠不成立。
+ */
 const PAGES = [
   ['dashboard', '總覽'],
   ['scripts', '提詞講稿'],
-  ['record', '錄音轉錄'],
-  ['practice', '面試練習'],
   ['calibration', '個人化校準'],
   ['settings', '設定']
 ]
@@ -115,7 +119,7 @@ async function main() {
   })
 
   // 強制橋沒掛起來的話,後面每一個狀態都會失敗 —— 先講清楚,否則只會看到
-  // 六頁「都一樣」而不知道原因。
+  // 四個頁面「都一樣」而不知道原因。
   const bridge = await main
     .evaluate(() => typeof window.__auditForce === 'function')
     .catch(() => false)
@@ -168,7 +172,7 @@ async function main() {
     for (const d of split.problems) report.add(d.kind, current, d.text)
     if (split.tally) report.tallyRule(split.tally)
 
-    // 六頁必須各自不同。相同 hash 代表有兩次導航其實停在同一頁。
+    // 四個頁面必須各自不同。相同 hash 代表有兩次導航其實停在同一頁。
     const hash = fileHash(shot)
     if (hash) {
       const prev = hashes.get(hash)

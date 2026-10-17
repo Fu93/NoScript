@@ -2,20 +2,21 @@
  * captureHealth.ts — 擷取中斷的偵測與告知(接線層;訊息本身在 captureNotice.ts)。
  *
  * ── 為什麼是接線層,而且只有一處 ──
- *   產品裡有五個地方會拿到麥克風/畫面(Record 的麥克風與系統音訊、Practice 的
- *   回答錄音、Calibration 的相機與語速量測、Scripts 的錄影、浮層的跟讀)。要
- *   通知使用者「你現在錄的東西其實沒進來」,在五個地方各接一次就是五份會漂移
- *   的規則 —— 而且每一處都得自己回答「這是中斷還是正常停止」。
+ *   產品裡有三個地方會拿到麥克風/畫面(Calibration 的相機與語速量測、Scripts 的
+ *   錄影提詞、浮層的跟讀),而它們全部走 `getUserMedia`。要通知使用者「你現在錄的
+ *   東西其實沒進來」,在三個地方各接一次就是三份會漂移的規則 —— 而且每一處都得
+ *   自己回答「這是中斷還是正常停止」。
  *
- *   所以改成在**來源**攔一次:`getUserMedia` / `getDisplayMedia` 是同一個入口,
+ *   所以改成在**來源**攔一次:`getUserMedia` 是唯一的入口(螢幕擷取那一條
+ *   `getDisplayMedia` 隨雙軌轉錄一起移除,它已經沒有呼叫端 —— 見 permissions.ts),
  *   攔在入口就自動涵蓋所有呼叫端(含未來新增的),而且頁面完全不用改一行。
  *   這與 `permissions.ts` 把權限判斷放在 session 層、`quitGuard.ts` 把退出沖刷
  *   放在 before-quit 是同一個形狀:同一個判斷只准有一份實作。
  *
  * ── 為什麼一定要攔,不能只聽事件 ──
  *   沒有這一段之前,**全專案沒有任何一個 `mute` / `ended` 監聽**(實測:整棵
- *   src/renderer 零命中)。所以拔耳機、Windows 靜音、按「停止分享」、闔蓋睡醒,
- *   四件事的結果都一樣:指示燈亮著、畫面寫著「錄音中」、一個字都不會再進來。
+ *   src/renderer 零命中)。所以拔耳機、Windows 靜音、闔蓋睡醒,三件事的結果都一樣:
+ *   指示燈亮著、畫面寫著「跟讀中」、一個字都不會再進來。
  *
  * ── 第四種中斷:裝置清單變了(2026-10-08 補上) ──
  *   前三種都是「有事件告訴我們」(`mute` / `ended` / 主進程的 `powerMonitor` resume);
@@ -64,7 +65,7 @@ const live = new Map<MediaStreamTrack, Entry>()
 
 /**
  * App 自己關掉的軌。用 WeakSet 而不是 Map:它是**輔助判別**,不參與生命週期,
- * 而且不會阻止軌被回收(長時間會議會產生很多條)。
+ * 而且不會阻止軌被回收(長時間開著擷取會產生很多條)。
  */
 const stoppedByUs = new WeakSet<MediaStreamTrack>()
 
@@ -208,7 +209,10 @@ function onDeviceChange(): void {
 function wrapGetMedia(): void {
   const md = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices
   if (!md) return
-  for (const name of ['getUserMedia', 'getDisplayMedia'] as const) {
+  // 只包 getUserMedia:那是產品唯一會用的擷取入口。曾經也包過 getDisplayMedia
+  // (螢幕與系統音訊),但那一條隨雙軌轉錄整條移除,而**包一個沒有呼叫端的
+  // 方法不是防禦、是預留**:它會讓下一個讀到這裡的人以為產品還在擷取螢幕。
+  for (const name of ['getUserMedia'] as const) {
     const original = md[name] as ((...args: unknown[]) => Promise<MediaStream>) | undefined
     if (typeof original !== 'function') continue
     const bound = original.bind(md)
@@ -252,7 +256,7 @@ export function installCaptureHealth(): void {
  *   1. 浮層視窗不裝 —— 跟讀的麥克風中斷只會讓藥丸停止前進,不會有提示。
  *      要修得先設計浮層自己的 HUD 位置(那裡沒有空間放卡片)。
  *   2. 「軌活著但固定送靜音」抓不到:那種情況需要「連續 N 秒沒有語音」的
- *      偵測,而會議中長時間不說話是正常的 —— 門檻訂在哪都會誤報。目前只有
+ *      偵測,而跟讀時長時間不說話是正常的 —— 門檻訂在哪都會誤報。目前只有
  *      睡眠喚醒那一條用條件句提醒。
  *   3. 攔 `getUserMedia` 之後才建立的軌才觀察得到。安裝點在 render 之前,
  *      涵蓋所有 App 自己發起的擷取。

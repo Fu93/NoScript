@@ -24,6 +24,8 @@ import {
   MAX_VIEWING_DISTANCE_CM,
   MIN_IPD_MM,
   MIN_VIEWING_DISTANCE_CM,
+  MIN_STABLE_RATE_SEGMENTS,
+  RATE_CV_UNSTABLE,
   clampFontSize,
   clampIpdMm,
   clampViewingDistanceCm,
@@ -32,11 +34,14 @@ import {
   fontSizeFromDistance,
   isCameraDeliveringFrames,
   isPlausibleRate,
-  speedFromRate,
+  pooledCharsPerMin,
+  rateDispersion,
   visualAngleDeg
 } from '../lib/calibration'
 import { Ema, detectIris, getFaceLandmarker } from '../lib/faceLandmarker'
+import { FRONTAL_GATE } from '../lib/facePose'
 import { PHRASE_BASELINE_CHARS_PER_MIN } from '../lib/promptPace'
+import { PACE_STEP_CPM, scrollLayout, snapPace, speedFromPace } from '@shared/scrollPace'
 
 /**
  * 沒量到語速時用的假設值(字/分)。
@@ -150,6 +155,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [distanceCm, setDistanceCm] = useState<number | null>(null)
   const [stable, setStable] = useState(false)
+  /** 頭歪掉被拒框(W3):只影響提示,不影響存下來的值。 */
+  const [poseOffAxis, setPoseOffAxis] = useState(false)
   const [manualDistance, setManualDistance] = useState<number | null>(null)
   /**
    * 手動觀看距離的草稿:null = 未在編輯(顯示已夾限的 manualDistance)。
@@ -165,8 +172,18 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef(0)
+  /**
+   * rAF 回圈本體。startCamera 是 useCallback([], ...)（它建立相機與計時器，
+   * 每次重建會把正在跑的那一個換掉），所以它**不能**直接抓 loop —— 那會抓到
+   * 第一個 render 的閉包並永遠用它。透過這個 ref 呼叫則兩個問題一起消失:
+   * 依賴列真的是空的(exhaustive-deps 會如實說「少了 loop」)，
+   * 而且不論當下是哪一次 render，跑的都是最新那個閉包。
+   */
+  const loopRef = useRef<(attempt: number) => void>(() => {})
   const emaRef = useRef(new Ema(0.12))
   const historyRef = useRef<number[]>([])
+  /** 最近一格量到的瞳孔像素距離（px）。一次性校正要拿它當參考（W4）。 */
+  const lastPixelIpdRef = useRef(0)
   /**
    * 每一次 startCamera 的世代編號。取消(或離頁)之後,晚到的 await 必須自己發現
    * 「我已經不是當前的這一代」—— 否則在 `await getFaceLandmarker()` 預熱期間按 Esc
@@ -183,6 +200,18 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [modelProgress, setModelProgress] = useState<number | null>(null)
   const readingAttemptRef = useRef(0)
   const [rateResult, setRateResult] = useState<{ charsPerMin: number; chars: number; secs: number } | null>(null)
+  /**
+   * 多段語速取樣（W6）。每一段朗讀是一筆樣本，`rateResult` 顯示的是它們的
+   * 時間加權 pooled 值 —— 單一段取樣不代表個人速率。ref 是同一份資料
+   * 「不必等重繪」的版本：stopReading 裡的 setState 之後讀 state 會是舊的。
+   *
+   * 樣本**只在這一輪校準內**累加，刻意不從 profile 帶回來：沒有「清除取樣」
+   * 這種控制項的話，跨次帶回來的壞樣本（中途咳嗽、讀錯行）會永久留在平均
+   * 裡，而使用者沒有任何辦法移除它。加那顆按鈕要同時登記進 effect-inventory
+   * 並補上探針（見 W6 的說明），比這個好處貴。
+   */
+  const [rateSamples, setRateSamples] = useState<Array<{ chars: number; secs: number }>>([])
+  const rateSamplesRef = useRef<Array<{ chars: number; secs: number }>>([])
   const [level, setLevel] = useState(0)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const processorRef = useRef<ScriptProcessorNode | null>(null)
@@ -236,6 +265,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     reportEvent('calibration_started', { message: '眼距校準:開啟攝影機偵測', fields: { step: 'camera' } })
     clearTimerRef(firstFrameTimerRef)
     setCameraError(null)
+    setPoseOffAxis(false)
+    // 每一次開啟相機都重新問一次「這台機器到底有沒有姿態矩陣」——
+    // 它與前一次失敗的可能原因不同(換了模型、換了 delegate)。
+    poseUnavailableNotifiedRef.current = false
     historyRef.current = []
     emaRef.current = new Ema(0.12)
     setDistanceCm(null)
@@ -290,7 +323,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       await getFaceLandmarker() // 預熱模型
       // 預熱是最久的一段 await:使用者很可能就在這裡按 Esc 或直接切到下一步
       if (!isCurrent()) return
-      loop(attempt)
+      loopRef.current(attempt)
     } catch (err) {
       clearTimerRef(firstFrameTimerRef)
       if (!isCurrent()) {
@@ -316,9 +349,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         quiet: true
       })
     }
-    // (這裡原本有一行 eslint-disable-next-line react-hooks/exhaustive-deps。
-    //  有了 lint 之後才發現它是多餘的:這個 effect 只讀 refs,而 refs 不進依賴列。
-    //  留著它會讓人以為這裡有什麼沒交代清楚的依賴問題。)
+    // 依賴列真的是空的:這個回呼只讀 refs(含 loopRef,見它的說明)與穩定的
+    // setState。它以前直接呼叫 loop(),於是 lint 對它報 missing dependency 'loop'
+    // —— 那個回報**是對的**(抓到的是第一個 render 的閉包)。改用 loopRef 才是修因。
   }, [])
 
   const stopCamera = (preserveMeasurement = false): void => {
@@ -436,12 +469,36 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         ctx.lineTo(w - det.right.x, det.right.y)
         ctx.stroke()
 
+        // W3:頭歪掉的畫格視同**沒有量測**。
+        //
+        // 為什麼不是「乘上一個 cos 補償」:那個補償要跟 W4 的一次性校正相乘,
+        // 而 W4 的參考對是在某個 yaw 下量的 —— 同一個誤差會被修兩次(見
+        // lib/facePose.ts 檔頭)。拒框不需要知道使用者的真實距離,也不與 W4 衝突。
+        //
+        // 走的就是 !det 那條路:清掉穩定度歷史(不讓轉頭的畫格參與「距離穩定」
+        // 的判定),而且**不餵** EMA。另外把上一個像素瞳距歸零 —— 否則轉頭時
+        // 量到的那個偏短的値會被 W4 當成「已知距離下的參考」記下來。
+        if (det.frontal === false) {
+          historyRef.current = []
+          lastPixelIpdRef.current = 0
+          setStable(false)
+          setPoseOffAxis(true)
+          return
+        }
+        if (det.frontal === null) notePoseUnavailable()
+        setPoseOffAxis(false)
+
         // 距離估計（EMA + 穩定度）
+        // 記下這一格的瞳孔像素距離：一次性校正的參考對就是「一個已知距離
+        // ↔ 當時的像素瞳距」（見 docs/plan-calibration-accuracy.md 的 W4）。
+        lastPixelIpdRef.current = det.normalizedIpd * det.frameWidth
         const d = estimateDistanceCm({
           normalizedIpd: det.normalizedIpd,
           frameWidthPx: det.frameWidth,
           ipdMm: ipdRef.current,
-          hfovDeg: DEFAULT_HFOV_DEG
+          hfovDeg: DEFAULT_HFOV_DEG,
+          // 有校正就用校正（乘積吸收掉 f_x 與瞳距假設），沒有才走 65° 公式。
+          scaleRef: scaleRefRef.current ?? undefined
         })
         const smoothed = emaRef.current.push(d)
         const now = performance.now()
@@ -459,6 +516,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     }
     rafRef.current = requestAnimationFrame(tick)
   }
+  // 每次 render 都把最新那個閉包放進去（與下方 ipdRef.current = ipdMm 同一套做法）。
+  loopRef.current = loop
 
   const ipdRef = useRef(63)
   ipdRef.current = ipdMm
@@ -495,6 +554,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const continueWithManualDistance = (): void => {
     const d = commitManualDistance()
     if (d === null) return
+    // 這裡是唯一能產生一次性校正的地方：使用者宣告了一個**他量過的**距離，
+    // 而相機同時正在量 —— 這一刻的像素瞳距才是校正的參考。
+    captureScaleRef(d)
     goToStep(1, d)
   }
 
@@ -503,6 +565,65 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     manualDraft != null ? clampViewingDistanceCm(Number(manualDraft)) : manualDistance
 
   const effectiveDistance = manualDistance ?? (stable ? distanceCm : null)
+
+  /**
+   * 一次性鏡頭校正（W4，見 docs/plan-calibration-accuracy.md）。
+   *
+   * 為什麼參考對必須來自**外部已知距離**：相機自己算出來的距離不能當校正參考
+   * —— 那是同一條公式的輸出，拿它校正等於咬自己的尾巴，65° 假設原封不動。
+   * 所以參考對只在「使用者宣告了一個他量過的距離、而相機同時正在量」時成立。
+   */
+  const scaleRefCaptureRef = useRef<{ distanceCm: number; pixelIpd: number } | null>(null)
+
+  /** 使用者宣告的距離 + 當下的像素瞳距（給畫面預覽用）。 */
+  const pendingScaleRef =
+    cameraOn && stable && manualDistanceNow != null && lastPixelIpdRef.current > 0
+      ? { distanceCm: manualDistanceNow, pixelIpd: lastPixelIpdRef.current }
+      : null
+
+  const poseUnavailableNotifiedRef = useRef(false)
+
+  /**
+   * 「這台機器拿不到姿態矩陣」的回報,每次開相機**只送一次**。
+   *
+   * 為什麼一串事件比沉默好:沒有姿態矩陣時,把關**不會發生**(見 loop() 裡
+   * det.frontal 的分支),而畫面上一切正常 —— 使用者不可能發現,回報時也說不出來。
+   * 報告裡的這一筆是唯一能區分「這台機器沒把關」與「使用者從來沒把頭轉開」的東西,
+   * 而兩者要採取的行動相反。每幀送一筆會把日誌洗掉,所以用一個一次的門閂。
+   */
+  // useCallback 且依賴列真的是空的:它只讀一個 ref 與模組常數。
+  // 這**不是**為了消 warning 而加的:loop() 會引用它,而 loop() 是由第一個 render
+  // 的 startCamera 閉包呼叫的 —— 一個每次 render 重建的函式被那個閉包抓到,
+  // 就是這條 lint 規則在講的那件事(實測:不包起來時 exhaustive-deps 會對
+  // startCamera 報 missing dependency 'loop')。
+  const notePoseUnavailable = useCallback((): void => {
+    if (poseUnavailableNotifiedRef.current) return
+    poseUnavailableNotifiedRef.current = true
+    reportEvent('camera_pose_unavailable', {
+      message: '臉部模型沒有回傳姿態矩陣，校準期間的頭部姿態把關無法進行',
+      // 門檻由常數組出來,不寫字面:報告裡那一行是唯一能回答「當時擋多嚴」的地方。
+      fields: { gate: `yaw${FRONTAL_GATE.yawDeg}/pitch${FRONTAL_GATE.pitchDeg}` }
+    })
+  }, [])
+
+  const captureScaleRef = (knownDistanceCm: number): void => {
+    // 三個條件缺一不可：相機在跑（才有像素量測）、距離已穩定（否則記到的是
+    // 晃動中的值）、而且當下真的量到了瞳距。缺任一個就**不記** —— 一個壞的
+    // 參考對比 65° 假設更糟，因為它讓之後每一格都錯得一致。
+    if (!cameraOn || !stable || lastPixelIpdRef.current <= 0) return
+    scaleRefCaptureRef.current = { distanceCm: knownDistanceCm, pixelIpd: lastPixelIpdRef.current }
+  }
+
+  /** 上次校準留下的參考對（沒有一次性校正的舊 profile → null → 走 65° 假設）。 */
+  const savedProfile = settings?.personal.profile
+  const profileScaleRef: { distanceCm: number; pixelIpd: number } | null =
+    savedProfile?.scaleRefDistanceCm != null && savedProfile.scaleRefPixelIpd != null
+      ? { distanceCm: savedProfile.scaleRefDistanceCm, pixelIpd: savedProfile.scaleRefPixelIpd }
+      : null
+
+  /** 這一輪剛捕捉到的優先於上次留下的。 */
+  const scaleRefRef = useRef<{ distanceCm: number; pixelIpd: number } | null>(null)
+  scaleRefRef.current = scaleRefCaptureRef.current ?? profileScaleRef
 
   // ---------- Step 2: 語速 ----------
   const startAudioPipeline = async (attempt: number): Promise<void> => {
@@ -647,9 +768,18 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       }
       if (attempt !== readingAttemptRef.current) return
       const chars = countReadableChars(transcript)
-      const cpm = Math.round((chars / secs) * 60)
       if (chars < 20) throw new Error(`只聽到 ${chars} 個字，請確認麥克風與音量後再試一次`)
-      setRateResult({ charsPerMin: cpm, chars, secs: Math.round(secs) })
+      // 多段取樣（W6）：每一段都是一筆樣本，顯示與存檔用**時間加權**的 pooled
+      // 值 —— 單一段取樣不代表個人速率（見 CALIBRATION_ACCURACY_RESEARCH.md §9）。
+      // 所以「再測一次」是**累加**樣本，而不是覆蓋上一次的結果。
+      const samples = [...rateSamplesRef.current, { chars, secs: Math.round(secs) }]
+      rateSamplesRef.current = samples
+      setRateSamples(samples)
+      setRateResult({
+        charsPerMin: pooledCharsPerMin(samples),
+        chars: samples.reduce((n, s) => n + s.chars, 0),
+        secs: samples.reduce((n, s) => n + s.secs, 0)
+      })
     } catch (err) {
       if (attempt === readingAttemptRef.current) {
         // 雲端引擎的失敗多半是連不上/金鑰;本地引擎的失敗多半是模型或音量,
@@ -681,7 +811,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
    * 使用者按「跳過語速量測」時,`cpm` 會退回一個**程式裡的假設值**,而不是他
    * 量到的任何東西 —— 但畫面無條件寫著「由 {cpm} 字/分 語速推導」,
    * 把我們自己的預設講成他的實測。而它不是唯讀的裝飾:同一個值會被
-   * finish() 寫進 personal.profile.charsPerMin 並換算成 overlay.speed,
+   * finish() 寫進 personal.profile.charsPerMin 並換算成 overlay.paceCpm,
    * 所以他沒有任何線索可以發現那個數字不是他的。
    */
   // 「上次校準的量到的值」與「上次也跳過量測、所以那也是假設值」必須分得開 ——
@@ -696,7 +826,44 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       ? 'previous'
       : 'assumed'
   const cpm = rateResult?.charsPerMin ?? profileCpm ?? DEFAULT_CHARS_PER_MIN
-  const derivedSpeed = speedFromRate(cpm, baseFontSize)
+  /**
+   * 真正會被套用的語速 = 量到的值吸附到設定頁滑桿的格線。
+   *
+   * 為什麼不能直接寫 `clampPace(cpm)`:量到的 470 不是滑桿到得了的值
+   * (min 60 / step 20 → 只有 60+20k)。存進 470 的話,Chrome 會把滑桿的
+   * DOM value 吸附成 480,而讀數仍顯示 470 —— 拇指與數字不一致,按「←」
+   * 還會讓讀數變大(實測,見 shared/scrollPace.ts 的 snapPace)。
+   *
+   * 量測值本身不變:`profile.charsPerMin` 記的仍是 470(那是他講出來的),
+   * 只有**旋鈕**落在格線上。兩者不同時,下面預覽與「語速推導」那一段會把
+   * 對齊後的數字講出來,而不是讓他以為存的是 470。
+   */
+  const appliedPace = snapPace(cpm)
+  /**
+   * 由語速推導的捲動速度(px/s):**依實際版面**算(視窗寬、字級、行高)。
+   *
+   * 舊式 `cpm ÷ 60 × 字級` 少了行高與每行字數,在真實版面上差約 13 倍
+   * (實測:預設值 60 px/s 其實是 1553 字/分) —— 所以它連「螢幕上要推多快」
+   * 都答錯了,而推導出來的數字會直接寫進設定。推導與文獻出處見 shared/scrollPace.ts。
+   */
+  const derivedLayout = scrollLayout({
+    width: settings?.overlay.width ?? 720,
+    fontSize: baseFontSize,
+    lineHeight: settings?.overlay.lineHeight ?? 1.7
+  })
+  // 用「會被套用的值」推導速度,而不是用「量到的值」:預覽上的 px/s 與
+  // 套用後的實際捲動速度必須是同一個數,否則這一屏就在展示一個不會發生的事
+  const derivedSpeed = speedFromPace(appliedPace, derivedLayout)
+
+  /**
+   * 這一輪語速取樣的散布。
+   *
+   * pooled 值是時間加權平均,而**平均不告訴你它有多準**:兩段 260/280 與兩段
+   * 120/430 的 pooled 都是 274,但第二種數字不是任何一次真實朗讀的描述。
+   * 所以除了 pooled 值之外,這裡把它自己的可靠度也顯示出來(單段時是
+   * 「無從判斷」而不是「很穩定」,見 lib/calibration.ts 的 rateDispersion)。
+   */
+  const rateSpread = rateDispersion(rateSamples)
 
   const finish = async (): Promise<void> => {
     if (!settings) return
@@ -704,17 +871,32 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       calibratedAt: Date.now(),
       ipdMm,
       viewingDistanceCm: Math.round(baseDistance),
-      hfovDeg: manualDistance == null ? DEFAULT_HFOV_DEG : 0, // 手動距離時不依賴 FOV 假設
+      // 手動距離或一次性校正都已經把 FOV 假設换掉了（前者使用者自己講、後者由
+      // 乘積吸收），只有兩者都沒有的情況才真的在用 65°。留著這個欄位的
+      // 意義是讓設定頁能說清楚「這個距離是怎麼來的」。
+      hfovDeg: manualDistance == null && scaleRefRef.current == null ? DEFAULT_HFOV_DEG : 0,
+      // 一次性鏡頭校正：在已知距離量到的像素瞳距。沒有就不寫（選填欄位）。
+      ...(scaleRefRef.current
+        ? {
+            scaleRefDistanceCm: scaleRefRef.current.distanceCm,
+            scaleRefPixelIpd: scaleRefRef.current.pixelIpd
+          }
+        : {}),
       charsPerMin: cpm,
       sampleSeconds: rateResult?.secs ?? 0,
       sampleChars: rateResult?.chars ?? 0,
+      // 多段樣本（W6）：pooled 值寫在 charsPerMin，各段原始數字留在這裡，
+      // 讓下一次「再測一次」能把它們一起算進來（而不是只信最後一段）。
+      rateSamples: rateSamples.length > 0 ? rateSamples : undefined,
       derivedFontSize: baseFontSize,
       derivedSpeed
     }
     try {
       await update({
         personal: { profile },
-        overlay: { fontSize: baseFontSize, speed: derivedSpeed }
+        // 寫進去的旋鈕是**語速**(字/分),不是 px/s —— 使用者的語速不該隨字級
+        // 而變;px/s 是浮層依當下版面算出來的產物(見 shared/scrollPace.ts)。
+        overlay: { fontSize: baseFontSize, paceCpm: appliedPace }
       })
     } catch (err) {
       // 寫入失敗(磁碟滿等)要有聲:留在原頁讓使用者重試,而不是靜默留在 step 2
@@ -729,7 +911,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
 
   return (
     <div className="mx-auto max-w-2xl px-8 py-8">
-      <h1 className="mb-1 text-xl font-bold">個人化校準</h1>
+      <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
       <p className="mb-6 text-xs text-ink-400">
         兩個小測驗量出你的眼距與語速，自動產出最適合你的提詞字級與滾動速度。
       </p>
@@ -740,12 +922,15 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           <div key={s} className="flex flex-1 items-center gap-2">
             <div
               className={cn(
-                'flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium',
+                // 這三步是真的序列,所以編號是資訊而不是裝飾:未到的用細線圈、
+                // 現在這一步是紙上最重的一塊墨、走過的用 ok 收尾。
+                // 這裡刻意不用 tally(紅)—— 校準裡沒有任何東西正在播出。
+                'flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium tabular-nums',
                 i < step
-                  ? 'bg-emerald-500/20 text-emerald-400'
+                  ? 'bg-ok-100 text-ok-600'
                   : i === step
-                    ? 'bg-accent-500 text-white'
-                    : 'bg-ink-800 text-ink-400'
+                    ? 'bg-ink-100 text-ink-950'
+                    : 'border border-rule text-ink-400'
               )}
             >
               {i < step ? <Check size={13} /> : i + 1}
@@ -760,7 +945,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       {step === 0 && (
         <div className="card space-y-4 p-6">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Eye size={15} className="text-accent-400" /> 你的瞳距（IPD）
+            <Eye size={15} className="text-ink-400" /> 你的瞳距（IPD）
           </div>
           <div className="flex items-center gap-3">
             <input
@@ -782,11 +967,24 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               }}
               className="input w-24"
             />
-            <span className="text-xs text-ink-400">mm（成人平均 63；眼鏡行或鏡子量測最準）</span>
+            {/*
+              這一行是「我填多少才對」的唯一提示,所以它的數字要有出處(2026-10-16 查證):
+                成人整體 62.5 ± 4.1mm(n=756,19–89 歲)、女性 61.4 ± 3.7、男性 63.9 ± 4.4
+                [Yildirim et al., 2015, PMC4529256];跨族群統合(243 篇、128,100 人)
+                各群平均 62.3–62.8mm,性別差 2.0–3.3mm [Zehra et al., 2026, PMC13199723]。
+              也就是說「63」在每個族群/性別的平均值附近(差 0.2–0.7mm),而提示性別
+              比提示一個平均值更有用:用 63 對一位 61mm 的人反推距離只差 +2.6%。
+              真正該做的仍然是「自己量」或讓 W4 的一次性校正把 IPD 整個消掉。
+            */}
+            <span className="text-xs text-ink-400">
+              mm（成人平均 63；女性約 61、男性約 64；眼鏡行或鏡子量測最準）
+            </span>
           </div>
 
-          <div className="rounded-xl border border-ink-800 bg-ink-950/60 p-3">
-            <div className="relative mx-auto aspect-4/3 w-full max-w-sm overflow-hidden rounded-lg bg-black">
+          {/* 這一格是攝影棚,不是書房:它顯示的是一個**正在進行的相機畫面**,
+              所以用 studio 那一組(黑底、細線),而不是紙面的面板。 */}
+          <div className="studio rounded-[14px] border border-studio-rule bg-studio-900 p-3">
+            <div className="relative mx-auto aspect-4/3 w-full max-w-sm overflow-hidden rounded-lg bg-studio-950">
               <video
                 ref={videoRef}
                 muted
@@ -796,17 +994,17 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
               {!cameraOn && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
-                  <CameraOff size={22} className="text-ink-400" />
-                  <div className="text-xs text-ink-400">開啟攝影機，面向鏡頭保持自然坐姿</div>
+                  <CameraOff size={22} className="text-studio-400" />
+                  <div className="text-xs text-studio-400">開啟攝影機，面向鏡頭保持自然坐姿</div>
                 </div>
               )}
               {cameraOn && stable && (
-                <div className="absolute left-2 top-2 rounded-md bg-emerald-500/20 px-2 py-1 text-[11px] text-emerald-300">
+                <div className="absolute left-2 top-2 rounded-md bg-ok-600 px-2 py-1 text-[11px] font-medium text-white">
                   距離穩定：{distanceCm?.toFixed(0)} cm
                 </div>
               )}
               {cameraOn && !stable && distanceCm != null && (
-                <div className="absolute left-2 top-2 rounded-md bg-ink-800/80 px-2 py-1 text-[11px] text-ink-300">
+                <div className="absolute left-2 top-2 rounded-md bg-studio-800 px-2 py-1 text-[11px] text-studio-300">
                   量測中… {distanceCm.toFixed(0)} cm（保持不動）
                 </div>
               )}
@@ -834,16 +1032,33 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             </div>
           </div>
 
+          {cameraOn && poseOffAxis && (
+            // 為什麼要說出「距離會偏高」而不是只說「請正面對鏡頭」:使用者的下一步
+            // 取決於他知道還是不知道後果(歪臉 → 距離偏高 → 字級偏大)。
+            <div className="text-xs text-warn-600">
+              偵測到頭部轉向。請正面對鏡頭 —— 斜著臉量到的瞳距會偏短，反推出來的距離會偏高。
+            </div>
+          )}
+          {pendingScaleRef && (
+            // 這一輪會用「你宣告的距離」+「現在量到的像素瞳距」當校正參考。
+            // 明講出來，因為它的成立條件是使用者**坐在他填的那個距離上** ——
+            // 填了別的數字會把校正帶偏，而這是他唯一能發現的時機。
+            <div className="text-xs text-ok-600">
+              可校正鏡頭：現在量到 {pendingScaleRef.pixelIpd.toFixed(0)} px 瞳距。若你正坐在
+              {' '}{pendingScaleRef.distanceCm} cm 處，按「用手動距離繼續」會把它記成參考 ——
+              之後的距離就不依賴 65° 視場角假設。
+            </div>
+          )}
           {cameraError && (
             // 這一行原本是「攝影機不可用（{cameraError}）。可改用下方手動輸入。」。
             // 外框那句在 errorCodes 的相機文案出來之後變成重複 —— 訊息本身已經
             // 回答了「發生什麼 + 下一步」,而且兩句相接會排出「…）。可改用…」的
             // 雙重句號。退路並沒有消失:它就是下方那顆標著「沒有攝影機？直接填
             // 你平常的觀看距離」的欄位。
-            <div className="text-xs text-amber-450">攝影機不可用（{cameraError}）</div>
+            <div className="text-xs text-warn-600">攝影機不可用（{cameraError}）</div>
           )}
 
-          <div className="border-t border-ink-800 pt-4">
+          <div className="border-t border-rule pt-4">
             <div className="label">沒有攝影機？直接填你平常的觀看距離</div>
             <div className="flex items-center gap-2">
               <input
@@ -884,16 +1099,20 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       {step === 1 && (
         <div className="card space-y-4 p-6">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Volume2 size={15} className="text-accent-400" /> 用自然語速朗讀下面這段文字
+            <Volume2 size={15} className="text-ink-400" /> 用自然語速朗讀下面這段文字
           </div>
-          <div className="rounded-xl bg-ink-850 p-5 text-lg leading-loose">{CALIBRATION_PASSAGE}</div>
+          <div className="rounded-[14px] border border-rule bg-ink-850 p-5 text-lg leading-loose">
+            {CALIBRATION_PASSAGE}
+          </div>
 
           {recording && (
-            <div className="flex items-center gap-3 text-sm text-rose-450">
-              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-450" />
+            // 錄音中不是「正在播出」—— 這是本機的量測,所以它是墨而不是紅。
+            // 全系統唯一允許上色的狀態是 on-air(見 global.css 檔頭)。
+            <div className="flex items-center gap-3 text-sm text-ink-200">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink-100" />
               錄音中 {recSecs.toFixed(0)} 秒
               <div className="h-1.5 w-28 overflow-hidden rounded-full bg-ink-800">
-                <div className="h-full bg-rose-450 transition-[width] duration-100" style={{ width: `${level * 100}%` }} />
+                <div className="h-full bg-ink-100 transition-[width] duration-100" style={{ width: `${level * 100}%` }} />
               </div>
             </div>
           )}
@@ -903,7 +1122,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 <Download size={12} /> 下載語音模型 {modelProgress.toFixed(0)}%（只需一次）
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-ink-800">
-                <div className="h-full bg-accent-500 transition-[width]" style={{ width: `${modelProgress}%` }} />
+                <div className="h-full bg-ink-100 transition-[width]" style={{ width: `${modelProgress}%` }} />
               </div>
             </div>
           )}
@@ -917,15 +1136,67 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               className={cn(
                 'rounded-lg border px-4 py-3 text-sm',
                 isPlausibleRate(rateResult.charsPerMin)
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-450/30 bg-amber-450/10 text-amber-450'
+                  ? 'border-ok-500/40 bg-ok-100 text-ok-600'
+                  : 'border-warn-500/40 bg-warn-100 text-warn-600'
               )}
             >
-              你的語速：<b>{rateResult.charsPerMin} 字/分</b>
+              你的語速：<b className="tabular-nums">{rateResult.charsPerMin} 字/分</b>
               <span className="ml-2 text-xs text-ink-400">
-                （{rateResult.secs} 秒 · {rateResult.chars} 字）
+                （{rateResult.secs} 秒、{rateResult.chars} 字）
                 {!isPlausibleRate(rateResult.charsPerMin) && ' — 數值少見，建議再測一次'}
               </span>
+            </div>
+          )}
+          {rateSamples.length > 0 && (
+            // 把每一段攤開來：pooled 值要能被檢查，否則「你的語速 274 字/分」
+            // 是一個使用者無法複驗的數字。只有一段時也顯示，讓累加看得見。
+            // 這一塊刻意**沒有互動控制項** —— 「再測一次」就是加入下一段的入口，
+            // 而新增一顆按鈕會動到稽核登記表（見 W6 的說明）。
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1 text-[11px] text-ink-400">
+                {rateSamples.map((s, i) => (
+                  <span
+                    key={`${i}-${s.chars}-${s.secs}`}
+                    className="rounded border border-rule px-1.5 py-0.5 tabular-nums"
+                  >
+                    第 {i + 1} 段 {Math.round((s.chars / s.secs) * 60)} 字/分（{s.secs} 秒）
+                  </span>
+                ))}
+                {rateSamples.length > 1 && (
+                  <span className="tabular-nums">
+                    合計 {rateResult?.charsPerMin ?? 0} 字/分
+                    {rateSpread.sdCpm != null && ` ・各段散布 ±${Math.round(rateSpread.sdCpm)}`}
+                  </span>
+                )}
+              </div>
+              {/*
+                可靠度，與 pooled 值並排顯示。
+
+                pooled 值是時間加權**平均**，而平均不告訴你它有多準 —— 兩段
+                260/280 與兩段 120/430 的平均都是 274，但第二種不是任何一次
+                真實朗讀的描述。所以單段時說「無從判斷」而不說穩定（一段沒有
+                散布可言，寫 0 會被讀成「很穩定」），段數夠但散布大時明說它大到
+                不像同一個人的語速。門檻的出處見 lib/calibration.ts 的
+                RATE_CV_UNSTABLE（IReST 跨人 CV ≈ 0.11）。
+              */}
+              <div
+                // 量測鉤子:這一塊只有在真的量過語速時才存在(rateSamples 靠真實
+                // 收音累加,稽核橋造不出來),所以 e2e 只能靠文字加上來認它。
+                // 加這個屬性後它可以被定位,"這行字有沒有出現在畫面上"才驗得起來。
+                data-effect-id="rate-spread"
+                className={cn(
+                  'text-[11px] leading-relaxed',
+                  rateSpread.segments >= 2 && !rateSpread.stable ? 'text-warn-600' : 'text-ink-500'
+                )}
+              >
+                {rateSpread.segments < 2
+                  ? '目前只有一段取樣 —— 平均值是對的，但它的散布還無從判斷；再測一段就能看出來。'
+                  : rateSpread.segmentsShort > 0
+                    ? `已 ${rateSpread.segments} 段，再測 ${rateSpread.segmentsShort} 段會更穩（${MIN_STABLE_RATE_SEGMENTS} 段以上才看得出散布是否穩定）。`
+                    : rateSpread.stable
+                      ? `${rateSpread.segments} 段，各段散布在合理範圍內（±${Math.round(rateSpread.sdCpm ?? 0)} 字/分，變異係數 ${(rateSpread.cv ?? 0).toFixed(2)} ≤ ${RATE_CV_UNSTABLE}）。`
+                      : `各段差異偏大（±${Math.round(rateSpread.sdCpm ?? 0)} 字/分，變異係數 ${(rateSpread.cv ?? 0).toFixed(2)} > ${RATE_CV_UNSTABLE}）—— 這個平均值比較像某一次朗讀，而不是你的語速。`}
+              </div>
             </div>
           )}
 
@@ -961,14 +1232,20 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       {step === 2 && (
         <div className="card space-y-5 p-6">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Check size={15} className="text-emerald-400" /> 個人化參數預覽
+            <Check size={15} className="text-ink-400" /> 個人化參數預覽
           </div>
 
-          {/* 縮小版提詞預覽 */}
-          <div className="overflow-hidden rounded-xl border border-white/10" style={{ background: 'rgba(9,11,18,0.95)' }}>
-            <div className="border-b border-white/10 px-4 py-2 text-[11px] text-ink-400">
-              浮層預覽 · 視距 {baseDistance.toFixed(0)}cm · 視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}° ·{' '}
-              {cpm} 字/分
+          {/* 縮小版提詞預覽。它是攝影棚的畫面(黑底 + studio 細線),
+              不是紙面面板 —— 這一段是這個 App 裡唯一會出現在別人螢幕上的東西。 */}
+          <div className="studio overflow-hidden rounded-[14px] border border-studio-rule bg-studio-900">
+            {/* 四個讀數各自一格、用間隔分開 —— 而不是用全形空格或中點串成
+                一句「A·B·C」的 meta 字串。間隔由版面負責,分隔符就不必存在
+                (而且全形空格會被 eslint 的 no-irregular-whitespace 擋下來)。 */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-studio-rule px-4 py-2 text-[11px] text-studio-400">
+              <span>浮層預覽</span>
+              <span>視距 {baseDistance.toFixed(0)}cm</span>
+              <span>視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°</span>
+              <span>{appliedPace} 字/分</span>
             </div>
             <div className="px-5 py-4">
               <div
@@ -977,7 +1254,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 // 而最外層的容器也包含它,於是量到的是繼承來的 16px,
                 // 兩顆真的有效的按鈕被記成「按了沒效果」。
                 data-effect-id="font-preview"
-                className="font-medium leading-relaxed text-white"
+                className="font-medium leading-relaxed text-studio-100"
                 style={{ fontSize: Math.min(28, baseFontSize * 0.6), lineHeight: 1.5 }}
               >
                 各位好，今天我想跟大家分享三個重點，第一是我們的進度。
@@ -986,20 +1263,30 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-lg bg-ink-850 p-4">
+            <div className="rounded-lg border border-rule bg-ink-850 p-4">
               <div className="text-[11px] text-ink-400">自動字級</div>
-              <div className="mt-1 text-2xl font-bold text-accent-300">{baseFontSize}px</div>
+              {/* 讀數是這一頁最重的字:墨色、等寬數字、緊字距。 */}
+              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink-100">
+                {baseFontSize}px
+              </div>
               <div className="mt-1 text-[11px] text-ink-400">由 {baseDistance.toFixed(0)}cm 視距推導</div>
             </div>
-            <div className="rounded-lg bg-ink-850 p-4">
+            <div className="rounded-lg border border-rule bg-ink-850 p-4">
               <div className="text-[11px] text-ink-400">自動滾動速度</div>
-              <div className="mt-1 text-2xl font-bold text-accent-300">{derivedSpeed}px/s</div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink-100">
+                {derivedSpeed}px/s
+              </div>
               <div className="mt-1 text-[11px] text-ink-400">
                 {cpmSource === 'measured'
                   ? `由量測到的 ${cpm} 字/分 語速推導`
                   : cpmSource === 'previous'
                     ? `沿用上次校準量到的 ${cpm} 字/分 語速推導`
                     : `尚未量測語速 — 暫以 ${cpm} 字/分 推導，可回上一步量測`}
+                {/* 量到的值不是滑桿格點時,套用的是對齊後的值 —— 這一句是
+                    那個落差的唯一說明。沒有它,使用者會在設定頁看到一個
+                    他從沒量過的數字,而沒有任何線索解釋它從哪來。 */}
+                {appliedPace !== cpm &&
+                  `（套用時對齊滑桿格線：每格 ${PACE_STEP_CPM} 字/分 → ${appliedPace}）`}
               </div>
             </div>
           </div>
@@ -1012,7 +1299,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               </button>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800">
                 <div
-                  className="h-full bg-accent-500"
+                  className="h-full bg-ink-100"
                   style={{ width: `${((baseFontSize - 16) / (72 - 16)) * 100}%` }}
                 />
               </div>

@@ -45,7 +45,9 @@ import type { OverlayDisplayMode } from '@shared/types'
 /**
  * 熱鍵要驅動的目標。
  *
- * - `scroll`  → `overlay.speed`(px/s;連續捲動的「速度 ±」)
+ * - `scroll`  → `overlay.paceCpm`(字/分;連續捲動的「速度 ±」)
+ *   註:捲動的那個旋鈕是**語速**,不是 px/s —— px/s 由 paceCpm 與版面推導
+ *   (見 shared/scrollPace.ts 檔頭的實測:舊的 px/s 模型差 13 倍)。
  * - `rate`    → `overlay.rate`(倍率;逐句/卡拉的「語速 ±」)
  * - `bullet`  → 翻頁(重點模式沒有 ±,那兩顆鈕的 title 宣告的就是前後切換)
  */
@@ -73,10 +75,13 @@ export const RATE_STEP = 0.1
 export const RATE_MIN = 0.5
 export const RATE_MAX = 3
 
-/** 捲動速度步進。與工具列「速度 ±」鈕同一組常數(10 px/s,夾在 10–600)。 */
-export const SCROLL_STEP = 10
-export const SCROLL_MIN = 10
-export const SCROLL_MAX = 600
+/**
+ * 捲動速度的步進**不在這裡**。
+ *
+ * 它跟的是語速(字/分)而不是 px/s,常數與夾限住在 shared/scrollPace.ts ——
+ * 那裡的 `stepPace` 同時被工具列的「速度 ±」與全域熱鍵使用,兩者共用一個出處
+ * (與 RATE_STEP 的關係:兩個都是「按一下的變化量」,但捲動的那個單位是字/分)。
+ */
 
 /**
  * 乘 10 取整再除以 10:0.1 + 0.2 在二進位浮點下是 0.30000000000000004,
@@ -87,7 +92,4 @@ export function stepRate(cur: number, dir: 1 | -1): number {
   return Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round((cur + dir * RATE_STEP) * 10) / 10))
 }
 
-/** 同上,捲動速度是整數 px/s,直接加減。 */
-export function stepSpeed(cur: number, dir: 1 | -1): number {
-  return Math.min(SCROLL_MAX, Math.max(SCROLL_MIN, cur + dir * SCROLL_STEP))
-}
+

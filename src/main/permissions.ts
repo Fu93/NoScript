@@ -17,16 +17,51 @@
  *
  * ── 白名單為什麼只有這兩項 ──
  *   產品真的會用到的只有:
- *     media           —— 麥克風(錄音/練習/跟讀)與相機(眼距校準)
- *     display-capture —— 系統音訊轉錄(螢幕擷取;挑來源的 UI 在 ipc.ts 的
- *                        setDisplayMediaRequestHandler 裡,那是**不同**的機制)
- *   沒有通知、沒有全螢幕、沒有地理位置、沒有 MIDI。其餘一律拒絕。
+ *     media —— 麥克風(語音跟讀、錄影提詞)與相機(眼距校準)
+ *     clipboard-sanitized-write —— 「複製診斷報告 / 複製錯誤詳細資料 / 回報問題」
+ *       的寫入(寫入專用;clipboard-read 永遠不在名單上,理由見 ALLOWED_PERMISSIONS)
+ *   沒有通知、沒有全螢幕、沒有地理位置、沒有 MIDI。
+ *
+ *   `display-capture`(螢幕與系統音訊擷取)原本在名單上,服務的是「錄音轉錄」
+ *   那條雙軌轉錄。那條功能與它的 main 端 handler 一起移除之後,產品裡沒有
+ *   任何地方呼叫 getDisplayMedia —— 名單上留著它等於留著一個沒有使用者的能力,
+ *   而這一支存在的全部理由就是「只開真的會用到的那幾項」。
+ *   分享前模擬測試不需要它:那一支是 main 自己用 desktopCapturer 抓縮圖。
  */
 import { session } from 'electron'
 import { logMain } from './logging'
 
-/** 這個 App 真的需要的權限。不在這裡的一律拒絕。 */
-export const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['media', 'display-capture'])
+/**
+ * 這個 App 真的需要的權限。不在這裡的一律拒絕。
+ *
+ * ── 為什麼有 `clipboard-sanitized-write`(2026-10-17,實測的缺陷)──
+ *   Chromium 把 `navigator.clipboard.writeText` 掛在**權限** `clipboard-sanitized-write`
+ *   底下,而這兩個 handler 共用同一份白名單 —— 名單只有 `media` 時,App 裡
+ *   每一顆「複製」都被我們自己拒絕。在真實 App 上量到的原文:
+ *
+ *     navigator.permissions.query({name:'clipboard-write'}) → "denied"
+ *     navigator.clipboard.writeText(...) → NotAllowedError: Write permission denied.
+ *     main.log → [WARN] 權限請求被拒絕(clipboard-sanitized-write):不在白名單:…
+ *
+ *   受害的是三顆使用者看得到的控制項:設定頁的「複製診斷報告」、崩潰畫面的
+ *   「複製錯誤詳細資料」,以及「回報問題」的剪貼簿那一半。三者都誠實地接住了
+ *   錯誤(幾乎等於沒有回報),而 e2e/ 底下當時**沒有任何人讀過剪貼簿**,所以
+ *   阻塞套件全綠 —— 這個洞因此存在了兩週。修好之後由
+ *   `e2e/clipboard-copy.spec.ts` 把「真的有一個字被複製」變成可執行的契約。
+ *
+ * ── 為什麼**只**開寫入 ──
+ *   `clipboard-read` 仍然不在名單上,也必須一直不在:讀取討論的是
+ *   「這個 App 能不能偷看使用者的剪貼簿」(密碼、驗証碼、別人的訊息),
+ *   而產品沒有任何地方需要讀 —— 寫入是使用者按下一顆寫著「複製」的鈕才發生,
+ *   範圍就是他當下看得到的那段文字。兩個權限不是同一件事的兩面,
+ *   所以它們在白名單上必須是兩個獨立的決定。
+ */
+export const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set([
+  // 麥克風(語音跟讀、錄影提詞)與相機(眼距校準)
+  'media',
+  // 「複製」鈕寫入剪貼簿(寫入專用;讀取仍被拒,見上面)
+  'clipboard-sanitized-write'
+])
 
 /**
  * 純函式:一次權限請求該不該准。
@@ -59,7 +94,7 @@ export function decidePermission(opts: {
  * 已經記過的拒絕(去重,避免刷日誌)。
  *
  * 為什麼要去重:被拒絕的權限是**靜態的設定事實**,不是每次請求都不同的偶發事件 ——
- * 而校準與練習會反覆呼叫 getUserMedia(重試迴圈)。不去重的話,一次「白名單忘了
+ * 而校準與跟讀會反覆呼叫 getUserMedia(重試迴圈)。不去重的話,一次「白名單忘了
  * 加 media」會在主日誌裡寫出幾百行相同的拒絕,把真正的線索沖掉。
  * 集合本身有界(鍵是權限名,數量是常數級),不會成長。
  */

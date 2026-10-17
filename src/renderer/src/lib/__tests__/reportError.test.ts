@@ -12,7 +12,7 @@
  *     preload;一個錯誤處理路徑自己拋錯,會把原本的錯誤換成一個更難懂的。
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { reportError, reportCode, reportEvent } from '../reportError'
+import { reportError, reportEvent } from '../reportError'
 import { useToasts } from '../toast'
 
 interface LoggedEvent {
@@ -73,20 +73,21 @@ describe('reportError', () => {
   })
 
   it('連線失敗依 provider 給不同代碼與不同按鈕', () => {
-    stubApi()
-    reportError('AI 摘要失敗', new Error('fetch failed'), { event: 'ai_request_failed', provider: 'ollama' })
-    const ollama = useToasts.getState().items[0]
-    expect(ollama.action?.kind).toBe('external')
-
-    useToasts.setState({ items: [] })
-    reportError('AI 摘要失敗', new Error('fetch failed'), {
-      event: 'ai_request_failed',
-      provider: 'openai-compatible'
+    const events = stubApi()
+    // 知道是誰:直接帶到那一區
+    reportError('雲端辨識失敗', new Error('fetch failed'), {
+      event: 'transcribe_failed',
+      provider: 'cloud-api'
     })
+    expect(events[0].code).toBe('E_NETWORK_CLOUD_STT')
+    expect(useToasts.getState().items[0].action?.section).toBe('stt')
+
+    // 不知道是誰:只能講網路,而且**不猜**目的地 —— 猜錯會讓他自己去翻設定頁。
+    useToasts.setState({ items: [] })
+    reportError('模型下載失敗', new Error('fetch failed'), { event: 'transcribe_failed' })
     const cloud = useToasts.getState().items[0]
-    // 雲端不該給「下載 Ollama」—— 那正是「自信但錯誤的診斷」
-    expect(cloud.action?.label).not.toContain('Ollama')
-    expect(cloud.message).not.toContain('ollama serve')
+    expect(cloud.action).toBeUndefined()
+    expect(cloud.message).toContain('網路')
   })
 
   it('事件 message 帶原始錯誤,中文指引不會混進去', () => {
@@ -129,31 +130,33 @@ describe('reportError', () => {
     expect(events[1].code).toBe('E_MIC_PERMISSION_DENIED')
   })
 
-  it('錯誤碼表指定的區塊會被帶到 toast 的按鈕上(前往 AI 助理 ≠ 只到設定頁頂端)', () => {
+  it('錯誤碼表指定的區塊會被帶到 toast 的按鈕上(指名的區 ≠ 只到設定頁頂端)', () => {
     // 這條補的是整條「錯誤碼 → 使用者」鏈上唯一沒有被任何既有測試碰過的一環,
     // 而它真的壞了:errorCodes 有 section、ToastHost 會讀它,而中間的
     // firstActionToToast **只複製 page/url**,section 被安靜地丟掉。
-    // 症狀是每一顆錯誤 toast 的「前往設定」都只到設定頁最頂端(1300+ 行、
-    // 九個區塊),而訊息本身明寫著「檢查『設定 → AI 助理』的 Base URL」——
+    // 症狀是每一顆錯誤 toast 的「前往設定」都只到設定頁最頂端(1400 行、
+    // 七個區塊),而訊息本身明寫著「檢查『設定 → 語音辨識』的 Base URL」——
     // 按鈕與訊息指向不同地方,使用者照著做還是找不到。
     //
     // 為什麼既有兩條測試抓不到:errorActionSections 量錯誤碼表本身、
     // nav.test 量 navigateTo 的參數 —— 兩端都對,中間那一層沒有。
     stubApi()
-    reportError('AI 摘要失敗', new Error('fetch failed'), {
-      event: 'ai_request_failed',
-      provider: 'openai-compatible'
+    reportError('雲端辨識失敗', new Error('fetch failed'), {
+      event: 'transcribe_failed',
+      provider: 'cloud-api'
     })
-    const ai = useToasts.getState().items[0].action
-    expect(ai?.kind).toBe('goto')
-    expect(ai?.page, '連線類的錯誤要帶去設定頁').toBe('settings')
-    expect(ai?.section, '訊息指名 AI 助理那一區,按鈕就該到那一區').toBe('ai')
+    const stt = useToasts.getState().items[0].action
+    expect(stt?.kind).toBe('goto')
+    expect(stt?.page, '連線類的錯誤要帶去設定頁').toBe('settings')
+    expect(stt?.section, '訊息指名語音辨識那一區,按鈕就該到那一區').toBe('stt')
 
-    // 同一條路(reportCode 共用 firstActionToToast):雲端 STT 是另一區。
-    // 兩筆一起釘,才不會出現「只修了 AI 那一條」。
+    // 另一種方向也要對:訊息**沒有**指名哪一區時就只到設定頁,不亂帶。
+    // 兩筆一起釘,才不會出現「只修了有 section 的那一條」。
     useToasts.setState({ items: [] })
-    reportCode('E_NETWORK_CLOUD_STT', new Error('fetch failed'), { event: 'transcribe_failed' })
-    expect(useToasts.getState().items[0].action?.section).toBe('stt')
+    reportError('金鑰被拒', new Error('401 Unauthorized'), { event: 'transcribe_failed' })
+    const auth = useToasts.getState().items[0].action
+    expect(auth?.page).toBe('settings')
+    expect(auth?.section).toBeUndefined()
   })
 
   it('沒有 window.api 時不拋 —— 錯誤處理自己不該變成錯誤', () => {
@@ -163,32 +166,6 @@ describe('reportError', () => {
     ).not.toThrow()
     // 提示仍然要出現在畫面上:那才是使用者唯一看得到的東西
     expect(useToasts.getState().items).toHaveLength(1)
-  })
-})
-
-describe('reportCode', () => {
-  beforeEach(() => {
-    useToasts.setState({ items: [] })
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('指定代碼:即使錯誤字串是 NotAllowedError 也不會被誤診成麥克風', () => {
-    // 這是整個模組存在的主要理由:螢幕擷取被拒也是 NotAllowedError,
-    // 而它要修的是螢幕擷取授權,不是麥克風權限。
-    const events = stubApi()
-    const e = new Error('Permission denied')
-    e.name = 'NotAllowedError'
-    reportCode('E_SYSTEM_AUDIO_UNAVAILABLE', e, { event: 'transcribe_failed' })
-    const items = useToasts.getState().items
-    expect(items[0].message).toContain('系統音訊')
-    // 關鍵不是「字面不出現麥克風」—— 那句話裡提到麥克風是**正確的**
-    // (「或先只用我的麥克風開始」是可行的退路)。要證明的是它沒有把他
-    // 導去改**麥克風權限**那個不相關的系統設定。
-    expect(items[0].message).not.toContain('權限')
-    expect(items[0].message).not.toContain('隱私權與安全性')
-    expect(events[0].code).toBe('E_SYSTEM_AUDIO_UNAVAILABLE')
   })
 })
 

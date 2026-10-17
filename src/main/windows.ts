@@ -80,7 +80,19 @@ export function applyOverlayWindowSettings(): void {
   if (!state.overlayWindow) return
   const o = state.settings.overlay
   state.overlayWindow.setContentProtection(o.captureProtected)
-  state.overlayWindow.setIgnoreMouseEvents(o.clickThrough, { forward: true })
+  // 穿透時**不要求轉發滑鼠移動事件**(沒有 `{ forward: true }`)。
+  //
+  // 為什麼刻意不用它(而不是忘了寫):
+  //   1. 官方文件說 forward 會把 mouse **move** 訊息繼續送給頁面(「讓 mouseleave
+  //      之類的事件仍然產生」,見 Electron 的 Custom Window Interactions)。
+  //      而這個 App 的設計是「穿透中浮層收不到任何滑鼠事件」—— 開了轉發,那句
+  //      話就是假的:工具列的 hover 說明列會在穿透期間繼續被觸發。
+  //   2. 更重要:轉發只有 Windows 實作,而那條路徑有一串已知缺陷
+  //      (游標閃爍 electron/electron#35414、hover/enter/leave 不穩 #30808、
+  //       崩潰重載後穿透卡住 #49982)。修正系列 #52633 的 44 分支回補
+  //      (#54802)是在 44.7.1 才進的,比這個 repo 指定的版本晚。
+  //      我們的用途完全不需要它,不用就不會踩。
+  state.overlayWindow.setIgnoreMouseEvents(o.clickThrough)
   state.overlayWindow.setAlwaysOnTop(o.alwaysOnTop, 'screen-saver')
   if (!state.overlayWindow.isDestroyed()) {
     // 順序有意義:setSize 會被最小尺寸夾住,所以下限必須先對齊形態
@@ -119,8 +131,8 @@ let quitTimer: ReturnType<typeof setTimeout> | null = null
 /**
  * 關閉視窗守衛。
  *
- * 為什麼需要:在這之前關閉視窗完全沒有保護 —— 講稿編輯到一半、或正在錄音
- * 時直接關掉,內容靜默消失(Record 的 unmount 只做 stopAll,不寫 DB)。
+ * 為什麼需要:在這之前關閉視窗完全沒有保護 —— 講稿編輯到一半、或正在錄影
+ * 時直接關掉,內容靜默消失(renderer 一被卸載,錄影就沒有東西替它收尾了)。
  * 側欄切頁有確認,關視窗沒有,而後者損失更徹底。
  *
  * 為什麼不是 beforeunload:
@@ -182,6 +194,38 @@ export function forceCloseMainWindow(): void {
 /** renderer 按了「取消」 */
 export function cancelCloseRequest(): void {
   clearClosePrompt()
+}
+
+/**
+ * 把主視窗帶回使用者眼前(還活著就 show/focus,不在就重建)。
+ *
+ * 為什麼需要它(見 docs/UX_FINDINGS.md 第三輪 P0-2):主視窗關閉之後,App 可能只剩
+ * 浮層活著,而浮層的空狀態指示「到主視窗『提詞講稿』頁按『開始提詞』」—— 指示一條
+ * 到不了的路,比沒有指示更糟。
+ *
+ * 為什麼是 windows.ts 而不是留在 ipc.ts 的 handler 裡:現在有**兩個**呼叫端 ——
+ * 浮層上那顆鈕(IPC.AppShowMain)與系統匣選單(tray.ts)。這種「重建/叫回」的分支
+ * 寫兩份就會漂移,而漂移的症狀是其中一個入口叫不回視窗(最不可能被發現的那種:
+ * 另一條路是好的)。
+ */
+export function showMainWindow(): void {
+  const win = state.mainWindow
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    return
+  }
+  // 重建。
+  //
+  // **不要**在這裡 show():createMainWindow 是 show:false,而且它自己的
+  // 'ready-to-show' 才會 show。現在立刻 show 會讓使用者先看到一個還沒有任何內容的
+  // 暗色空框,再換成主畫面 —— 那正是「叫回主視窗」這顆鈕不該給的體驗
+  // (second-instance 走的是同一條重建路,它也只 focus)。
+  const fresh = createMainWindow()
+  fresh.once('ready-to-show', () => {
+    if (!fresh.isDestroyed()) fresh.focus()
+  })
 }
 
 function cancelQuitWhenOverlayHidden(): void {
@@ -246,7 +290,7 @@ export function createMainWindow(): BrowserWindow {
     e.preventDefault()
     // 已經在問了:使用者又按了一次 X。此刻不能重發確認事件(ConfirmHost 會疊出
     // 第二個對話框),但**絕對不能在這裡放行** —— 那正是這個守衛存在的目的被推翻:
-    // 他還沒回答「要不要保留」,未存的講稿/正在錄的整場會議就沒了。
+    // 他還沒回答「要不要保留」,未存的講稿/正在錄的那一段就沒了。
     if (closePromptPending) return
     closePromptPending = true
     win.webContents.send(IPC.AppCloseRequested, blocker)
@@ -488,21 +532,44 @@ export function createOverlayWindow(): void {
   }
 }
 
+/**
+ * 穿透是**單向門**,這裡是門把。
+ *
+ * 為什麼需要它(2026-10-16 使用者回報「滑鼠穿透後卡死,只能強制結束程式」):
+ *   `setIgnoreMouseEvents(true)` 之後浮層收不到任何滑鼠事件 —— 工具列的每一顆鈕、
+ *   狀態點的 title、底欄整條全部到不了,而原本唯一的解除入口是**主視窗的設定頁開關**。
+ *   那顆開關在真實情境裡等於不存在:浮層可能蓋在簡報軟體上、主視窗在另一台螢幕或
+ *   最小化,於是使用者只能強制結束程式。
+ *
+ * 為什麼**兩個方向**都解除(而不是只在重新顯示時):
+ *   `toggleOverlay` 熱鍵的第二下(顯示)原本就會解除,但 `hideOverlay`(一步藏起來)
+ *   過去只呼叫 hide —— 於是「按熱鍵 → 浮層消失、滑鼠回來了,但設定裡還是穿透中」,
+ *   下次顯示時工具列又不能點,而畫面上只有一句「穿透中」。把解除放在這裡(而不是
+ *   各自的 if 分支)是刻意的:任何把浮層藏起來或叫出來的使用者動作都該取回滑鼠,
+ *   而這個函式正是那些動作的**唯一入口**(呼叫端見 ipc.ts:熱鍵 toggle / hide、
+ *   OverlayShow、OverlayHide、OverlayToggle、以及系統匣選單 tray.ts)。
+ *
+ * 為什麼可以無條件清:這個函式只由使用者動作呼叫(退出與清理路徑都不會呼叫它),
+ * 而重新開啟穿透的成本是一下點擊(工具列或設定頁開關),卡死的成本是重啟程式。
+ * 為什麼要落盤:讓「取回滑鼠」活過重啟 —— 使用者不該在下一次啟動時再想一次
+ * 「我上次是怎麼出來的」。
+ */
+export function releaseClickThrough(): void {
+  if (!state.settings.overlay.clickThrough) return
+  state.settings.overlay.clickThrough = false
+  saveSettings(state.settings)
+  applyOverlayWindowSettings()
+  broadcastSettings()
+}
+
 export function setOverlayVisible(visible: boolean): void {
   if (!state.overlayWindow || state.overlayWindow.isDestroyed()) {
     if (visible) createOverlayWindow()
     else return
   }
   const win = state.overlayWindow!
+  releaseClickThrough()
   if (visible) {
-    // 點擊穿透是單向門:穿透中浮層收不到任何滑鼠事件,原設計唯一的解除入口在主視窗設定頁。
-    // 重新顯示浮層(熱鍵或「提詞」按鈕)時自動解除,工具列恢復可點;要再穿透按一下工具列即可。
-    if (state.settings.overlay.clickThrough) {
-      state.settings.overlay.clickThrough = false
-      saveSettings(state.settings)
-      applyOverlayWindowSettings()
-      broadcastSettings()
-    }
     // 顯示前先確認還在畫面上(執行中拔螢幕的情況),否則使用者會以為熱鍵壞了
     ensureOverlayOnScreen()
     win.showInactive() // 不搶焦點，避免打斷正在使用的應用

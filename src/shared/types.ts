@@ -1,6 +1,7 @@
 // ===== 共用型別與 IPC 通道定義（main / renderer 共用）=====
 
 import type { E2EEnv } from './e2eEnv'
+import { DEFAULT_PACE_CPM } from './scrollPace'
 
 /** 浮層顯示模式:scroll=連續捲動 / phrase=逐句短語 / karaoke=逐詞高亮 / bullet=要點 */
 export type OverlayDisplayMode = 'scroll' | 'phrase' | 'karaoke' | 'bullet'
@@ -27,13 +28,18 @@ export interface OverlaySettings {
    * 理由與量測見 windows.ts 的 createOverlayWindow。
    */
   glass: boolean
-  /** turn-yield 提示:對方講完問句時浮層顯示「該你說話了」(Phase B) */
-  turnYield: boolean
-  /** 即時教練:語速過快/填充詞/搶話/冷場/獨白過長時浮層提醒 */
-  coaching: boolean
   fontSize: number
   lineHeight: number
-  speed: number // scroll 模式:px per second
+  /**
+   * 連續捲動的**目標語速**(中文字/分)。這是使用者調的那個旋鈕。
+   *
+   * 為什麼不存 px/s:同一個 px/s 在不同字級下的字速差 3.5 倍(9 px/s 在 30px
+   * 字級是 233 字/分,在 16px 字級是 820 字/分),所以用 px/s 存的「你的語速」
+   * 只要使用者動了字級就不再是他的語速。換算、預設值與文獻出處見
+   * shared/scrollPace.ts;`speed` 在 settings 裡已不再存在(欄位整條移除,
+   * 舊設定檔的值被忽略)。
+   */
+  paceCpm: number
   /** phrase/karaoke 模式速度倍率,1 = 120 WPM 基準 */
   rate: number
   mirror: boolean
@@ -96,39 +102,15 @@ export interface SttSettings {
   }
 }
 
-export interface AiSettings {
-  provider: 'ollama' | 'openai-compatible'
-  ollama: {
-    baseUrl: string
-    model: string
-  }
-  openaiCompatible: {
-    baseUrl: string
-    apiKey: string
-    model: string
-  }
-}
-
 export interface HotkeySettings {
   toggleOverlay: string // e.g. Ctrl+Alt+T
   hideOverlay: string
-  panicRescue: string // e.g. Alt+P — 求救熱鍵
   /** 浮層播放/暫停(全域) */
   playPause: string
   /** 語速倍率 +0.1×(全域) */
   speedUp: string
   /** 語速倍率 −0.1×(全域) */
   speedDown: string
-}
-
-/** 場景情境設定(Panic 救援 / AI 語氣用) */
-export interface ScenarioSettings {
-  /** 目前作用場景 key(內建 8 種或 pack:<id>:<scene>) */
-  activeScene: string
-  /** 是否允許 AI 即時建議/救援(關閉時 panic 走模板) */
-  aiModeEnabled: boolean
-  /** panic prompt 的 framing */
-  panicMode: 'interview' | 'meeting'
 }
 
 /** 個人化校準檔案（IPD 眼距 + 語速量測產出） */
@@ -142,24 +124,34 @@ export interface PersonalProfile {
   sampleChars: number // 語速樣本有效字數
   derivedFontSize: number // 由視距推導的字級（px）
   derivedSpeed: number // 由語速推導的滾動速度（px/s）
+  /**
+   * 一次性鏡頭校正（見 docs/plan-calibration-accuracy.md 的 W4）。
+   *
+   * 在一個**已知距離** scaleRefDistanceCm 上量到瞳孔像素距離 scaleRefPixelIpd
+   * 之後，後續距離用 Z = scaleRefDistanceCm × scaleRefPixelIpd ÷ pixelIpd 推。
+   * 這個乘積（f_x × IPD）在同一台相機、同一個人上是常數，所以兩個系統性誤差
+   * （硬編 65° HFOV 與族群均值瞳距）一起被吸收掉。
+   *
+   * 為什麼存一對而不是一個「校正係數」：兩者單位不同（cm 與 px），存成一對
+   * 在設定頁讀得出來，也對得上「你在 60cm 量到 82px」這句話。
+   * 舊設定檔沒有這兩個欄位 → undefined → 走原本的 65° 假設。
+   */
+  scaleRefDistanceCm?: number
+  scaleRefPixelIpd?: number
+  /**
+   * 語速量測的**每一段**樣本（見 W6）。charsPerMin 存的是時間加權的 pooled 值，
+   * 而 sampleSeconds / sampleChars 記各段的總和。舊設定檔沒有這個欄位
+   * → undefined → 只有單段（用總和即可還原）。
+   */
+  rateSamples?: Array<{ chars: number; secs: number }>
 }
 
 export interface AppSettings {
   overlay: OverlaySettings
   stt: SttSettings
-  ai: AiSettings
   hotkeys: HotkeySettings
-  scenario: ScenarioSettings
   personal: {
     profile: PersonalProfile | null
-    /**
-     * 救援時間預算的自適應樣本(見 main/context-engine/rescueAdaptation.ts)。
-     *
-     * 為什麼放在 personal 而不是 PersonalProfile:profile 是**校準**的產物,
-     * 沒校準的人也會按救援熱鍵 —— 樣本不該跟著「有沒有量過語速」一起缺席。
-     * 只記成功的延遲;換供應商就重新累積(分佈不同)。舊設定檔沒有這個欄位。
-     */
-    rescue?: { providerId: string; samples: number[] }
   }
 }
 
@@ -172,11 +164,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     lensMode: false,
     pillScale: 1,
     glass: true,
-    turnYield: true,
-    coaching: true,
     fontSize: 30,
-    lineHeight: 1.5,
-    speed: 60,
+    lineHeight: 1.7,
+    paceCpm: DEFAULT_PACE_CPM,
     rate: 1,
     mirror: false,
     opacity: 0.92,
@@ -197,30 +187,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
       model: 'whisper-large-v3'
     }
   },
-  ai: {
-    provider: 'ollama',
-    ollama: {
-      baseUrl: 'http://localhost:11434',
-      model: 'qwen2.5:7b'
-    },
-    openaiCompatible: {
-      baseUrl: '',
-      apiKey: '',
-      model: ''
-    }
-  },
   hotkeys: {
     toggleOverlay: 'Control+Alt+T',
     hideOverlay: 'Control+Alt+H',
-    panicRescue: 'Alt+P',
     playPause: 'Alt+K',
     speedUp: 'Alt+Up',
     speedDown: 'Alt+Down'
-  },
-  scenario: {
-    activeScene: 'interview',
-    aiModeEnabled: true,
-    panicMode: 'interview'
   },
   personal: {
     profile: null
@@ -247,28 +219,14 @@ export const IPC = {
   /** 動畫用即時尺寸(每幀呼叫):只改視窗與記憶體設定,不落盤 */
   OverlaySetSizeLive: 'overlay:set-size-live',
   AppInfo: 'app:info',
-  // Phase 5+
-  OllamaListModels: 'ai:ollama-list-models',
-  OllamaChat: 'ai:ollama-chat',
-  OllamaAbort: 'ai:ollama-abort',
-  OpenAiChat: 'ai:openai-chat',
-  // ── 刪除的三個幽靈通道(2026-10-03)──
-  // 這三個常數曾經宣告在這裡,而全專案(preload / ipc.ts / renderer / e2e)
-  // **零引用** —— 沒有 handler、沒有 preload 轉接、沒有呼叫端。它們的形狀是
-  // 「宣告過所以看起來存在」,而那比沒有這個通道更糟:下一個人會照著它假設
-  // 功能已經通了。特別是 OllamaChatChunk —— 它暗示有串流,但 ollamaChat()
-  // 只回傳完整字串。
-  //
-  // 記在這裡而不是只留在 commit:未來若真的要做串流,應該是一起設計
-  // requestId + 分塊協定 + 取消,而不是先放一個常數在這裡。
-  // Phase C:統一 AI / 金鑰 / panic / 場景
-  AiChatCompletion: 'ai:chat-completion',
-  AiTestConnection: 'ai:test-connection',
-  KeysGet: 'ai:keys-get',
-  KeysSet: 'ai:keys-set',
-  PanicTrigger: 'panic:trigger',
-  ContextPushTranscript: 'context:push-transcript',
-  SceneList: 'scene:list',
+  /**
+   * 安全儲存裡的雲端金鑰(keys.enc)。
+   *
+   * 通道字首原本是 `ai:`—— 那時候它還服務 LLM 供應商。現在全 App 只剩雲端
+   * 語音辨識一顆金鑰,舊字首會讓下一個人以為還有一條 AI 路徑。
+   */
+  KeysGet: 'keys:get',
+  KeysSet: 'keys:set',
   CloudTranscribe: 'stt:cloud-transcribe',
   SaveRecording: 'util:save-recording',
   /**
@@ -301,8 +259,9 @@ export const IPC = {
    * 用系統瀏覽器開一個外部連結。
    *
    * 為什麼需要:setWindowOpenHandler 一律 deny(見 windows.ts 的 hardenWebContents),
-   * 所以 renderer 沒有任何方式讓使用者點到一張下載頁。而「第一次使用要裝 Ollama」
-   * 這件事不可能不給連結 —— 沒有連結,使用者只能自己猜網址或放棄。
+   * 所以 renderer 沒有任何方式讓使用者點開一個連結。而「查看教學」「回報問題」
+   * 這種下一步一定得給連結 —— 否則使用者只能自己把網址抄到瀏覽器,而那一抄
+   * 通常就等於放棄。
    *
    * 只准 http/https:renderer 傳 file:// 或 javascript: 進來時,
    * 等於讓 web 內容開啟本機檔案或注入腳本,那不是「開連結」。
@@ -344,7 +303,7 @@ export const IPC = {
    * 成功時 main 會 `app.relaunch()` + `app.exit(0)`,所以呼叫端的 Promise
    * **不會** resolve。**刻意不走一般的 quit**:那條路會經過 quitGuard 的
    * 退出前沖刷與 will-quit 的設定節流落盤,兩者都會把剛剛刪掉的東西
-   * 重新寫回磁碟(逐字稿存回 IndexedDB、settings.json 重新產生)。
+   * 重新寫回磁碟(pending 的講稿寫回 IndexedDB、settings.json 重新產生)。
    */
   DataDeleteAll: 'data:delete-all-local',
   // events (main -> renderer)
@@ -352,26 +311,15 @@ export const IPC = {
   /**
    * main → renderer:系統剛從睡眠/待機回來(見 main/index.ts 的 powerMonitor)。
    *
-   * 為什麼需要:睡眠會讓既有的麥克風/畫面擷取軌失效,而那是**靜默**的 ——
-   * 畫面還在寫「錄音中」,逐字稿卻一個字都不會再增加。renderer 沒有辦法可靠地
-   * 分辨「這是 resume」還是「一次普通的視窗 focus」,所以由 main 送過來。
+   * 為什麼需要:睡眠會讓既有的麥克風軌(以及它的錄影 MediaRecorder)失效,
+   * 而那是**靜默**的 —— 畫面還在寫「跟讀中」,浮層卻一個字都不會再前進。
+   * renderer 沒有辦法可靠地分辨「這是 resume」還是「一次普通的視窗 focus」,
+   * 所以由 main 送過來。
    */
   SystemResumed: 'system:resumed',
   OverlaySettingsChanged: 'overlay:settings-changed',
   /** main → overlay:帶著講稿內容顯示浮層(與 OverlayShow 同 payload,見 preload 的 onOverlayLoadScript) */
   OverlayLoadScript: 'overlay:load-script',
-  PanicThinking: 'panic:thinking',  PanicRescue: 'panic:rescue',
-  PanicError: 'panic:error',
-  /** turn-yield:對方講完問句 → 該你說話了(main → overlay) */
-  TurnYieldSignal: 'context:turn-yield',
-  /** 即時教練訊號(main → overlay) */
-  CoachingSignal: 'context:coaching',
-  /** 瞬時節奏讀數(main → overlay;P4。持續更新,沒有冷卻) */
-  CoachingPace: 'context:coaching-pace',
-  /** 會話邊界:清空 liveContext / turnYield / coaching 狀態 */
-  ContextReset: 'context:reset',
-  /** 取用目前 coaching 觸發計數(供會後報告) */
-  CoachingStatsGet: 'context:coaching-stats',
   /** 全域熱鍵:浮層播放/暫停(main → overlay) */
   OverlayPlayPause: 'overlay:play-pause',
   /** 全域熱鍵:語速步進 ±0.1×(main → overlay) */
@@ -379,8 +327,6 @@ export const IPC = {
   // ===== 開發者除錯(UI/UX debug 支援;僅 src/main/debug.ts 的 gate 成立時才有作用)=====
   /** 開啟指定視窗的 DevTools(浮層是無邊框視窗,無法右鍵檢查) */
   DebugOpenDevTools: 'debug:open-devtools',
-  /** 直接廣播即時回饋訊號(該你了/教練/救援),便於在沒有真實會議時檢視浮層 UI */
-  DebugEmitSignal: 'debug:emit-signal',
   /** 讀取浮層 renderer 的狀態快照(window.__debugSnapshot) */
   DebugOverlaySnapshot: 'debug:overlay-snapshot',
   /** 對浮層下除錯控制(藥丸/展開/貼鏡/播放),走浮層自己的控制項 */
@@ -392,18 +338,18 @@ export const IPC = {
   // 關閉視窗守衛:renderer 主動宣告「現在關掉會丢東西」,main 在 close 事件裡擋下來
   AppSetCloseBlocker: 'app:set-close-blocker',
   /**
-   * 「現在正在錄音」的事實通知。
+   * 「現在正在錄影」的事實通知。
    *
    * 為什麼需要獨立的一個 channel 而不是去讀 closeBlocker 的字串:closeBlocker
-   * 是給人看的訊息,而且同時涵蓋「講稿沒存」與「正在錄音」兩種情況。退出前存檔
-   * 只該在後者發生 —— 拿字串去做 substring 比對,等於把安全行為綁在一句可能
-   * 被改寫的文案上。
+   * 是給人看的訊息,而且同時涵蓋「講稿沒存」與「正在錄影」兩種情況。退出前的
+   * 沖刷只該在後者發生 —— 拿字串去做 substring 比對,等於把安全行為綁在一句
+   * 可能被改寫的文案上。
    */
   AppSetRecording: 'app:set-recording',
   AppCloseRequested: 'app:close-requested',
   AppConfirmClose: 'app:confirm-close',
   AppCancelClose: 'app:cancel-close',
-  /** 錄音/轉錄期間阻止系統睡眠(見 ipc.ts 的 powerSaveBlocker 說明) */
+  /** 跟讀/錄影期間阻止系統睡眠(見 ipc.ts 的 powerSaveBlocker 說明) */
   PowerSaveStart: 'app:powersave-start',
   PowerSaveStop: 'app:powersave-stop',
   /**
@@ -420,16 +366,21 @@ export const IPC = {
   /**
    * 叫回主視窗(浮層工具列 / 浮層空狀態)。
    *
-   * 為什麼需要一條自己的 IPC:主視窗關閉之後沒有 tray、沒有工作列圖示,
+   * 為什麼需要一條自己的 IPC:主視窗關閉之後,浮層可能就是 App 的全部(浮層是
+   * skipTaskbar,沒有工作列按鈕),
    * 而浮層的空狀態還在指示「到主視窗按開始提詞」—— 那扇窗唯一的重建路徑
    * 本來是「再啟動一次 App」(second-instance)。沒有這條路,那句指示就是死路,
    * 而「關閉主視窗」正是簡報中常見的操作。
    */
   AppShowMain: 'app:show-main',
   /**
-   * 錄音/錄影進行中的環境指示:主視窗標題 + 工作列閃爍(P2 附錄 #1 的縮小版)。
-   * renderer 上報 active/label,main 負責 setTitle 與 flashFrame(平台降級自然:
-   * macOS 的 flashFrame 是 dock 退避一次)。tray 圖示是獨立一輪,見 UX_FINDINGS。
+   * 跟讀/錄影進行中的環境指示:主視窗標題 + 工作列閃爍 + 系統匣圖示(P2 附錄 #1)。
+   * renderer 上報 active/label,main 負責 setTitle / flashFrame / 換匣圖示(平台降級自然:
+   * macOS 的 flashFrame 是 dock 退避一次)。
+   *
+   * **匣那一項不受主視窗存在與否影響**(它寫在視窗守衛之外):錄影中把主視窗關掉時,
+   * 它是唯一還說得出「還在錄」的表面。見 main/ipc.ts 的順序註解與
+   * `__tests__/captureIndicatorTray.test.ts`。
    */
   WindowCaptureIndicator: 'app:capture-indicator'
 } as const
@@ -449,88 +400,6 @@ export interface UpdateDownloadedInfo {
   releaseNotes: string
 }
 
-// ===== turn-yield 提示(Phase B)=====
-export interface TurnYieldPayload {
-  /** 'turn' = 該你說話了;'peer_silence' = 對方已停頓 */
-  kind: 'turn' | 'peer_silence'
-  /** 觸媒句是否為問句/邀答語尾 */
-  question: boolean
-  /** 觸發時間戳(ms epoch),供 renderer 防抖 */
-  at: number
-}
-
-// ===== 即時教練(Phase B+)=====
-export type CoachingKind = 'fast' | 'filler' | 'interrupt' | 'dead_air' | 'monologue'
-
-export interface CoachingPayload {
-  kind: CoachingKind
-  /** 給使用者的提示文案(main 端已含量化數字) */
-  message: string
-  /** 觸發時間戳(ms epoch),供 renderer 防抖 */
-  at: number
-}
-
-/**
- * 瞬時節奏讀數(main → overlay)。
- *
- * 與 CoachingPayload 的差別:那個是**事件**(會出聲、有冷卻、8 秒淡出);
- * 這個是**讀數**(10 秒窗、±10% 三色、不出聲、持續更新)。兩者共用同一個
- * 估計器(見 main/context-engine/speakingPace.ts)。
- */
-export interface CoachingPacePayload {
-  /** 中位數濾波後的瞬時語速(字/分);null = 窗內語音不足,UI 應收起 */
-  cpm: number | null
-  /** 三色判定;cpm 為 null 時同為 null */
-  verdict: 'ahead' | 'on_track' | 'behind' | null
-  /** 顯示用基準(個人校準值,未校準為 DEFAULT_CPM) */
-  baseline: number
-  at: number
-}
-
-// ===== Panic 救援 =====
-export interface RescuePayload {
-  sentence: string
-  /** 以 " / " 分隔的短語要點 */
-  points: string
-  confidence: number
-  source: 'ai' | 'template'
-  scene?: string
-}
-
-// ===== 會話量化報告(session intelligence)=====
-export interface SessionSuggestion {
-  severity: 'high' | 'medium' | 'low'
-  message: string
-}
-
-/** 由逐字稿段落計算的會後量化報告 */
-export interface SessionReport {
-  durationSec: number
-  mySec: number
-  theirSec: number
-  /** 我方發言佔比 0–1；若音訊來源無法觀察雙方，值僅供內部佔位 */
-  talkRatio: number
-  /** 是否同時擷取我方與對方；缺少來源資訊的舊紀錄視為可用以維持相容 */
-  talkRatioAvailable?: boolean
-  /** 語音單位:CJK 字元各 1 + 拉丁詞各 1 */
-  myUnits: number
-  /** 我方語速:單位 / 我方實際發言分鐘 */
-  myCpm: number
-  turnCount: number
-  avgMyTurnSec: number
-  longestMyTurnSec: number
-  /** 超過 5 秒的冷場次數與總秒數 */
-  gapCount: number
-  gapTotalSec: number
-  theirQuestionCount: number
-  /** 0–100,語速穩定度 */
-  steadiness: number
-  suggestions: SessionSuggestion[]
-  /** 會議期間各 coaching 訊號的觸發次數(main 端計數,未觸發者不列) */
-  coachingCounts?: Partial<Record<CoachingKind, number>>
-  generatedAt: number
-}
-
 // ===== 資料模型 =====
 export interface Script {
   id?: number
@@ -541,96 +410,6 @@ export interface Script {
   updatedAt: number
   lastUsedAt?: number
 }
-
-export interface TranscriptSegment {
-  speaker: 'me' | 'them'
-  text: string
-  start: number // 秒
-  end: number
-  /** 實際高於 VAD 門檻的發聲時長；舊資料缺少時以 end - start 估算 */
-  speechDurationSec?: number
-}
-
-export interface MeetingSession {
-  id?: number
-  title: string
-  startedAt: number
-  endedAt?: number
-  segments: TranscriptSegment[]
-  summary?: MeetingSummary
-  report?: SessionReport
-  /**
-   * 這一列是**錄音中的中途快照**,使用者沒有正常結束它(崩潰 / 斷電 /
-   * 強制關機 / 工作管理員砍掉)。缺少的是最後一段(最多 30 秒)。
-   *
-   * 為什麼要有這個欄位:沒有它,快照就只是一筆「看起來很正常」的會議紀錄 ——
-   * 使用者看到一場自己不記得結束過的會,卻沒有任何地方說明它為什麼在那裡、
-   * 也沒有任何地方說明它可能少了一段。**救援資料而不解釋它,等於把損失
-   * 從「不見」換成「看不懂」。**
-   *
-   * 定案(使用者按停止,或退出前存檔)時這個欄位會被**移除**,不是設成
-   * false:它是一個「有沒有」的事實,而 false 會逼每一個讀者自己判斷真假。
-   * 舊資料沒有這個欄位 = 正常結束(向前相容)。
-   */
-  unfinished?: boolean
-  /**
-   * 這場會議的逐字稿已存成講稿時,對應的 Script.id(2026-10-03)。
-   *
-   * 為什麼要落在 session 上而不是 component state:「存成講稿」原本用
-   * Set<number> 防重複,而它活不過切頁與重啟 —— 使用者回來再按一次,
-   * 就會得到兩份一模一樣的講稿(與「連按兩次」是同一族缺陷,只是觸發的
-   * 組合是跨頁/重啟)。存在 session 上,「已存成講稿」才是一個**事實**,
-   * 不是一個只活在畫面上的記憶。備份/還原隨 session 自動流通。
-   */
-  savedAsScriptId?: number
-}
-
-export interface MeetingSummary {
-  abstract: string
-  keyPoints: string[]
-  todos: string[]
-  followUps: string[]
-  generatedAt: number
-  model: string
-}
-
-export interface PracticeAnswer {
-  question: string
-  answerTranscript: string
-  durationSec: number
-  feedback?: PracticeFeedback
-  /**
-   * 逐字稿不完整(語音辨識逾時或失敗)。
-   *
-   * 為什麼要存這個旗標:逾時時流程會繼續「用目前收到的逐字稿評分」,而分數、
-   * 逐字稿、語速全部照算 —— 但沒有任何地方記得「這份逐字稿少了一段」。
-   * 事後回看歷史只看得到一個分數,使用者會以為那就是自己的表現,
-   * 而不是「麥克風/模型當時出狀況」。同一場裡不同題的完整度也不一樣,
-   * 所以旗標掛在單題而不是整場。
-   */
-  partial?: boolean
-}
-
-export interface PracticeFeedback {
-  score: number // 0-100
-  content: string // 內容面反饋
-  structure: string // 結構面反饋
-  delivery: string // 表達/語速/填充詞反饋
-  betterAnswer: string // 改寫示範
-}
-
-export interface PracticeRun {
-  id?: number
-  position: string // 應徵職位/情境
-  type: string // 行為面試 / 技術面試 / 自我介紹...
-  questions: string[]
-  answers: PracticeAnswer[]
-  createdAt: number
-  overallFeedback?: string
-}
-
-/** 除錯:可直接模擬的即時回饋訊號種類(對應浮層的三種事件 UI) */
-export type DebugSignalKind = 'turn' | 'coaching' | 'panic'
 
 /** 浮層除錯控制的動作(實作為點擊浮層自己的控制項,走真實路徑) */
 export type DebugOverlayAction =
@@ -697,13 +476,13 @@ export interface AppInfo {
    */
   updateInfo: { version: string; releaseNotes: string } | null
   /**
-   * e2e 的環境情境(麥克風、Ollama),由 main 讀環境變數決定。
+   * e2e 的環境情境(麥克風),由 main 讀環境變數決定。
    *
-   * 存在的理由:「麥克風權限被拒」與「Ollama 沒開」是使用者最常撞到的兩面牆,
-   * 而它們在 CI 上測不到(沒有麥克風、沒有模型)。renderer 靠這個值在
-   * getUserMedia / fetch 的邊界注入故障,產品程式碼不需要知道有這件事。
+   * 存在的理由:「麥克風權限被拒」是使用者最常撞到的第一面牆,而它在 CI 上
+   * 測不到(沒有麥克風,就算有也拿不到授權狀態)。renderer 靠這個值在
+   * getUserMedia 的邊界注入故障,產品程式碼不需要知道有這件事。
    *
-   * 打包版裡兩個欄位一定都是 'ok'(見 src/main/debug.ts 的 E2E_ENV)。
+   * 打包版裡它一定是 'ok'(見 src/main/debug.ts 的 E2E_ENV)。
    */
   e2eEnv: E2EEnv
 }

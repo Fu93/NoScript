@@ -24,29 +24,34 @@ describe('describeError', () => {
     expect(describeError('Invalid API key provided')).toContain('API 金鑰')
   })
 
-  it('Ollama 沒開時說明怎麼啟動', () => {
-    const m = describeError('fetch failed', { provider: 'ollama' })
-    expect(m).toContain('Ollama')
-    expect(m).toContain('ollama serve')
-  })
-
-  it('用雲端 API 時連線失敗不得叫人去啟動 Ollama', () => {
-    // 回帰:這條規則原本只看訊息,而 Ollama 沒開與雲端被防火牆擋掉丟出的
-    // 都是同一句 `fetch failed`(ECONNREFUSED 藏在 cause,過了 IPC 就沒了)。
-    // 少了 provider,唯一的出路就是猜 —— 而猜錯等於把使用者的網路問題
-    // 說成「去開 Ollama」,正是這支檔案自己說不可以犯的錯。
-    const ai = describeError('fetch failed', { provider: 'openai-compatible' })
-    expect(ai).not.toContain('Ollama')
-    expect(ai).toContain('AI API')
+  it('連線失敗:雲端端點與「不知道是誰」是兩種不同的診斷', () => {
+    // 回帰:這條規則原本只看訊息,而同一句 `fetch failed` 可能來自使用者自己
+    // 填的雲端端點,也可能來自我們自己的模型下載(ECONNREFUSED 藏在 cause,
+    // 過了 IPC 就沒了)。少了 provider,唯一的出路就是猜 —— 而猜錯等於把
+    // 使用者的網路問題說成「去改一個他沒設錯的設定」,正是這支檔案自己說不可以犯的錯。
     const stt = describeError('fetch failed', { provider: 'cloud-api' })
-    expect(stt).not.toContain('Ollama')
     expect(stt).toContain('雲端語音 API')
+    expect(classifyError('fetch failed', { provider: 'cloud-api' })).toBe('E_NETWORK_CLOUD_STT')
+    expect(classifyError('fetch failed')).toBe('E_NETWORK_GENERIC')
   })
 
   it('沒有情境時只給中性的網路訊息,不臆測供應商', () => {
     const m = describeError('fetch failed')
     expect(m).toContain('網路')
-    expect(m).not.toContain('Ollama')
+    expect(classifyError('fetch failed')).toBe('E_NETWORK_GENERIC')
+  })
+
+  it('回帰:任何診斷都不得提到已經不存在的服務或設定區', () => {
+    // 這條是這一輪最重要的斷言。AI 助理整條移除之後,錯誤碼表裡卻還留著
+    // 「無法連線到 Ollama → 下載 Ollama」「請檢查『設定 → AI 助理』」這種
+    // **指向不存在的設定區**的指引:使用者照著做會到一個沒有那一區的頁面,
+    // 而錯誤統計裡的代碼也對不上任何真實路徑。
+    for (const ctx of [undefined, { provider: 'cloud-api' as const }]) {
+      const m = describeError('fetch failed', ctx)
+      expect(m).not.toContain('Ollama')
+      expect(m).not.toContain('AI 助理')
+    }
+    expect(describeError('找不到本地模型:model not found')).not.toContain('Ollama')
   })
 
   it('找不到麥克風與麥克風被占用是不同問題', () => {

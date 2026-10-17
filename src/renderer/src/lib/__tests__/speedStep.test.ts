@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OverlayDisplayMode } from '@shared/types'
-import {
-  RATE_MAX,
-  RATE_MIN,
-  RATE_STEP,
-  SCROLL_MAX,
-  SCROLL_MIN,
-  SCROLL_STEP,
-  speedStepTarget,
-  stepRate,
-  stepSpeed
-} from '../speedStep'
+import { RATE_MAX, RATE_MIN, RATE_STEP, speedStepTarget, stepRate } from '../speedStep'
 
 /**
  * speedStep.test.ts — 「同一顆全域熱鍵,三種模式,三種承諾」的純函式層。
@@ -22,7 +12,7 @@ import {
  * 鍵盤做另一套(本檔修的正是那個缺陷,見 speedStep.ts 檔頭)。
  */
 describe('speedStepTarget:這組模式下,工具列上存在的那顆 ± 鈕是哪一種', () => {
-  it('連續捲動(預設)→ px/s:畫面上是「速度 ±」', () => {
+  it('連續捲動(預設)→ 語速:畫面上是「速度 ±」,而它調的是字/分', () => {
     expect(speedStepTarget('scroll', false)).toBe('scroll')
   })
 
@@ -100,22 +90,11 @@ describe('stepRate:倍率步進(0.1×,夾在 0.5–3,與工具列「語速 ±」
   })
 })
 
-describe('stepSpeed:px/s 步進(10,夾在 10–600,與工具列「速度 ±」同組常數)', () => {
-  it('60 → 70 / 60 → 50:讀數動了,這正是捲動模式的 e2e 斷言', () => {
-    expect(stepSpeed(60, 1)).toBe(70)
-    expect(stepSpeed(60, -1)).toBe(50)
-  })
-
-  it('上限 600、下限 10 夾住', () => {
-    expect(stepSpeed(SCROLL_MAX, 1)).toBe(SCROLL_MAX)
-    expect(stepSpeed(SCROLL_MIN, -1)).toBe(SCROLL_MIN)
-    expect(stepSpeed(595, 1)).toBe(SCROLL_MAX)
-    expect(stepSpeed(15, -1)).toBe(SCROLL_MIN)
-  })
-
-  it('連續按 5 次 + 剛好 +50(整數步進,無累積誤差)', () => {
-    let v = 60
-    for (let i = 0; i < 5; i++) v = stepSpeed(v, 1)
-    expect(v).toBe(60 + 5 * SCROLL_STEP)
-  })
-})
+/**
+ * 捲動(字/分)的步進**不在這裡測**。
+ *
+ * 它與 px/s 的關係一起住在 shared/scrollPace.ts,常數、夾限與「一次 20 字/分」
+ * 的性質全部由 scrollPace.test.ts 守著 —— 這個檔案只負責「哪一顆旋鈕」的決策。
+ * 拆成兩支的理由與 speedStep.ts 檔頭同一條:單位換了,實作就該搬到新的出處,
+ * 而不是在這裡留一份舊單位的殘骸。
+ */

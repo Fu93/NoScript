@@ -2,7 +2,7 @@
  * dataTrust.ts — 「我的資料到底去了哪裡」的判斷。
  *
  * ── 為什麼需要 ──
- *   這個 App 讀麥克風、錄整場會議、拿 AI 分析內容。README 的 FAQ 有一句
+ *   這個 App 讀麥克風、錄你的聲音、把講稿顯示在浮層上。README 的 FAQ 有一句
  *   「資料會上傳嗎?」,但那是**文件**,使用者要翻到 README 才看得到;而且
  *   README 寫的是**預設情況**,而實際情況取決於他改了什麼設定 —— 有人把
  *   STT 從本地改成雲端之後,「只在你的電腦」就不再成立了,而介面上沒有
@@ -46,10 +46,10 @@ export interface DataTrustInput {
    * 金鑰是否真的在 safeStorage 裡。
    *
    * 與 settings.stt.cloud.apiKey 分開:後者是遷移前的舊備援位置,
-   * 真實來源是安全儲存(見 preflight 的 refreshKeys 註解)。
+   * 真實來源是 main 的安全儲存(src/main/secureKeys.ts,金鑰只以密文落盤,
+   * 讀寫都經由 IPC;設定頁的欄位只是它的鏡子)。
    */
   secureStoreHasSttKey: boolean
-  secureStoreHasAiKey: boolean
 }
 
 /**
@@ -67,7 +67,7 @@ export function backupExcludesKeys(): boolean {
 }
 
 export function buildDataTrust(input: DataTrustInput): TrustRow[] {
-  const { settings, secureStoreHasSttKey, secureStoreHasAiKey } = input
+  const { settings, secureStoreHasSttKey } = input
   if (!settings) return []
 
   const rows: TrustRow[] = []
@@ -80,14 +80,6 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     where: '這台電腦的資料庫(IndexedDB),不離開本機',
     warn: false
   })
-  rows.push({
-    id: 'sessions',
-    kind: 'local',
-    what: '會議逐字稿、摘要與報告',
-    where: '這台電腦的資料庫(IndexedDB),不離開本機',
-    warn: false
-  })
-
   // ---- 語音辨識:本地 Whisper vs 雲端 ----
   if (settings.stt.engine === 'local') {
     rows.push({
@@ -112,50 +104,15 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     })
   }
 
-  // ---- AI:本地 Ollama vs 雲端 ----
-  if (settings.ai.provider === 'ollama') {
-    const host = endpointHost(settings.ai.ollama.baseUrl)
-    rows.push({
-      id: 'ai',
-      kind: 'local',
-      what: 'AI 助理（Ollama）',
-      where: host ? `在你的電腦上執行(${host})。逐字稿會送到這個本機位址,但不會離開這台電腦` : '本機 Ollama',
-      warn: false
-    })
-  } else {
-    const host = endpointHost(settings.ai.openaiCompatible.baseUrl)
-    rows.push({
-      id: 'ai',
-      kind: 'upload',
-      what: 'AI 助理（雲端 API）',
-      where: host
-        ? `摘要、練習題與你的發言內容會送到 ${host}`
-        : '尚未設定 Base URL,AI 功能會在開始前就被擋下',
-      warn: true
-    })
-  }
-
-  // ---- Panic 救援的場景提示 ----
-  if (settings.scenario.aiModeEnabled && settings.ai.provider === 'openai-compatible') {
-    rows.push({
-      id: 'panic',
-      kind: 'upload',
-      what: 'Panic 救援（Alt+P）',
-      where: '按下去時,最近的對話上下文會送到你的 AI 服務',
-      warn: true
-    })
-  }
 
   // ---- 金鑰 ----
-  const anyKey = secureStoreHasSttKey || secureStoreHasAiKey
+  const anyKey = secureStoreHasSttKey
   rows.push({
     id: 'keys',
     kind: 'credential',
     what: 'API 金鑰',
     where: anyKey
-      ? `存放在 Windows 加密儲存區${backupExcludesKeys() ? ',不會寫進備份檔' : ''}。${
-          secureStoreHasSttKey ? '語音' : ''
-        }${secureStoreHasSttKey && secureStoreHasAiKey ? '與' : ''}${secureStoreHasAiKey ? 'AI' : ''}`
+      ? `存放在 Windows 加密儲存區${backupExcludesKeys() ? ',不會寫進備份檔' : ''}(雲端語音辨識用,本地 Whisper 不需要金鑰)`
       : '還沒有填任何金鑰（使用本地引擎時不需要）',
     warn: false
   })
@@ -176,7 +133,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     id: 'log',
     kind: 'log',
     what: '記錄檔（診斷用）',
-    where: '錯誤碼與設定摘要寫在 userData/logs/main.log,只留在本機;不含逐字稿與金鑰',
+    where: '錯誤碼與設定摘要寫在 userData/logs/main.log,只留在本機;不含講稿內容與金鑰',
     warn: false
   })
 

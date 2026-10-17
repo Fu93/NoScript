@@ -52,18 +52,12 @@ export const BLOCKING_SPECS = [
   // 否則測到的只是 autosave 恰好跑完。最後一條是邊界:匯入覆蓋同一列時
   // 對話框必須留著(沖刷救不了被取代的內容)。
   'autosave-flush.spec.ts',
-  'transcript-to-script.spec.ts',
   // 全新使用者的第一個畫面:按完「新講稿」之後是**空稿**,而兩顆主按鈕是
   // disabled —— 它們的 title 看不到(Chromium 不對 disabled 的表單控制項派送
   // 滑鼠事件),畫面上原本一句話都沒有。同一條也守著標題列那個「約 N 分鐘」:
   // 它原本是固定的 240 字/分,而預設的連續捲動是 120 字/分(上台前的估時
   // 只有真實時間的一半)。單元測試蓋得到純函式,接線只有真畫面量得到。
   'scripts-empty-draft.spec.ts',
-  // 會後報告(發言佔比/語速/穩定度/coaching 計數)原本只存在於記憶體裡的
-  // lastReport,而它**早就有被持久化**(MeetingSession.report)—— 缺的是畫面:
-  // 關掉 App 之後任何舊會議的那些數字都再也看不到。這一條真的重啟一次
-  // (AI_TP_E2E_USERDATA 釘住隔離根),因為單一實例內怎麼驗都驗不到它。
-  'record-report-history.spec.ts',
   // 「不要再提醒我」不能是單向門:錄影倒數的取消勾選框長在那個不再出現的浮層裡,
   // 檢查卡的忽略清單沒有任何入口 —— 兩者都要靠設定頁的「重設一次性提示」回來。
   // 純函式測不到三個接線(鍵是否同一個字串、按下去同頁的卡片會不會當場更新、
@@ -75,26 +69,9 @@ export const BLOCKING_SPECS = [
   // 那一段沒把區塊往下傳(中間一層吃掉,畫面只表現為「停在頁首」);
   // (2) 平滑捲動的終點被捲動期間的版面變動掄掉(實測停在 373px,而不是 24px)。
   'settings-section-nav.spec.ts',
-  // 錯誤 toast 的「前往設定」必須到**訊息指名的那一區**。這一條走真旅程
-  // (AI 指向一個沒人聽的 loopback 埠 → 練習頁按下去 → 真的 fetch 失敗),
-  // 而它當場抽到一個真實缺陷:reportError 的 firstActionToToast 只複製了
-  // page/url、**把 section 丟掉**,所以每顆錯誤 toast 的按鈕都只到頁首。
-  // 稽核橋繞過 reportError,所以這條缺陷在稽核裡永遠量不到。
-  'toast-section-nav.spec.ts',
-  // 錄音中退出不能靜默清空整場會議(before-quit 會繞過視窗守衛,
-  // autoInstallOnAppQuit 又讓「更新完退出」是常見路徑 —— 見 quit-flush.spec.ts 檔頭)
-  'quit-flush.spec.ts',
-  // 上一條只蓋「正常退出」。崩潰 / 斷電 / 工作管理員(= 沒有任何退出流程)是它
-  // 蓋不到的另一半,而那裡原本的結果是整場會議消失。逐字稿的中途快照(30 秒)
-  // 與它的畫面提示只有「真的殺掉進程、真的重開」量得到 —— 單元測試對接線是盲的
-  // (負向驗證量過:把 30 秒排程整條拿掉,19 條單元測試仍然全綠)。
-  'unfinished-session.spec.ts',
   // 錄影提詞原本一道守衛都沒有(關窗/離頁/退出前 flush/阻擋睡眠全部缺席),
   // 而它的資料是整段攢在記憶體裡的 —— 見 e2e/video-recording.spec.ts 檔頭
   'video-recording.spec.ts',
-  'practice-generation.spec.ts',
-  'preflight.spec.ts',
-  'mic-denied.spec.ts',
   'blindspot.spec.ts',
   'calibration-escape.spec.ts',
   // 校準旅程的失敗必須進得了診斷報告:五個失敗點原本全是 bare toast/inline,
@@ -130,12 +107,26 @@ export const BLOCKING_SPECS = [
   'pill-scale.spec.ts',
   // 瞬時節奏讀數(P4)是這專案第二個「持續型」訊號(第一個是跟讀):它的單元
   // 測試蓋得到估計器與判定,但「main 在段落到達時送、浮層畫出來、窗內語音
-  // 不足時收起」是接線 —— 讀數錯誤的成本是使用者照著假數字調整自己的語速。
-  'overlay-pace.spec.ts',
-  // 全域語速熱鍵在三種顯示模式下各自對齊畫面上的 ± 鈕(捲動模式的讀數是 px/s、
+  // 不足時收起」是接線 —— 讀數錯誤的成本是使用者照著假數字調整自己的語速。  // 全域語速熱鍵在三種顯示模式下各自對齊畫面上的 ± 鈕(捲動模式的讀數是 px/s、
   // 逐句是倍率、重點是翻頁)。修正是行為,而「按下去畫面要動」只有真畫面量得到。
   'overlay-speed-hotkey.spec.ts',
+  // 「複製」必須真的把字放進剪貼簿。在此之前 **e2e/ 底下 0 個檔案**讀過剪貼簿,
+  // 而 main 的權限白名單把 clipboard-sanitized-write 一起拒掉 —— 三顆複製鈕
+  // (設定頁的診斷報告、崩潰畫面、回報問題那一半)全部靜默失效,阻塞套件卻全綠。
+  // 失敗模式是「按了沒有東西被複製」,而 App 兩處都誠實接住了那個錯誤
+  // (catch + toast),所以「沒有紅色錯誤」分不出好壞;只有讀回內容分得出來。
+  'clipboard-copy.spec.ts',
   'playtest3.spec.ts',
+  // 最小展開尺寸(280×40)上的工具列。這個尺寸是**使用者拖得到的**(EXPANDED_MIN
+  // 的四邊/四角都是可調整大小的邊框),而整條工具列的內容需要約 876px ——
+  // 舊版在 280 寬時捲動壳的 clientWidth 是 0,讀數整條看不到。
+  // 它漏了兩輪才被發現,因為:audit:deep 只量字級(不量「在不在視窗內」),而
+  // **e2e/ 底下 0 個檔案出現過 '280'** —— 阻塞套件從來沒把浮層放到最小尺寸上。
+  // 這條補上那個缺口,而且不滿足於 DOM 查詢:每一顆留下來的控制項都要通過
+  // 命中測試**並且真的按下去有效果**(速度 ± 改讀數、播放翻 title、收合改視窗
+  // 尺寸、關閉讓浮層隱藏)。讀數那一格同時守「數字與單位一起在」與
+  // 「超過可讀帶時顏色等於主題的 warn-300」。
+  'overlay-min-size.spec.ts',
   'visual.spec.ts'
 ]
 
@@ -147,14 +138,6 @@ export const BLOCKING_SPECS = [
  * 出來要避免的東西。
  */
 export const ADVISORY_SPECS = [
-  {
-    file: 'meeting-flow.spec.ts',
-    reason:
-      '時序敏感的演示 spec:它逐段推送訊號並截圖,依賴浮層在特定時間點的狀態。' +
-      '在 CI runner 上偶發超時,而它的產物是截圖(不是斷言),所以「紅了」也' +
-      '不代表有功能缺陷 —— 但反過來說,它綠的時候也不能證明什麼。' +
-      '它仍然會跑,而且報告一定會被上傳(見 ci.yml 的上傳條件)。'
-  }
 ]
 
 /** 兩份清單合起來的檔名清單(供完整性測試比對磁碟)。 */

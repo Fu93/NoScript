@@ -81,9 +81,9 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
       await overlay.waitForTimeout(800)
     }
 
-    const read = async (): Promise<{ speed: number; rate: number }> => {
+    const read = async (): Promise<{ paceCpm: number; rate: number }> => {
       const s = await main.evaluate(() => window.api.getSettings())
-      return { speed: s.overlay.speed, rate: s.overlay.rate }
+      return { paceCpm: s.overlay.paceCpm, rate: s.overlay.rate }
     }
 
     /** 走產品路徑按一次熱鍵,再等 `changed` 成立(設定落地或頁碼翻過去)。 */
@@ -96,19 +96,22 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
       }
     }
 
-    // ── 1. 連續捲動(預設):畫面上是「速度 ±」,讀數是 px/s ──
+    // ── 1. 連續捲動(預設):畫面上是「速度 ±」,而它調的是**語速(字/分)** ──
     await show('scroll', SCROLL_CONTENT)
     const scrollBefore = await read()
     const speedTitle = await overlay.locator('button[title^="速度 +"]').getAttribute('title')
     expect(speedTitle, '捲動模式的「速度 +」必須存在,而且 title 要宣告它對應的熱鍵').toContain('Alt+Up')
+    // 單位必須在畫面上:這一欄以前是 px/s,而 px/s 在不同字級下是不同的字速
+    // (3.5 倍差),使用者調的其實是「他的語速」—— 那是他唯一能判斷對不對的數字。
+    expect(speedTitle, '「速度 +」必須說出它的單位是字/分').toContain('字/分')
 
-    await press(1, async () => (await read()).speed !== scrollBefore.speed)
+    await press(1, async () => (await read()).paceCpm !== scrollBefore.paceCpm)
     const scrollAfter = await read()
     expect(
-      scrollAfter.speed,
-      `按「速度 +」宣告的全域熱鍵後,畫面上的 px/s 讀數沒動(${scrollBefore.speed} → ${scrollAfter.speed})` +
+      scrollAfter.paceCpm,
+      `按「速度 +」宣告的全域熱鍵後,畫面上的字/分讀數沒動(${scrollBefore.paceCpm} → ${scrollAfter.paceCpm})` +
         ` —— 使用者照著 title 按,看到的是「按了沒反應」`
-    ).toBe(scrollBefore.speed + 10)
+    ).toBe(scrollBefore.paceCpm + 20)
     expect(
       scrollAfter.rate,
       `同一顆熱鍵不該去改捲動模式用不到的語速(${scrollBefore.rate} → ${scrollAfter.rate})` +
@@ -127,7 +130,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
       phraseAfter.rate,
       `按「語速 -」宣告的全域熱鍵後倍率沒動(${phraseBefore.rate} → ${phraseAfter.rate})`
     ).toBe(Math.round((phraseBefore.rate - 0.1) * 10) / 10)
-    expect(phraseAfter.speed, '逐句模式不該動到捲動的 px/s').toBe(phraseBefore.speed)
+    expect(phraseAfter.paceCpm, '逐句模式不該動到捲動的語速').toBe(phraseBefore.paceCpm)
 
     // ── 3. 重點要點:畫面上沒有 ±,那兩顆 title 宣告的就是前後切換 ──
     await show('bullet', BULLET_CONTENT)
@@ -152,7 +155,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
     ).toBe(p0!.index + 1)
     const bulletAfter = await read()
     expect(bulletAfter.rate, '重點模式是手動翻頁(stepDuration = Infinity),熱鍵不該改倍率').toBe(bulletBefore.rate)
-    expect(bulletAfter.speed, '重點模式不該動到捲動的 px/s').toBe(bulletBefore.speed)
+    expect(bulletAfter.paceCpm, '重點模式不該動到捲動的語速').toBe(bulletBefore.paceCpm)
   } finally {
     await app.close().catch(() => undefined)
   }

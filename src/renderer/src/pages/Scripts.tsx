@@ -8,14 +8,12 @@ import { AUTOSAVE_DELAY_MS, createAutosave } from '../lib/autoSave'
 import { toast } from '../lib/toast'
 import { describeError } from '../lib/describeError'
 import { DEMO_SCRIPT_CONTENT, DEMO_SCRIPT_TITLE } from '../lib/demoScript'
-import { markPromptSucceeded } from '../lib/onboarding'
 import { appRecordUrl } from '@shared/appOrigin'
 import { useSettings } from '../lib/store'
 import { registerAuditControl } from '../lib/auditBridge'
 import { confirmDialog } from '../lib/confirm'
 import { runCloseFlush, useCloseGuard } from '../lib/closeGuard'
 import { setCaptureIndicator } from '../lib/captureIndicator'
-import { unlinkScriptFromSessions } from '../lib/sessionToScript'
 import { describeImportTooLarge } from '../lib/scriptImport'
 import { shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
 import { formatLastUsed, sortScripts } from '../lib/scriptOrder'
@@ -23,6 +21,7 @@ import type { ScriptOrder } from '../lib/scriptOrder'
 // 估時的唯一出處。為什麼不是一行 `content.length / 240`:那個常數與浮層實際的
 // 節奏無關,而預設的連續捲動是 120 字/分 —— 見 lib/promptPace.ts 的檔頭。
 import { estimatePromptLabel, promptPace } from '../lib/promptPace'
+import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
 // 倒數偏好的鍵(與設定頁的「重設一次性提示」共用 —— 兩份字面字串會漂移)
 import { REC_COUNTDOWN_OFF_KEY } from '../lib/oneTimeHints'
 
@@ -39,8 +38,7 @@ export default function Scripts({
    * 所以加上這個功能之後,使用者看到的預設排列不會變。
    *
    * 記在 localStorage 而不是 settings.json:它是「這個裝置上我习惯怎麼看清單」,
-   * 與 ai-tp.preflight.dismissed / rec-countdown-off 同一類(理由見 onboarding.ts:
-   * 這種一次性偏好不值得進 settings.json 的同步層)。讀不到就退回預設,
+   * 這是裝置偏好,不值得進 settings.json 的同步層。讀不到就退回預設,
    * 不能讓整頁壞掉。
    */
   const [order, setOrder] = useState<ScriptOrder>(() => {
@@ -370,7 +368,6 @@ export default function Scripts({
 
   const remove = async (): Promise<void> => {
     if (selectedId == null) return
-    let unlinked = 0
     if (
       !(await confirmDialog({
         title: `刪除「${draft.title || '未命名講稿'}」？`,
@@ -380,19 +377,14 @@ export default function Scripts({
       }))
     )
       return
-    await db.transaction('rw', [db.scripts, db.sessions], async () => {
-      await db.scripts.delete(selectedId)
-      // 指向它的 session 參照必須同時清掉:留著會讓「錄音轉錄」頁那顆按鈕
-      // 永遠停在 disabled 的「已存成講稿」,使用者再也存不成這份逐字稿。
-      unlinked = await unlinkScriptFromSessions(selectedId)
-    })
+    // 這一步以前寫在 transaction 裡,因為當時還有「其他紀錄指向這份講稿」的參照
+    // 要一起清掉。那些紀錄整條移除之後,講稿是唯一一種產出,沒有任何東西再
+    // 指向它 —— 單列刪除就是完整的語意,而 transaction 只剩下一個動作,
+    // 讀起來反而讓人以為還有別的事發生。
+    await db.scripts.delete(selectedId)
     setSelectedId(null)
     setDraft({ title: '', content: '' })
-    toast.success(
-      unlinked > 0
-        ? `講稿已刪除(該場會議的逐字稿現在可以重新存成講稿)`
-        : '講稿已刪除'
-    )
+    toast.success('講稿已刪除')
     setDirty(false)
     await refresh(null)
   }
@@ -427,10 +419,6 @@ export default function Scripts({
       title: normalizeScriptTitle(draft.title),
       content: draft.content
     })
-    // 「第一段提詞」的里程碑要在這裡也寫。原本只有總覽頁那條路寫,
-    // 於是從講稿頁按下開始提詞的人回總覽頁會看到 3 分鐘上手停在 2/3 ——
-    // 而那一頁的說明正是「先寫一段講稿,再按開始提詞」,也就是他剛剛做過的事。
-    markPromptSucceeded()
   }
 
   /**
@@ -460,11 +448,10 @@ export default function Scripts({
       title: DEMO_SCRIPT_TITLE,
       content: DEMO_SCRIPT_CONTENT
     })
-    markPromptSucceeded()
     toast.info('已建立範例講稿 —— 它是真的稿子,可以直接改成你自己的內容。')
   }
 
-  // ── 錄影提詞(v3 錄影教練 lite):攝影機+麥克風 MediaRecorder,浮層對錄影隱形 ──
+  // ── 錄影提詞:攝影機+麥克風 MediaRecorder,浮層對錄影隱形 ──
   const [recording, setRecording] = useState(false)
   const [recPaused, setRecPaused] = useState(false)
   const [recSec, setRecSec] = useState(0)
@@ -588,8 +575,8 @@ export default function Scripts({
    *
    * 這一輪之前錄影**一道守衛都沒有**(只有 dirty):按 X → 主視窗銷毀 →
    * renderer 跟著死 → recorder.onstop 根本不跑 → 存檔對話框不出現 →
-   * 整段錄影無聲消失。對照錄音頁:closeGuard + 側欄離頁守衛 + 退出前 flush
-   * 三道俱全。兩種媒體的容錯標準不該差一整級。
+   * 整段錄影無聲消失。錄影是三道俱全的那一種:closeGuard + 側欄離頁守衛
+   * + 退出前 flush。
    */
   useCloseGuard(
     'scripts-recording',
@@ -599,7 +586,7 @@ export default function Scripts({
   /**
    * 側欄切頁的守衛。沒有它,錄影中點「總覽」會讓 unmount 直接 recorder.stop(),
    * 使用者只是想看一下別的頁,卻被丟一個存檔對話框 —— 而且錄影已經結束了。
-   * 訊息由頁面上報、App.navigate 攔下確認(與 Record / Practice 同一模式)。
+   * 訊息由頁面上報、App.navigate 攔下確認(與「未存變更」同一模式)。
    */
   useEffect(() => {
     onGuardChange?.(recording ? '正在錄影。離開「提詞講稿」會停止這段錄影並要求存檔。' : null)
@@ -609,7 +596,7 @@ export default function Scripts({
   /**
    * 錄影中阻擋系統睡眠。
    *
-   * 錄音頁一直有(powerSaveStart),錄影沒有 —— 也就是說筆電一睡,一段
+   * 一直只有麥克風那條路徑接上 powerSaveStart,錄影沒有 —— 也就是說筆電一睡,一段
    * 可能長達數小時的錄影會在沒有人知道的情況下停掉,而畫面上的計時器
    * 已經跟著凍結了,使用者醒來只看到一個「停在某個時間」的介面。
    */
@@ -622,11 +609,10 @@ export default function Scripts({
   }, [recording])
 
   /**
-   * 退出前的鉤子(與 Record 的同一個名稱 —— main 用 executeJavaScript 呼叫它)。
+   * 退出前的鉤子(main 用 executeJavaScript 呼叫它,名稱是那個契約的一半)。
    *
-   * 錄音那半存的是 React state 裡的逐字稿;錄影這半**不用存任何東西** ——
-   * 分片已經在磁碟上了。它只需要把錄音器收尾,讓暫存檔成為一個完整可播的
-   * 檔,然後回 true 告訴 quitGuard「有在處理」。
+   * 這個鉤子**不用存任何東西** —— 錄影的分片已經在磁碟上了。它只需要把錄音器
+   * 收尾,讓暫存檔成為一個完整可播的檔,然後回 true 告訴 quitGuard「有在處理」。
    *
    * quittingRef 是為了不彈存檔對話框:OS 關機時沒有人能回答它,而它會把
    * 退出流程卡住(這正是 quitGuard 存在的理由)。檔案下一次啟動會被
@@ -911,8 +897,9 @@ export default function Scripts({
     settings?.overlay.lensMode && overlayMode === 'scroll' ? 'phrase' : overlayMode
   const pace = promptPace({
     mode: estimateMode,
-    fontSize: settings?.overlay.fontSize ?? 30,
-    speed: settings?.overlay.speed ?? 60,
+    // 連續捲動的字速**就是**設定裡那個字/分 —— 不必知道字級或 px/s。
+    // 舊寫法要從 px/s 反推,而那條換算少了行高與每行字數(實測差 13 倍)。
+    paceCpm: settings?.overlay.paceCpm ?? DEFAULT_PACE_CPM,
     rate: settings?.overlay.rate ?? 1,
     personalCpm: settings?.personal.profile?.charsPerMin ?? null
   })
@@ -920,10 +907,10 @@ export default function Scripts({
   return (
     <div className="flex h-full">
       {/* 講稿列表 */}
-      <div className="flex w-72 shrink-0 flex-col border-r border-ink-800 bg-ink-900/60">
+      <div className="flex w-72 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="space-y-2.5 p-4">
           <div className="flex gap-2">
-            <button className="btn-outline flex-1 text-xs" onClick={() => void newScript()}>
+            <button className="btn-primary flex-1 text-xs" onClick={() => void newScript()}>
               <FilePlus2 size={14} /> 新講稿
             </button>
             <button
@@ -971,8 +958,8 @@ export default function Scripts({
                 // h-7 = 28px = domAudit 的 MIN_TAP_PX。實測過:原本的 py-1 量到
                 // 24.5px,低於下限 —— 單元測試完全看不出來(排序規則與版面無關),
                 // 但 audit:ui 會報 small-tap-target。h-7 與 PreflightCard / ToastHost 同值。
-                'flex h-7 flex-1 items-center justify-center rounded-md px-2 text-[11px] transition-colors',
-                order === o ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:bg-ink-850'
+                'flex h-7 flex-1 items-center justify-center rounded-lg px-2 text-[11px] transition-colors',
+                order === o ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:bg-ink-850'
               )}
             >
               {o === 'edited' ? '最近編輯' : '最近使用'}
@@ -992,21 +979,24 @@ export default function Scripts({
               data-effect-id="script-row"
               onClick={() => void select(s)}
               className={cn(
-                'mb-1 w-full rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer',
-                s.id === selectedId ? 'bg-ink-800' : 'hover:bg-ink-850'
+                'w-full border-b border-l-2 border-rule px-3 py-2.5 text-left transition-colors cursor-pointer',
+                s.id === selectedId ? 'border-l-ink-100 bg-ink-850' : 'border-l-transparent hover:bg-ink-900'
               )}
             >
               {/* 列表欄位只有 247px 寬,長標題一定會被 truncate 截斷。
                   給 title 讓滑鼠停留能看到全文,否則使用者只會看到半句話。*/}
-              <div className="truncate text-sm font-medium" title={s.title}>
+              <div
+                className={cn('truncate text-sm font-medium', s.id === selectedId ? 'text-ink-100' : 'text-ink-300')}
+                title={s.title}
+              >
                 {s.title}
               </div>
               <div
                 className="mt-0.5 truncate text-[11px] text-ink-400"
                 title={s.content ? s.content.slice(0, 40) : '（空白）'}
               >
-                {s.content ? s.content.slice(0, 40) : '（空白）'} ·{' '}
-                {formatDateTime(s.updatedAt)}
+                {s.content ? s.content.slice(0, 40) : '（空白）'}
+                <span className="block tabular-nums">{formatDateTime(s.updatedAt)}</span>
                 {/* 「最後使用」只在「最近使用」排序下出現,而且只在真的用過時出現。
                     理由見 scriptOrder.ts 的 formatLastUsed:對一個大多數時候是
                     預期狀態的事情說「從未使用」,只會白佔掉欄位寬度。
@@ -1014,7 +1004,7 @@ export default function Scripts({
                 {order === 'used' &&
                   (() => {
                     const used = formatLastUsed(s.lastUsedAt, Date.now())
-                    return used !== null ? <span className="text-ink-500"> · {used}用過</span> : null
+                    return used !== null ? <span className="block text-ink-500">{used}用過</span> : null
                   })()}
               </div>
             </button>
@@ -1030,7 +1020,7 @@ export default function Scripts({
           <div
             data-orphan-banner="1"
             role="alert"
-            className="flex flex-wrap items-center gap-3 border-b border-amber-450/30 bg-amber-450/10 px-6 py-3 text-xs text-amber-200"
+            className="flex flex-wrap items-center gap-3 border-b border-warn-500/40 bg-warn-100 px-6 py-3 text-xs text-warn-600"
           >
             <span className="flex-1">
               找到 {orphans.length} 段未完成的錄影（上次錄影中斷,已經寫到磁碟的部分）。
@@ -1053,12 +1043,12 @@ export default function Scripts({
         )}
         {/* 錄影倒數 */}
         {countdown !== null && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-ink-950/80 backdrop-blur-sm">
-            <div key={countdown} className="anim-rise text-7xl font-bold text-accent-300">{countdown}</div>
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-ink-950/95">
+            <div key={countdown} className="anim-rise text-7xl font-bold tabular-nums text-tally-500">{countdown}</div>
             <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-400">
               <input
                 type="checkbox"
-                className="accent-accent-500"
+                className="accent-ink-100"
                 onChange={(e) => {
                   // 兩個方向都要寫。原本只有勾選時才寫,取消勾選什麼都不做 ——
                   // 而這是一個**非受控** checkbox:DOM 會乖乖變成未勾選,偏好卻
@@ -1088,9 +1078,9 @@ export default function Scripts({
             // 沒有它, domAudit 的 text-covered 會把底下的講稿列表、工具列
             // 全部報成缺陷 —— 那是必然的覆蓋,留在報告裡只會訓練人忽略報告。
             data-modal-backdrop="preview"
-            className="absolute inset-0 z-30 flex items-center justify-center bg-ink-950/85 p-6 backdrop-blur-sm"
+            className="absolute inset-0 z-30 flex items-center justify-center bg-ink-950/90 p-6"
           >
-            <div className="glass anim-rise w-full max-w-2xl rounded-2xl p-4">
+            <div className="glass anim-rise w-full max-w-2xl rounded-[14px] p-4">
               <div className="mb-2.5 flex items-center gap-2">
                 <span className="text-sm font-semibold">錄影完成</span>
                 <span
@@ -1106,7 +1096,7 @@ export default function Scripts({
                   // 與 toast 關閉鈕同一個處理:28px 命中區、15px 圖示不變。
                   // 原本是 15x15 —— 這個彈窗剛好出現在「錄完一段、要決定
                   // 留不留」的當下,那時使用者的注意力在錄影內容上。
-                  className="-mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center text-ink-400 hover:text-white"
+                  className="-mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-400 hover:bg-ink-800 hover:text-ink-100"
                   aria-label="關閉錄影預覽"
                   title="關閉錄影預覽"
                   onClick={() => {
@@ -1118,12 +1108,12 @@ export default function Scripts({
                 </button>
               </div>
               {preview.playable ? (
-                <video src={preview.url} controls autoPlay className="w-full rounded-xl border border-white/10" />
+                <video src={preview.url} controls autoPlay className="w-full rounded-lg border border-rule" />
               ) : (
                 // 檔案被存到兩個可服務根目錄之外(例如使用者自己選了桌面)。
                 // 擺一個永遠轉不出畫面的 player 比明說更糟 —— 使用者會以為
                 // 檔案壞了。降級成「它在哪、怎麼開」,那兩件事永遠成立。
-                <div className="rounded-xl border border-white/10 bg-black/30 px-4 py-8 text-center text-xs text-white/60">
+                <div className="rounded-lg border border-rule bg-ink-950 px-4 py-8 text-center text-xs text-ink-400">
                   影片已存到這個位置,App 內不預覽;
                   <br />
                   按下方按鈕用系統播放器開啟。
@@ -1177,9 +1167,9 @@ export default function Scripts({
                 flex-1 的輸入框不肯縮到比內容更小,於是所有按鈕被壓成逐字換行的
                 直條(「開始提詞」變成 64x96),最後一顆還整顆溢出容器 46px 而點不到。
                 flex-wrap 讓窄視窗時整組按鈕落到第二行,shrink-0 讓按鈕維持應有大小。*/}
-            <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-6 py-3.5">
+            <div className="flex flex-wrap items-center gap-2 border-b border-rule px-6 py-3.5">
               <input
-                className="min-w-[12rem] flex-1 bg-transparent text-lg font-semibold outline-none placeholder:text-ink-400"
+                className="min-w-[12rem] flex-1 bg-transparent text-lg font-semibold text-ink-100 outline-none placeholder:text-ink-400"
                 placeholder="講稿標題"
                 value={draft.title}
                 onChange={(e) => {
@@ -1198,11 +1188,11 @@ export default function Scripts({
               <span
                 data-prompt-estimate="1"
                 title={pace.basis}
-                className="shrink-0 whitespace-nowrap text-[11px] text-ink-400"
+                className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-400"
               >
                 {estimatePromptLabel(draft.content, pace)}
               </span>
-              <button className="btn-ghost shrink-0 text-rose-450 hover:text-rose-450" onClick={remove} title="刪除這份講稿">
+              <button className="btn-ghost shrink-0 text-bad-600 hover:text-bad-600" onClick={remove} title="刪除這份講稿">
                 <Trash2 size={15} />
               </button>
               <button className="btn-outline shrink-0 text-xs" onClick={save} disabled={!dirty}>
@@ -1215,7 +1205,7 @@ export default function Scripts({
                   對**這一頁**失效,而它失效的原因正是我加的這行字。
                   非互動的 <span> 不會被列舉成控制項,所以時間放這裡是安全的。 */}
               {!dirty && savedAt != null && (
-                <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-400">
+                <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-400">
                   已寫入 {formatClock(savedAt)}
                 </span>
               )}
@@ -1237,8 +1227,8 @@ export default function Scripts({
                   >
                     {recPaused ? <Play size={14} /> : <Pause size={14} />}
                   </button>
-                  <button data-effect-id="rec-stop" className="btn-outline shrink-0 text-xs text-rose-450" onClick={stopRec}>
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-rose-450" />
+                  <button data-effect-id="rec-stop" className="btn-danger shrink-0 text-xs tabular-nums" onClick={stopRec}>
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
                     {recPaused ? '已暫停' : '停止錄影'} {formatDuration(recSec)}
                   </button>
                 </>
@@ -1266,9 +1256,9 @@ export default function Scripts({
             {!draft.content.trim() && (
               <div
                 data-scripts-empty-hint="1"
-                className="flex items-start gap-2 border-b border-ink-800 bg-accent-500/5 px-6 py-2 text-[11px] leading-relaxed text-ink-300"
+                className="flex items-start gap-2 border-b border-rule bg-ink-900 px-6 py-2 text-[11px] leading-relaxed text-ink-400"
               >
-                <Info size={13} className="mt-0.5 shrink-0 text-accent-400" />
+                <Info size={13} className="mt-0.5 shrink-0 text-ink-500" />
                 <span>
                   還沒有內容 ——「開始提詞」與「錄影提詞」要有一份寫了內容的講稿才能按。
                   在下方輸入,或按左上角的資料夾圖示匯入 .txt / .md。
@@ -1286,7 +1276,7 @@ export default function Scripts({
               // 名稱會變的話,每一輪量到的都是不同的控制項,覆蓋率會靜默縮水。
               data-effect-id="script-body"
               aria-label={`講稿內容${draft.title ? `：${draft.title}` : ''}`}
-              className="flex-1 resize-none bg-transparent px-6 py-5 text-[15px] leading-relaxed text-ink-100 outline-none"
+              className="flex-1 resize-none bg-transparent px-6 py-5 text-[15px] leading-[1.75] text-ink-100 outline-none"
               placeholder={'在這裡貼上或輸入講稿…\n\n支援從 .txt / .md 匯入。空行會作為段落分隔。'}
               value={draft.content}
               onChange={(e) => {
@@ -1296,9 +1286,9 @@ export default function Scripts({
               }}
             />
             {settings && (
-              <div className="flex items-center gap-3 border-t border-ink-800 px-6 py-2.5 text-[11px] text-ink-400">
+              <div className="flex items-center gap-3 border-t border-rule px-6 py-2.5 text-[11px] text-ink-400">
                 <span>
-                  浮層將以 {settings.overlay.fontSize}px、速度 {settings.overlay.speed} px/s 滾動 ·
+                  浮層將以 {settings.overlay.fontSize}px、每分鐘 {settings.overlay.paceCpm} 字滾動,
                   於「設定」頁調整
                 </span>
               </div>

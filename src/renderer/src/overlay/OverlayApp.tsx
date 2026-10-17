@@ -2,56 +2,61 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AudioLines,
-  BellOff,
   ChevronLeft,
   ChevronRight,
   FlipHorizontal2,
-  Gauge,
-  Hand,
   Loader2,
   Maximize2,
   MicOff,
-  MessageCircleQuestion,
   Minimize2,
   MousePointerClick,
   Pause,
   Play,
   ScanEye,
   ScanFace,
-  Siren,
   X,
   Crosshair,
-  AppWindow
+  AppWindow,
 } from 'lucide-react'
-import type { AppSettings, CoachingKind, OverlayDisplayMode } from '@shared/types'
-import type { CoachingHint } from './useCoaching'
+import type { AppSettings, OverlayDisplayMode } from '@shared/types'
 import type { OverlayShowPayload } from '@shared/api'
 import { cn, degrade, formatDuration, formatTransport } from '../lib/utils'
-import { speedStepTarget, stepRate, stepSpeed } from '../lib/speedStep'
+import { speedStepTarget, stepRate } from '../lib/speedStep'
+import {
+  DEFAULT_PACE_CPM,
+  PACE_STEP_CPM,
+  READABLE_PACE_CPM,
+  clampPace,
+  paceReadability,
+  scrollLayout,
+  speedFromPace,
+  stepPace,
+} from '@shared/scrollPace'
 import { PhraseVisuals } from '../lib/teleprompter/constants'
 import { effectiveEngineRate } from '../lib/calibration'
 import { useTeleprompterEngine } from './useTeleprompterEngine'
-import { usePanic } from './usePanic'
-import { useTurnYield } from './useTurnYield'
-import { useCoaching } from './useCoaching'
-import { usePace } from './usePace'
 import { useFollowMode } from './useFollowMode'
-import { useLiveEvents } from './useLiveEvents'
 import { LENS_SIZE, useMorph } from './useMorph'
 import {
   bottomBarOwnerOf,
-  paceReadoutFits,
   pillFitOf,
   pillKeywordCharsOf,
   pillSizeOf,
-  statusBarFits
+  statusBarFits,
+  toolbarTierOf,
 } from '@shared/overlayShapes'
 import { overlayMirrorStyle } from './mirror'
 import { gazeFallbackMessage, shouldTeachLensAnchor } from './gazeCopy'
+import {
+  clickThroughBarText,
+  clickThroughTitle,
+  clickThroughToggleTitle,
+  usableEscapeKeys,
+} from '../lib/clickThroughCopy'
+import { useHotkeyConflicts, watchHotkeyConflicts } from '../lib/hotkeys'
 import { useGlassRefraction } from './useGlassRefraction'
 import { OverlayDebugRoot } from './DebugHud'
 import { registerAuditControl } from '../lib/auditBridge'
-import { RescueCard } from './RescueCard'
 import { Segmented } from '../components/Segmented'
 import {
   BulletSurface,
@@ -61,19 +66,8 @@ import {
   MODES,
   PhraseSurface,
   ScrollSurface,
-  ToolBtn
+  ToolBtn,
 } from './Surfaces'
-
-/**
- * 島的事件文案:島只有一行,而事件訊息（例如「該你說話了 — 對方在等你回答」）
- * 一定放不下。這個專案的鐵律是「降級取代截斷」—— 截斷會讓使用者永遠不知道
- * 被切掉的是什麼，所以取第一個語意片段（破折號／逗號前），完整文字由呼叫端
- * 放進 title，展開面板則顯示全文。
- */
-function pillEventText(text: string): string {
-  const head = text.split(/ — |—|，|,|\(/)[0]
-  return (head || text).trim()
-}
 
 export default function OverlayApp(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -85,7 +79,7 @@ export default function OverlayApp(): JSX.Element {
    * 為什麼藥丸/貼鏡需要它:這兩個形態是「固定一列的東西裝進一個可以被拖曳的
    * 視窗」。內容一多就一定有人被裁掉,而裁掉的是最右邊那顆 —— 也就是展開鈕,
    * 藥丸唯一的出口。所以把次要資訊依寬度漸進隱藏:先時計、再「下一個關鍵詞」,
-   * 但展開/播放/Panic 三顆永遠留著。
+   * 但展開/播放兩顆永遠留著。
    */
   const [winW, setWinW] = useState(() => window.innerWidth)
   /**
@@ -102,36 +96,10 @@ export default function OverlayApp(): JSX.Element {
    * null = 正常運作,一切走真實狀態。打包版永遠是 null —— initAuditBridge 只在
    * appInfo().audit === true 時才掛 window.__auditForce,而打包版不會是 true。
    */
-  const [auditPill, setAuditPill] = useState<{ keyword: string; bars: boolean } | null>(null)
-  /**
-   * 稽核專用:強制顯示一則即時教練提示。null = 正常運作。
-   *
-   * 為什麼需要這個(與 auditPill 同一個理由,只是更極端):教練提示只有真的
-   * 說話到那個程度才會出現 —— 語速過快要真的很快、填充詞要真的很多、
-   * 冷場要真的停很久。而它帶著這一輪最該被驗的兩個控制項:
-   * 「按提示條靜默這一種」與「本場已靜默 N 種」的恢復鈕。
-   *
-   * 那兩個控制項若沒有探針,效果是:使用者按了靜默鈕之後
-   * 「教練還是一直響」與「我明明按過了怎麼又響」兩種狀況在發布閘門裡
-   * **完全看不出來** —— 而它們都只會在使用者真的在講話時才發生。
-   */
-  const [auditCoaching, setAuditCoaching] = useState<CoachingHint | null>(null)
-
-  useEffect(
-    () =>
-      registerAuditControl('overlay.coachingHint', (arg) => {
-        const a = arg as { kind?: unknown; message?: unknown } | null
-        if (a === null || a === undefined) {
-          setAuditCoaching(null)
-          return true
-        }
-        if (typeof a !== 'object') return false
-        const kind = String(a.kind ?? 'filler') as CoachingKind
-        setAuditCoaching({ kind, message: String(a.message ?? '稽核教練提示') })
-        return true
-      }),
-    []
-  )
+  const [auditPill, setAuditPill] = useState<{
+    keyword: string
+    bars: boolean
+  } | null>(null)
 
   /**
    * 稽核控制項:把藥丸列「本來到不了的可選內容」塞進來。
@@ -156,10 +124,13 @@ export default function OverlayApp(): JSX.Element {
           return true
         }
         if (typeof a !== 'object') return false
-        setAuditPill({ keyword: String(a.keyword ?? ''), bars: Boolean(a.bars) })
+        setAuditPill({
+          keyword: String(a.keyword ?? ''),
+          bars: Boolean(a.bars),
+        })
         return true
       }),
-    []
+    [],
   )
   // 換稿自動播放旗標:實際 play 延到 content 變化後的 effect(引擎已重建),
   // 立即 play 會落在舊引擎上、隨即被新引擎實例替換吃掉
@@ -171,8 +142,6 @@ export default function OverlayApp(): JSX.Element {
 
   // ---- 四模式定時引擎 ----
   const o = settings?.overlay
-  // 熱鍵提示動態化:自訂熱鍵後工具列文案不再過期(與側欄熱鍵提示同一教訓,這裡是同族漏網)
-  const panicKey = settings?.hotkeys.panicRescue ?? 'Alt+P'
   /**
    * 真正全域可用的那一顆。
    *
@@ -190,7 +159,40 @@ export default function OverlayApp(): JSX.Element {
   const speedUpKey = (settings?.hotkeys.speedUp ?? 'Alt+Up').replaceAll('Control', 'Ctrl')
   const speedDownKey = (settings?.hotkeys.speedDown ?? 'Alt+Down').replaceAll('Control', 'Ctrl')
   const toggleKey = settings?.hotkeys.toggleOverlay
+  /**
+   * 「哪幾顆熱鍵根本沒有註冊成功」(main 的 globalShortcut.register 回 false 的那些)。
+   *
+   * 為什麼浮層也要知道:穿透期間浮層上那句話是**唯一的出口**,所以它必須是真的 ——
+   * 一顆被別的程式佔走的熱鍵寫在上面,使用者會照著按,然後確信整個 App 壞了
+   * (而穿透中他連工具列都點不到,沒有別的辦法自己確認)。實測(有一顆常駐軟體佔住
+   * Ctrl+Alt+T 的機器):底欄那一行會自己退成「到主視窗設定頁關閉「滑鼠穿透」」。
+   *
+   * 為什麼不用自己打一份 appInfo:名單與新鮮度(400ms)的規則住在 lib/hotkeys.ts ——
+   * 主視窗三個使用端已經因為「同一份判斷寫兩份」吃過一次虧(見該檔檔頭)。
+   * 這裡只需要自己呼叫一次 watcher:浮層是另一個 renderer 程序,store 不共用。
+   */
+  useEffect(() => watchHotkeyConflicts(), [settings?.hotkeys])
+  const hotkeyConflicts = useHotkeyConflicts()
   const toggleHint = toggleKey ? `${toggleKey.replaceAll('Control', 'Ctrl')} 可再開` : '於設定頁設定熱鍵後可再開'
+  /**
+   * 穿透的兩顆逃生熱鍵。
+   *
+   * 為什麼收成一個物件、而且不各自在三個地方寫字串:穿透是**單向門**(浮層收不到
+   * 任何滑鼠事件),所以「怎麼出來」只能靠文字講,而需要講的地方有三個(底欄、狀態點
+   * 的 title、藥丸)。那句話的單一出處是 lib/clickThroughCopy.ts —— 連「熱鍵被清空時
+   * 該怎麼講」都在那裡決定,免得三個地方各自退化。
+   *
+   * 而「有沒有值」還不夠:被別的程式佔走的組合是**靜默失效**的(globalShortcut.register
+   * 回 false 而不丟例外,見 main/ipc.ts),所以名字要先扣掉那幾顆(usableEscapeKeys)。
+   * 主視窗那份衝突名單(lib/hotkeys.ts 的 store)到不了浮層的 React 樹,所以下面自己問一次。
+   */
+  const clickThroughKeys = usableEscapeKeys(
+    {
+      hideKey: settings?.hotkeys.hideOverlay,
+      toggleKey: settings?.hotkeys.toggleOverlay,
+    },
+    hotkeyConflicts,
+  )
   const displayMode = o?.displayMode ?? 'scroll'
   // 貼鏡形態下的實際引擎模式。
   //
@@ -207,58 +209,37 @@ export default function OverlayApp(): JSX.Element {
   const effectiveRate = effectiveEngineRate(
     o?.rate ?? 1,
     settings?.personal.profile?.charsPerMin,
-    PhraseVisuals.DEFAULT_WPM
+    PhraseVisuals.DEFAULT_WPM,
   )
+  /**
+   * 連續捲動的 px/s:由**使用者的語速**(字/分)與版面推導,不是設定裡的一個數字。
+   *
+   * 為什麼要這一層(實測發現):舊模型把 px/s 當成設定值,而 px/s ↔ 字/分的換算
+   * 少了行高與每行字數,在預設版面上差 ~13 倍 —— 使用者的字級一改,同一個 px/s
+   * 又是另一個字速。現在 engine 拿到的仍然是真的 px/s(它只知道像素),
+   * 但那個值是從「240 字/分 + 這個版面」算出來的,所以字級、視窗寬、行高任一改變
+   * 都會重新算出正確的 px/s。換算與文獻出處見 shared/scrollPace.ts。
+   */
+  const paceLayout = scrollLayout({
+    width: o?.width ?? 720,
+    fontSize: o?.fontSize ?? 30,
+    lineHeight: o?.lineHeight ?? 1.7,
+  })
+  // clampPace 是必要的:設定檔可以被手改成 0 或 5000,而那時 speedFromPace(0) = 0
+  // 會讓浮層「在播但不動」—— 與手改壞值的其他欄位同一個防線深度。
+  const scrollPxPerSec = speedFromPace(clampPace(o?.paceCpm ?? DEFAULT_PACE_CPM), paceLayout)
   const { state, model, remainingMs, progress, measured, scrollable, controls } = useTeleprompterEngine({
     content,
     displayMode: engineMode,
     rate: effectiveRate,
-    scrollSpeed: o?.speed ?? 60,
+    scrollSpeed: scrollPxPerSec,
     scrollElRef: scrollRef,
     // 形態要進 measureKey:藥丸(收合)沒有捲動容器,展開時容器才第一次掛上來。
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
     // 狀態,於是永遠停在 completed(見 engine.ts tickScroll 的說明)。
-    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.5}`,
-    surface: o?.compact ? 'pill' : o?.lensMode ? 'lens' : 'expanded'
+    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}`,
+    surface: o?.compact ? 'pill' : o?.lensMode ? 'lens' : 'expanded',
   })
-
-  // ---- Panic 救援(Alt+P 或工具列按鈕;出卡時暫停提詞)----
-  const pauseForRescue = useCallback((): void => {
-    controls.pause()
-  }, [controls])
-  const { phase: panicPhase, rescue, errorMsg, trigger: triggerPanic, dismiss: dismissRescue } = usePanic(
-    pauseForRescue
-  )
-
-  // ---- turn-yield 提示(Phase B):對方講完問句/長段 → 該你說話了 ----
-  // Record 頁的系統音訊轉錄經 context:push-transcript 進 main,main 偵測後廣播。
-  const { hint: turnYieldHint, notifyMeSpeaking: notifyTurnYield } = useTurnYield(
-    o?.turnYield ?? true
-  )
-  const turnYieldText =
-    turnYieldHint === null
-      ? ''
-      : turnYieldHint.kind === 'turn'
-        ? '該你說話了 — 對方在等你回答'
-        : '對方已停頓 — 該接話了'
-
-  // ---- 即時教練(Phase B+):語速過快/填充詞/搶話/冷場/獨白過長 ----
-  const {
-    hint: realCoachingHint,
-    mutedKinds: coachingMuted,
-    muteKind: muteCoachingKind,
-    unmuteAll: unmuteCoaching
-  } = useCoaching(o?.coaching ?? true)
-
-  // 稽核覆寫優先於真實提示。放在這裡而不是 useCoaching 裡面:那個 hook 是
-  // 「main 送來的訊號 → 顯示 → 8 秒後淡出」的純流程,把它摻進一個只在
-  // audit 模式存在的開關會讓它的每一次狀態變化都有兩個來源。
-  const coachingHint = auditCoaching ?? realCoachingHint
-
-  // ---- 瞬時節奏讀數(P4):10 秒窗的語速,掛在同一個「即時教練」開關下 ----
-  // 刻意不做稽核覆寫:它不是事件,而是持續讀數 —— audit 要驗它,推真的逐字稿
-  // 進 main 就好(e2e/overlay-pace.spec.ts 就是這樣走真 IPC 的)。
-  const pace = usePace(o?.coaching ?? true)
 
   const controlsRef = useRef(controls)
   controlsRef.current = controls
@@ -268,9 +249,17 @@ export default function OverlayApp(): JSX.Element {
     settings,
     controlsRef,
     scrollRef,
-    onMeSpeech: notifyTurnYield
   })
-  const { followStatus, followMsg, lastHeard, activeChunk, followProgress, followChunks, toggleFollow, adjustFollowOffset } = follow
+  const {
+    followStatus,
+    followMsg,
+    lastHeard,
+    activeChunk,
+    followProgress,
+    followChunks,
+    toggleFollow,
+    adjustFollowOffset,
+  } = follow
   /**
    * 這三個是 useFollowMode 內的 useCallback,身分**永遠不變**。
    *
@@ -363,43 +352,6 @@ export default function OverlayApp(): JSX.Element {
     // 三個依賴都恆等 —— 這個 effect 的觸發條件仍然只有「稿子換了」。
   }, [content, rebuildIndex, followStatusRef])
 
-  /**
-   * 教練訊號種類的人話標籤。
-   *
-   * 用在「本場已靜默:搶話、冷場」那一列。為什麼需要它:靜默狀態必須**看得見**
-   * —— 使用者按過之後如果畫面上什麼都沒變,三小時後他會認為按鈕壞了,
-   * 然後在「教練怎麼都不響」的困惑裡去翻設定。內部識別碼(fast/filler/…)
-   * 不能直接顯示:那是我們的字,不是他的。
-   */
-  const COACHING_KIND_LABEL: Record<CoachingKind, string> = {
-    fast: '語速過快',
-    filler: '填充詞過多',
-    interrupt: '搶話',
-    dead_air: '冷場',
-    monologue: '講太久'
-  }
-
-  // ---- 靈動島:事件內容優先序(該你了 > 教練 > panic)----
-  // 事件發生時升為藥丸主角,結束後淡出回常规內容
-  const turnActive = turnYieldHint !== null
-  const coachingActive = coachingHint !== null
-  const panicActive = panicPhase === 'rescue'
-  const liveEventKind: 'turn' | 'coaching' | 'panic' | null = turnActive
-    ? 'turn'
-    : coachingActive
-      ? 'coaching'
-      : panicActive
-        ? 'panic'
-        : null
-  const liveEventText = turnActive
-    ? turnYieldText
-    : coachingActive
-      ? (coachingHint?.message ?? '')
-      : panicActive
-        ? '救援卡顯示中 — 點鈴鐺關閉'
-        : ''
-  const { shownEvent, leaving: eventLeaving } = useLiveEvents(liveEventKind, liveEventText)
-
   // ---- 靈動島藥丸:聲音反應層 ----
   // 音量走 ref + rAF 直接寫 CSS 變數,不經過 React render(每幀 setState 會拖累動畫)
   const voiceBarsRef = useRef<HTMLDivElement | null>(null)
@@ -478,19 +430,16 @@ export default function OverlayApp(): JSX.Element {
     }
   }, [])
 
-  const patchOverlay = useCallback(
-    async (patch: Partial<AppSettings['overlay']>): Promise<void> => {
-      await window.api.setSettings({ overlay: patch })
-    },
-    []
-  )
+  const patchOverlay = useCallback(async (patch: Partial<AppSettings['overlay']>): Promise<void> => {
+    await window.api.setSettings({ overlay: patch })
+  }, [])
 
   const setMode = useCallback(
     (mode: OverlayDisplayMode): void => {
       if (mode !== 'scroll' && followStatus !== 'idle') stopFollow()
       void patchOverlay({ displayMode: mode })
     },
-    [patchOverlay, followStatus, stopFollow]
+    [patchOverlay, followStatus, stopFollow],
   )
 
   const setMirror = useCallback((): void => {
@@ -530,7 +479,10 @@ export default function OverlayApp(): JSX.Element {
    * 延遲 120ms 才顯示:純鍵盤/滑鼠經過不該讓底欄一直閃(原生 tooltip 的
    * 一秒延遲是在解同一個問題,只是它同時把「想學這一顆是什麼」的人也擋掉了)。
    */
-  const [toolbarHint, setToolbarHint] = useState<{ label: string; detail: string } | null>(null)
+  const [toolbarHint, setToolbarHint] = useState<{
+    label: string
+    detail: string
+  } | null>(null)
   const toolbarHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   /** 事件委派:讀 ToolBtn 自己宣告的 data 屬性,不必讓 20 個呼叫端各接一個 callback */
@@ -557,9 +509,25 @@ export default function OverlayApp(): JSX.Element {
     setToolbarHint(null)
   }
 
-  useEffect(() => () => {
-    if (toolbarHintTimer.current) clearTimeout(toolbarHintTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (toolbarHintTimer.current) clearTimeout(toolbarHintTimer.current)
+    },
+    [],
+  )
+
+  /**
+   * 進入穿透時主動收回說明列。
+   *
+   * 為什麼需要:穿透過後浮層**真的**不再收到任何滑鼠事件(見 main/windows.ts 的
+   * setIgnoreMouseEvents),所以 offToolbarPointer 永遠不會再被呼叫 —— 說明列
+   * 若在按下穿透的那一刻還在畫面上,就沒有任何東西能讓它消失。它會一直留在底部,
+   * 而那正是「唯一能把它弄掉的按鈕就在它旁邊、但你點不到」的那種狀態。
+   */
+  useEffect(() => {
+    if (!o?.clickThrough) return
+    setToolbarHint(null)
+  }, [o?.clickThrough])
 
   // 貼鏡模式提示(開啟後顯示 6 秒)。
   // 只教還沒鎖定凝視錨點的人:已錨定時視窗剛被自動停靠到鏡頭正下方,
@@ -597,7 +565,7 @@ export default function OverlayApp(): JSX.Element {
     () => () => {
       if (gazeHintTimer.current) clearTimeout(gazeHintTimer.current)
     },
-    []
+    [],
   )
 
   /**
@@ -651,9 +619,11 @@ export default function OverlayApp(): JSX.Element {
       return
     }
     if (target === 'scroll') {
-      const cur = s.overlay.speed
-      const next = stepSpeed(cur, dir)
-      if (next !== cur) void window.api.setSettings({ overlay: { speed: next } })
+      // 捲動模式的那個旋鈕是**語速**(字/分),不是 px/s —— 同一個 px/s 在不同
+      // 字級下是不同的字速(3.5 倍差),而使用者要的是「我的語速」。
+      const cur = s.overlay.paceCpm
+      const next = stepPace(cur, dir)
+      if (next !== cur) void window.api.setSettings({ overlay: { paceCpm: next } })
       return
     }
     const cur = s.overlay.rate
@@ -690,7 +660,7 @@ export default function OverlayApp(): JSX.Element {
         applySpeedStep(arg)
         return true
       }),
-    [applySpeedStep]
+    [applySpeedStep],
   )
 
   /**
@@ -708,26 +678,6 @@ export default function OverlayApp(): JSX.Element {
    * 不是使用者選的展開尺寸」。
    */
   const restoredShapeRef = useRef(false)
-  /**
-   * Panic 在岛模式下自動展開。
-   *
-   * 島上沒有救援卡的版面(42px 高的胶囊只能放一行字),先前在岛模式按救援
-   * 只會看到「救援卡顯示中 — 點鈴鐺關閉」—— 使用者主動求援卻拿不到任何內容,
-   * 而救援正是這個 App 最不想失敗的功能。寫成「看 panicPhase」而不是包在按鈕的
-   * onClick 裡:Alt+P 全域熱鍵是由 main 直接廣播的,不經過按鈕那條路。
-   */
-  const panicAutoExpandedRef = useRef(false)
-  useEffect(() => {
-    if (!o) return
-    if (panicPhase === 'idle') {
-      panicAutoExpandedRef.current = false
-      return
-    }
-    if (o.compact && !panicAutoExpandedRef.current) {
-      panicAutoExpandedRef.current = true
-      exitCompact()
-    }
-  }, [panicPhase, o, exitCompact])
 
   useEffect(() => {
     if (!o || restoredShapeRef.current) return
@@ -807,7 +757,7 @@ export default function OverlayApp(): JSX.Element {
         contentLen: content.length,
         sentences: model.sentences.length,
         phrases: model.phrases.length,
-        bullets: model.bullets.length
+        bullets: model.bullets.length,
       }}
     />
   )
@@ -826,23 +776,24 @@ export default function OverlayApp(): JSX.Element {
    * (2) 穿透狀態必須有文字(島上放「穿透」兩字,見 pill 分支),
    * (3) 狀態值要能被離線稽核讀到(`data-overlay-state`)。
    */
-  const overlayState: 'clickThrough' | 'following' | 'playing' | 'completed' | 'idle' =
-    o.clickThrough
-      ? 'clickThrough'
-      : followStatus === 'listening'
-        ? 'following'
-        : playing
-          ? 'playing'
-          : state.status === 'completed'
-            ? 'completed'
-            : 'idle'
+  const overlayState: 'clickThrough' | 'following' | 'playing' | 'completed' | 'idle' = o.clickThrough
+    ? 'clickThrough'
+    : followStatus === 'listening'
+      ? 'following'
+      : playing
+        ? 'playing'
+        : state.status === 'completed'
+          ? 'completed'
+          : 'idle'
   /** 小点的說明文字。四處(藥丸/展開 × 狀態)共用一份,不各自寫一次。 */
   const OVERLAY_STATE_TITLE: Record<typeof overlayState, string> = {
-    clickThrough: '滑鼠穿透中:浮層收不到點擊;熱鍵或主視窗「提詞」重新顯示時自動解除',
+    // 這句話在穿透狀態下**永遠顯示不出來**(浮層收不到滑鼠,title 無從觸發),
+    // 它服務的是「還沒開穿透、想知道這顆點是什麼」的人;真正的出口是底欄那一行。
+    clickThrough: clickThroughTitle(clickThroughKeys),
     following: '跟讀中:麥克風正在聽,捲動跟著你念',
     playing: '播放中',
     completed: '已播畢',
-    idle: '待機'
+    idle: '待機',
   }
 
   if (o.compact) {
@@ -852,7 +803,7 @@ export default function OverlayApp(): JSX.Element {
     let nextKeyword = ''
     if (displayMode === 'phrase' || displayMode === 'scroll') {
       const phrases = model.phrases[state.sentenceIndex] ?? []
-      const next = phrases[state.phraseIndex + 1] ?? (model.sentences[state.sentenceIndex + 1] ?? '')
+      const next = phrases[state.phraseIndex + 1] ?? model.sentences[state.sentenceIndex + 1] ?? ''
       // 保留完整文字:字數由這個視窗的寬度預算決定,所以不能在這裡就 degrade
       nextKeyword = (typeof next === 'string' ? next : next.text).trim()
     } else if (displayMode === 'karaoke') {
@@ -883,7 +834,9 @@ export default function OverlayApp(): JSX.Element {
     //   展開面板底部有 followMsg / followNotice,而島模式的药丸不渲染那一區 ——
     //   於是「隱藏時自動停止跟讀（麥克風已關閉）」與「跟讀啟動失敗」對用島的人
     //   來說是完全靜默的（那正是上一輪修隱私問題要解掉的狀況,卻只在藥丸下復發）。
-    //   事件(該你說話了/教練)優先:它是即時且會自行退場的;跟讀訊息沒有急迫性。
+    //   這條通道在島上只服務跟讀訊息:島的寬度已經被資訊預算卡死(展開鈕永遠留著,
+    //   其次才是下一個關鍵詞),而跟讀失敗/中斷是「你現在以為在錄,其實沒有」
+    //   那一類 —— 它比任何其他訊息都更不能靜默。
     const pillFollowMsg = followNotice
       ? { kind: 'notice' as const, text: followNotice }
       : followStatus === 'error'
@@ -897,12 +850,13 @@ export default function OverlayApp(): JSX.Element {
         ref={specRef}
         data-overlay-surface="pill"
         className={cn(
-          'dynamic-island-pill glass-pill lg-rim flex h-full cursor-default select-none items-center gap-2 rounded-full px-3.5',
-          // 半徑插值:切換形態時兩邊是不同元素,進入的那一邊必須從「對方形態的半徑」
-          // 起步(藥丸 rounded-full = 高一半、展開/貼鏡 overlay-radius = 20px),
-          // 否則 morph 的頭一帧就是半徑瞬間跳一格。公式在 global.css 的 .is-shape-morphing。
+          'dynamic-island-pill glass-pill lg-rim flex h-full cursor-default select-none items-center gap-2 overlay-radius px-3.5',
+          // 圓角:藥丸與展開/貼鏡現在共用同一個 14px(.overlay-radius = OVERLAY_RADIUS_PX),
+          // 所以 morph 期間 .is-shape-morphing 的插值兩端是同一個值,形狀不會跳。
+          // 它也不再是 rounded-full —— 那顆別人的膠囊已經換成這一台機器的圓角牌子。
+          // 公式在 global.css 的 .is-shape-morphing。
           morphing && 'is-shape-morphing',
-          refractOk && o.glass && !morphing && 'glass-refract'
+          refractOk && o.glass && !morphing && 'glass-refract',
         )}
         title="拖曳可移動位置（大小在設定頁的「藥丸大小」調整）"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
@@ -915,12 +869,12 @@ export default function OverlayApp(): JSX.Element {
           data-pill-progress="1"
           className={cn(
             'pointer-events-none absolute bottom-[1px] left-3 right-3 h-[2px] overflow-hidden rounded-full bg-white/10 transition-opacity duration-200',
-            following || (playing && progressKnown) ? 'opacity-100' : 'opacity-0'
+            following || (playing && progressKnown) ? 'opacity-100' : 'opacity-0',
           )}
         >
           <div
             ref={progressTrackRef}
-            className="h-full rounded-full bg-gradient-to-r from-accent-400 to-accent-600"
+            className="h-full rounded-full bg-studio-100"
             style={{ width: `${shownProgress * 100}%` }}
           />
         </div>
@@ -929,158 +883,111 @@ export default function OverlayApp(): JSX.Element {
             morph 的前 120ms 整顆膠囊是空白的(視窗已經縮小、內容還沒出現)。
             按鈕留在這一層之外:它們是控制項,不該跟著淡入。 */}
         <div className="di-content-in flex min-w-0 flex-1 items-center gap-2">
-        {shownEvent ? (
-          // 事件視窗:事件升為主角(字級加大、圖示上色),結束後縮回常规內容;
-          // key=at 讓事件輪替時 remount 重播彈入動畫
-          <div
-            key={shownEvent.at}
-            className={cn('flex min-w-0 flex-1 items-center gap-2', eventLeaving ? 'di-event-leaving' : 'di-event')}
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {shownEvent.kind === 'turn' && <MessageCircleQuestion size={14} className="shrink-0 text-sky-300" />}
-            {shownEvent.kind === 'coaching' && <Gauge size={14} className="shrink-0 text-amber-300" />}
-            {shownEvent.kind === 'panic' && <Siren size={14} className="shrink-0 text-rose-400" />}
-            {o.clickThrough && (
-              // 事件視窗會整個取代島的內容層,連後備分支的「穿透」字樣一起消失:
-              // 穿透中的島收不到點擊又看不到任何標記,像壞掉了。島只有一行寬度,
-              // 圖示是唯一塞得下的穿透標記。
-              <MousePointerClick size={12} className="shrink-0 text-amber-300" />
-            )}
-            {/* 島只有一行 162px 的寬度(320 藥丸扣掉圖示與三顆按鈕),而事件文案
-                例如「該你說話了 — 對方在等你回答」一定放不下。截斷是這專案明確
-                要避免的失敗模式(使用者永遠不知道被切掉的是什麼),所以取第一個
-                語意片段(破折號/逗號前),完整文字留在 title,展開面板顯示全文。 */}
-            <span className="truncate text-[13px] font-medium text-white/95" title={shownEvent.text}>
-              {degrade(pillEventText(shownEvent.text), 12)}
-            </span>
-          </div>
-        ) : pillFollowMsg ? (
-          <div
-            className="di-content-in flex min-w-0 flex-1 items-center gap-1.5"
-            title={pillFollowMsg.text}
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {pillFollowMsg.kind === 'loading' ? (
-              <Loader2 size={12} className="shrink-0 animate-spin text-emerald-300" />
-            ) : (
-              <MicOff
-                size={12}
-                className={cn('shrink-0', pillFollowMsg.kind === 'error' ? 'text-rose-300' : 'text-amber-300')}
-              />
-            )}
-            <span
-              className={cn(
-                'truncate text-[12px] font-medium',
-                pillFollowMsg.kind === 'error' ? 'text-rose-200' : 'text-amber-200'
-              )}
+          {pillFollowMsg ? (
+            <div
+              className="di-content-in flex min-w-0 flex-1 items-center gap-1.5"
+              title={pillFollowMsg.text}
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             >
-              {degrade(pillFollowMsg.text, 12)}
-            </span>
-          </div>
-        ) : (
-          <>
-            <span
-              data-pill-dot="1"
-              // 狀態用**形狀**區分,顏色只當輔助:
-              //   待機 = 空心環、跟讀 = 會呼吸的實心圓、播放 = 實心圓、
-              //   已播畢 = 方塊、滑鼠穿透 = 滑鼠圖示(四個形狀互不相同)。
-              // 8px 的足跡刻意不變:藥丸在 1.00× 的內容預算是「剛好裝滿」
-              // (見 audit-deep 的 overlay.pill.1x.loaded note),放大這顆點
-              // 就是從標題身上搶寬度(滑鼠圖示是 10px 的 svg,畫出 8px 的框
-              // 之外各 1px,不影響 flex 寬度)。
-              data-overlay-state={overlayState}
-              className={cn(
-                'flex h-2 w-2 shrink-0 items-center justify-center',
-                overlayState === 'following' && 'animate-pulse rounded-full bg-emerald-400',
-                overlayState === 'playing' && 'rounded-full bg-emerald-400',
-                overlayState === 'completed' && 'rounded-[2px] bg-amber-450',
-                overlayState === 'idle' && 'rounded-full border border-white/40'
+              {pillFollowMsg.kind === 'loading' ? (
+                <Loader2 size={12} className="shrink-0 animate-spin text-studio-300" />
+              ) : (
+                <MicOff
+                  size={12}
+                  className={cn('shrink-0', pillFollowMsg.kind === 'error' ? 'text-bad-300' : 'text-warn-300')}
+                />
               )}
-              title={OVERLAY_STATE_TITLE[overlayState]}
-            >
-              {overlayState === 'clickThrough' && (
-                <MousePointerClick size={10} className="text-amber-450" />
-              )}
-            </span>
-            {/* 這一列的規則:尺寸固定的內容一律 shrink-0,只有標題可以截斷。
+              <span
+                className={cn(
+                  'truncate text-[12px] font-medium',
+                  pillFollowMsg.kind === 'error' ? 'text-bad-300' : 'text-warn-300',
+                )}
+              >
+                {degrade(pillFollowMsg.text, 12)}
+              </span>
+            </div>
+          ) : (
+            <>
+              <span
+                data-pill-dot="1"
+                // 狀態用**形狀**區分,顏色只當輔助:
+                //   待機 = 空心環、跟讀 = 會呼吸的實心圓、播放 = 實心圓、
+                //   已播畢 = 方塊、滑鼠穿透 = 滑鼠圖示(四個形狀互不相同)。
+                // 8px 的足跡刻意不變:藥丸在 1.00× 的內容預算是「剛好裝滿」
+                // (見 audit-deep 的 overlay.pill.1x.loaded note),放大這顆點
+                // 就是從標題身上搶寬度(滑鼠圖示是 10px 的 svg,畫出 8px 的框
+                // 之外各 1px,不影響 flex 寬度)。
+                data-overlay-state={overlayState}
+                className={cn(
+                  'flex h-2 w-2 shrink-0 items-center justify-center',
+                  // 顏色是訊號:跟讀是唯一「真的在聽你」的狀態,所以只有它是 tally;
+                  // 播放中的白是「稿正在跑」(棚內最亮的東西),其餘一律灰階。
+                  overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
+                  overlayState === 'playing' && 'rounded-full bg-studio-100',
+                  overlayState === 'completed' && 'rounded-[2px] bg-studio-400',
+                  overlayState === 'idle' && 'rounded-full border border-studio-rule',
+                )}
+                title={OVERLAY_STATE_TITLE[overlayState]}
+              >
+                {overlayState === 'clickThrough' && <MousePointerClick size={10} className="text-studio-300" />}
+              </span>
+              {/* 這一列的規則:尺寸固定的內容一律 shrink-0,只有標題可以截斷。
                 沒有 min-w 下限時,flex-shrink 會把標題壓成 16px 寬的細條 ——
                 max-w 是上限不是下限,給了它等於沒給。視窗拖到最小時實測如此。 */}
-            <span
-              className="min-w-[3.5rem] max-w-[110px] truncate text-xs font-medium text-white/100"
-              // 標題被截斷的可能仍然存在(使用者可自己把視窗拖寬),給 title 讓滑鼠停留看得到全文;
-              // 沒有它就是「顯示了半個字、且使用者永遠不知道被截掉的是什麼」
-              title={payload.title || '提詞浮層'}
-            >
-              {degrade(payload.title || '提詞浮層', 8)}
-            </span>
-            {showVoiceBars && (
-              // 跟讀中的聲音反應:三根小柱,亮度隨輸入音量(rAF 直寫 opacity)
-              <div
-                ref={voiceBarsRef}
-                className="di-voice-bars shrink-0 text-emerald-300"
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              >
-                <i />
-                <i />
-                <i />
-              </div>
-            )}
-            {o.clickThrough ? (
-              // 穿透狀態的文字補位。島上只有這條內容通道讀得到(視窗收不到滑鼠,
-              // tooltip 永遠不會出現),所以把字寫在這裡 —— 否則使用者看到的
-              // 只有一顆琥珀色的點,而它不會回應任何點擊。
-              // 「穿透」兩個字是刻意的寬度選擇:它比預設的計時器(5 字元等寬)
-              // 還窄,所以在 1.00× 的滿載預算下不會從標題身上搶寬度。
               <span
-                data-pill-notice="1"
-                className="shrink-0 whitespace-nowrap text-[11px] font-medium text-amber-200"
-                title={OVERLAY_STATE_TITLE.clickThrough}
+                className="min-w-[3.5rem] max-w-[110px] truncate text-xs font-medium text-studio-100"
+                // 標題被截斷的可能仍然存在(使用者可自己把視窗拖寬),給 title 讓滑鼠停留看得到全文;
+                // 沒有它就是「顯示了半個字、且使用者永遠不知道被截掉的是什麼」
+                title={payload.title || '提詞浮層'}
               >
-                穿透
+                {degrade(payload.title || '提詞浮層', 8)}
               </span>
-            ) : showPillKeyword ? (
-              // shrink-0 + nowrap:沒有這兩個時,最小視窗下它被壓到 11px 寬,
-              // 每個中文字各佔一行變成 66px 高,直接溢出視窗
-              <span
-                className="shrink-0 whitespace-nowrap text-[11px] text-accent-300"
-                title={`下一個:${effKeyword}`}
-              >
-                {shownKeyword}
-              </span>
-            ) : (
-              // 同一個資訊槽的另一種用途:沒有「下一個關鍵詞」時(講到最後一句、
-              // bullet 沒有標題、逐詞模式走到 chunk 尾)那塊本來就是空的 ——
-              // 把計時器放回來比留一片空白好(使用者視角試用:島上完全看不到時間)。
-              <span className="shrink-0 font-mono text-[10px] text-white/60" title="已播時間">
-                {formatDuration(elapsedSec)}
-              </span>
-            )}
-          </>
-        )}
+              {showVoiceBars && (
+                // 跟讀中的聲音反應:三根小柱,亮度隨輸入音量(rAF 直寫 opacity)
+                <div
+                  ref={voiceBarsRef}
+                  className="di-voice-bars shrink-0 text-tally-500"
+                  style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                >
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              )}
+              {o.clickThrough ? (
+                // 穿透狀態的文字補位。島上只有這條內容通道讀得到(視窗收不到滑鼠,
+                // tooltip 永遠不會出現),所以把字寫在這裡 —— 否則使用者看到的
+                // 只有一顆琥珀色的點,而它不會回應任何點擊。
+                // 「穿透」兩個字是刻意的寬度選擇:它比預設的計時器(5 字元等寬)
+                // 還窄,所以在 1.00× 的滿載預算下不會從標題身上搶寬度。
+                <span
+                  data-pill-notice="1"
+                  className="shrink-0 whitespace-nowrap text-[11px] font-medium text-studio-300"
+                  title={OVERLAY_STATE_TITLE.clickThrough}
+                >
+                  穿透
+                </span>
+              ) : showPillKeyword ? (
+                // shrink-0 + nowrap:沒有這兩個時,最小視窗下它被壓到 11px 寬,
+                // 每個中文字各佔一行變成 66px 高,直接溢出視窗
+                <span className="shrink-0 whitespace-nowrap text-[11px] text-studio-400" title={`下一個:${effKeyword}`}>
+                  {shownKeyword}
+                </span>
+              ) : (
+                // 同一個資訊槽的另一種用途:沒有「下一個關鍵詞」時(講到最後一句、
+                // bullet 沒有標題、逐詞模式走到 chunk 尾)那塊本來就是空的 ——
+                // 把計時器放回來比留一片空白好(使用者視角試用:島上完全看不到時間)。
+                <span className="shrink-0 text-[10px] tabular-nums text-studio-400" title="已播時間">
+                  {formatDuration(elapsedSec)}
+                </span>
+              )}
+            </>
+          )}
         </div>
-        {panicPhase !== 'idle' ? (
-          <button
-            onClick={dismissRescue}
-            title="救援顯示中 — 點擊關閉"
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-rose-500/25 text-rose-400"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            <Siren size={13} />
-          </button>
-        ) : (
-          <button
-            onClick={triggerPanic}
-            title={`Panic 救援(${panicKey})`}
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/72 hover:bg-white/10 hover:text-white/100"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            <Siren size={13} />
-          </button>
-        )}
         <button
           onClick={playing ? controls.pause : controls.play}
           title={playing ? `暫停(${playKey})` : `播放(${playKey})`}
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/72 hover:bg-white/10 hover:text-white/100"
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {playing ? <Pause size={13} /> : <Play size={13} />}
@@ -1088,7 +995,7 @@ export default function OverlayApp(): JSX.Element {
         <button
           onClick={exitCompact}
           title="展開完整面板"
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/72 hover:bg-white/10 hover:text-white/100"
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <Maximize2 size={12} />
@@ -1105,13 +1012,15 @@ export default function OverlayApp(): JSX.Element {
         className={cn(
           'glass-overlay lg-rim relative flex h-full flex-col overflow-hidden overlay-radius',
           // 從藥丸進來時,這一邊要從膠囊半徑起步再收到面板半徑(見 .is-shape-morphing)
-          morphing && 'is-shape-morphing'
+          morphing && 'is-shape-morphing',
         )}
-        style={{ background: `rgba(12, 14, 20, ${Math.max(0.25, Math.min(0.9, o.opacity))})` }}
+        style={{
+          background: `rgba(10, 10, 12, ${Math.max(0.25, Math.min(0.9, o.opacity))})`,
+        }}
       >
         {debugLayer}
         <div
-          className="flex h-9 shrink-0 items-center gap-1 border-b border-white/10 px-2"
+          className="flex h-9 shrink-0 items-center gap-1 border-b border-studio-rule px-2"
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         >
           {/* 貼鏡狀態點:與藥丸/展開同一份狀態(overlayState)與同一套形狀語彙。
@@ -1122,13 +1031,15 @@ export default function OverlayApp(): JSX.Element {
             title={OVERLAY_STATE_TITLE[overlayState]}
             className={cn(
               'flex h-1.5 w-1.5 shrink-0 items-center justify-center',
-              overlayState === 'following' && 'animate-pulse rounded-full bg-emerald-500',
-              overlayState === 'playing' && 'rounded-full bg-emerald-500',
-              overlayState === 'completed' && 'rounded-[1px] bg-amber-450',
-              overlayState === 'idle' && 'rounded-full border border-white/35'
+              // 三種形態共用同一套狀態語彙與同一個「顏色 = 訊號」規則:跟讀是 tally,
+              // 播放是白,待機是空心環,已播畢是方塊,穿透是滑鼠圖示。
+              overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
+              overlayState === 'playing' && 'rounded-full bg-studio-100',
+              overlayState === 'completed' && 'rounded-[1px] bg-studio-400',
+              overlayState === 'idle' && 'rounded-full border border-studio-rule',
             )}
           >
-            {overlayState === 'clickThrough' && <MousePointerClick size={8} className="text-amber-450" />}
+            {overlayState === 'clickThrough' && <MousePointerClick size={8} className="text-studio-300" />}
           </span>
           <span className="flex-1" />
           {/* 凝視錨點 + 角落吸附:貼到螢幕上緣,離鏡頭軸線最近。
@@ -1136,59 +1047,50 @@ export default function OverlayApp(): JSX.Element {
               途中」遇到更窄的視窗 —— 那時候先讓位的應該是這五顆位置鈕,而不是
               右邊的退出/pause/隱藏。 */}
           {winW >= 400 && (
-          <div
-            className="flex items-center gap-1"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {/* 可見文字是身分(effects 稽核以文字列舉),**不要**隨狀態改寫 ——
+            <div className="flex items-center gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+              {/* 可見文字是身分(effects 稽核以文字列舉),**不要**隨狀態改寫 ——
                 「◎ 鎖定 → ◎ 已鎖定」會在鎖定後產生一個登記表裡沒有的新身分,
                 而那種紅燈出現在幾分鐘後的另一支稽核裡。狀態由顏色與設定頁表達。 */}
-            <button
-              onClick={lockGaze}
-              title="鎖定鏡頭錨點:先把這條拖到攝影機正下方,按我鎖定(下次進貼鏡自動停靠)"
-              className={cn(
-                'cursor-pointer whitespace-nowrap rounded-full px-2 py-2 text-[10px] transition-colors',
-                o.gazeAnchor
-                  ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
-                  : 'bg-white/8 text-white/72 hover:bg-white/15'
-              )}
-            >
-              ◎ 鎖定
-            </button>
-            <button
-              onClick={dockGaze}
-              title="吸附到鏡頭錨點:停靠到鎖定的攝影機正下方(未鎖定時先吸到上中)"
-              className="cursor-pointer whitespace-nowrap rounded-full bg-white/8 px-2 py-2 text-[10px] text-white/72 transition-colors hover:bg-white/15"
-            >
-              ◉ 鏡頭
-            </button>
-            {(
-              [
-                { id: 'tl', label: '↖ 左上' },
-                { id: 'tc', label: '↑ 上中' },
-                { id: 'tr', label: '↗ 右上' }
-              ] as const
-            ).map((c) => (
               <button
-                key={c.id}
-                onClick={() => void window.api.snapOverlayCorner(c.id)}
-                title={`浮層吸附到螢幕${c.label.replace(/[^一-龥]/g, '')}`}
-                className="rounded-full bg-white/8 px-2 py-2 text-[10px] text-white/72 transition-colors hover:bg-white/15 hover:text-white/72 cursor-pointer whitespace-nowrap"
+                onClick={lockGaze}
+                title="鎖定鏡頭錨點:先把這條拖到攝影機正下方,按我鎖定(下次進貼鏡自動停靠)"
+                className={cn(
+                  'cursor-pointer whitespace-nowrap rounded-full px-2 py-2 text-[10px] transition-colors',
+                  o.gazeAnchor
+                    ? 'bg-white/15 text-white hover:bg-white/25'
+                    : 'bg-white/8 text-studio-300 hover:bg-white/15',
+                )}
               >
-                {c.label}
+                ◎ 鎖定
               </button>
-            ))}
-          </div>
+              <button
+                onClick={dockGaze}
+                title="吸附到鏡頭錨點:停靠到鎖定的攝影機正下方(未鎖定時先吸到上中)"
+                className="cursor-pointer whitespace-nowrap rounded-full bg-white/8 px-2 py-2 text-[10px] text-studio-300 transition-colors hover:bg-white/15"
+              >
+                ◉ 鏡頭
+              </button>
+              {(
+                [
+                  { id: 'tl', label: '↖ 左上' },
+                  { id: 'tc', label: '↑ 上中' },
+                  { id: 'tr', label: '↗ 右上' },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => void window.api.snapOverlayCorner(c.id)}
+                  title={`浮層吸附到螢幕${c.label.replace(/[^一-龥]/g, '')}`}
+                  className="rounded-full bg-white/8 px-2 py-2 text-[10px] text-studio-300 transition-colors hover:bg-white/15 hover:text-white cursor-pointer whitespace-nowrap"
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
           )}
-          <div
-            className="flex items-center gap-0.5"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
+          <div className="flex items-center gap-0.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
             <ToolBtn title="退出貼鏡模式" active onClick={exitLens}>
               <ScanFace size={13} />
-            </ToolBtn>
-            <ToolBtn title={`Panic 救援(${panicKey})`} active={panicPhase !== 'idle'} onClick={triggerPanic}>
-              <Siren size={13} />
             </ToolBtn>
             <ToolBtn title={playing ? '暫停' : '播放'} active={playing} onClick={controls.toggle}>
               {playing ? <Pause size={13} /> : <Play size={13} />}
@@ -1204,8 +1106,8 @@ export default function OverlayApp(): JSX.Element {
           state={state}
           displayMode={engineMode}
           // 預讀行與所有暫態提示是絕對定位的同一段高度:任一條出現都先收起,
-          // 否則 turn-yield / coaching 會直接疊印在「下一句」上(與 lensHint 同型缺陷)
-          suppressBottom={(lensHint || !!gazeHint || !!turnYieldHint || !!coachingHint) && panicPhase === 'idle'}
+          // 否則暫態提示會直接疊印在「下一句」上(與 lensHint 同型缺陷)
+          suppressBottom={lensHint || !!gazeHint}
         />
         {/* 位置按鈕(凝視錨點 + 角落吸附)原本是 absolute top-9 浮在正文上方,
             實測把第一行提詞文字整行蓋住;改成把正文往下讓位(pt-8)又會把底部的
@@ -1215,61 +1117,27 @@ export default function OverlayApp(): JSX.Element {
             ◉ 鏡頭 / 三顆角落)都放進工具列的空白處(flex-1 spacer),
             不占用正文空間。*/}
         {null}
-        {/* 貼鏡只有 170px 高:救援卡顯示中時先把這兩條提示收起來。
-            三者都在絕對定位的同一段高度上,疊在一起會讓救援句的可讀性變差,
-            而救援永遠比提醒重要(提示條本身也會自己重播)。 */}
-        {lensHint && !gazeHint && panicPhase === 'idle' && (
+        {/* 貼鏡只有 170px 高,而兩條提示都在絕對定位的同一段高度上:同時顯示會直接疊印。
+            gazeHint 優先 —— 它講的是凝視錨點**現在**怎麼了;lensHint 只是教學提醒,
+            而教學提示本身會在下次進貼鏡時再出現一次。 */}
+        {lensHint && !gazeHint && (
           // data-overlay-hint:教學提示是純 div,列舉端不收(它不是控制項);
           // 給它穩定的身分是為了讓 audit-effects 的 ④⑤ 探針有得抓 ——
           // 與 data-overlay-card 同一族(「非控制項但需要被量」的標記)。
           <div
             data-overlay-hint="lens"
-            className="pointer-events-none absolute inset-x-3 bottom-1.5 z-10 rounded-full bg-black/60 px-3 py-1 text-center text-[10px] text-white/72"
+            className="pointer-events-none absolute inset-x-3 bottom-1.5 z-10 rounded-full bg-studio-950/85 px-3 py-1 text-center text-[10px] text-studio-300"
           >
             把這條拖到攝影機正下方,按「◎ 鎖定」記住位置 — 眼神會自然對準鏡頭
           </div>
         )}
-        {gazeHint && panicPhase === 'idle' && (
+        {gazeHint && (
           <div
             data-overlay-hint="gaze"
-            className="pointer-events-none absolute inset-x-3 bottom-1.5 z-10 rounded-full bg-black/60 px-3 py-1 text-center text-[10px] text-white/72"
+            className="pointer-events-none absolute inset-x-3 bottom-1.5 z-10 rounded-full bg-studio-950/85 px-3 py-1 text-center text-[10px] text-studio-300"
           >
             {gazeHint}
           </div>
-        )}
-        {panicPhase === 'idle' && (turnYieldHint || coachingHint) && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-8 z-10 flex flex-col items-center gap-1.5">
-            {turnYieldHint && (
-              <div className="flex items-center justify-center gap-1.5 rounded-full bg-sky-500/20 px-3 py-1 text-[10px] font-medium text-sky-300">
-                <MessageCircleQuestion size={11} /> {turnYieldText}
-              </div>
-            )}
-            {/* 教練提示在藥丸與展開分支都會出現,貼鏡原本漏了 ——
-                語速過快/填充詞/冷場恰好在最像簡報的場景無聲。樣式對齊另外兩形態。
-                藥丸與貼鏡形態是**唯讀**的:那兩個視窗小到放不下一顆可點的按鈕
-                而不破壞尺寸計算(pillSizeOf 是量出來的硬尺寸),而放不下的
-                控制項比沒有更糟。展開態是唯一能靜默的地方,而展開態也是
-                使用者真正會停下來讀提示的地方。 */}
-            {coachingHint && (
-              <div className="flex items-center justify-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-[10px] font-medium text-amber-300">
-                <Gauge size={11} /> {coachingHint.message}
-              </div>
-            )}
-            {coachingMuted.length > 0 && (
-              <div className="flex items-center justify-center gap-1.5 rounded-full bg-black/40 px-2.5 py-0.5 text-[10px] text-ink-400">
-                <BellOff size={10} /> 已靜默 {coachingMuted.length} 種
-              </div>
-            )}
-          </div>
-        )}
-        {panicPhase !== 'idle' && (
-          <RescueCard
-            phase={panicPhase}
-            rescue={rescue}
-            errorMsg={errorMsg}
-            onDismiss={dismissRescue}
-            compact
-          />
         )}
       </div>
     )
@@ -1281,11 +1149,7 @@ export default function OverlayApp(): JSX.Element {
     followStatus === 'idle'
       ? followNotice || ''
       : followMsg ||
-        (followStatus === 'listening'
-          ? lastHeard || '聆聽中…'
-          : followStatus === 'error'
-            ? '跟讀啟動失敗'
-            : '')
+        (followStatus === 'listening' ? lastHeard || '聆聽中…' : followStatus === 'error' ? '跟讀啟動失敗' : '')
   // 說明列也佔用同一條底欄:提示 pill 的避讓判斷必須一起看它,
   // 否則 tooltip 出現的那一瞬間,提示条會與它疊印(兩行都讀不了)。
   const followActive = followStatus !== 'idle'
@@ -1294,7 +1158,15 @@ export default function OverlayApp(): JSX.Element {
    * 跟讀在跑時它優先,因為「按了跟讀卻看不到任何回饋」會讓使用者再按一次,
    * 而第二次按下去走的是 toggleFollow 的停止分支。
    */
-  const barOwner = bottomBarOwnerOf({ hint: !!toolbarHint, followActive, notice: !!followNotice })
+  const barOwner = bottomBarOwnerOf({
+    // 穿透一開,工具列的每一顆鈕與狀態點的 title 就全部到不了 —— 底欄是唯一的出口
+    clickThrough: !!o.clickThrough,
+    hint: !!toolbarHint,
+    followActive,
+    notice: !!followNotice,
+  })
+  /** 穿透期間底欄那一行(常駐,不是 6 秒的一次性告知 —— 理由見 lib/clickThroughCopy.ts) */
+  const clickThroughText = clickThroughBarText(clickThroughKeys)
   /**
    * 這一刻**真的畫出來**的底部狀態條:高度不足時整條讓位(見 overlayShapes 的
    * statusBarFits —— 它與讀數一樣不會自己退場,而工具列是提詞機的出口)。
@@ -1313,14 +1185,21 @@ export default function OverlayApp(): JSX.Element {
    */
   const legendHint = barOwner === 'legend' ? toolbarHint : null
   /**
-   * 這一刻與讀數同在底部堆疊裡的其他項(turn-yield 提示 / 教練提示 / 已靜默的恢復鈕)。
+   * 工具列的密度(見 shared/overlayShapes.ts 的 toolbarTierOf)。
    *
-   * 為什麼讀數要問這個:堆疊比空間高時被推出頂端的是**第一項** —— 也就是讀數。
-   * 它的門檻若只算自己,就會壓在工具列上(稽核實測 720x120 + 狀態條 + 一條提示條
-   * → 讀數 top=8、與工具列重疊 24px)。
+   * 為什麼不是 CSS container query:這一條的預算是**加法**算出來的(哪幾顆
+   * 留著才 < 280px),不是「讓瀏覽器自己決定」。曾經的替代方案是水平捲動,而
+   * 它的失敗就是這一輪的起點:280×40 時捲動壳的寬度是 0 —— 使用者看不到
+   * 任何東西可捲,而讀數(說話時唯一要看的數字)就在那裡面。
+   *
+   * 唯一的已知縫隙(實測,2026-10-17):視窗**隱藏期間**被改變尺寸時,renderer
+   * 收不到 resize 事件,分級會停在舊值(例:可見時收成藥丸→隱藏→展開成 720,
+   * 此時念的是 bar 級)。視窗本來就沒顯示,所以使用者看不到這個狀態,而按下
+   * 顯示的那一刻 resize 會補上(實測:顯示後 19 顆按鈕全部回來)。
+   * 那條路上仍然踩到了一次假失敗(audit-effects 在隱藏視窗上點形態鈕),
+   * 所以稽核那一邊改成先顯示再量(見 ensureOverlayShown)。
    */
-  const stackItems =
-    (turnYieldHint ? 1 : 0) + (coachingHint ? 1 : 0) + (coachingMuted.length > 0 ? 1 : 0)
+  const toolbarTier = toolbarTierOf(winW)
 
   return (
     <div
@@ -1328,15 +1207,17 @@ export default function OverlayApp(): JSX.Element {
       className={cn(
         'glass-overlay lg-rim relative flex h-full flex-col overflow-hidden overlay-radius',
         // 從藥丸進來時,這一邊要從膠囊半徑起步再收到面板半徑(見 .is-shape-morphing)
-        morphing && 'is-shape-morphing'
+        morphing && 'is-shape-morphing',
       )}
-      style={{ background: `rgba(12, 14, 20, ${Math.max(0.25, Math.min(0.9, o.opacity))})` }}
+      style={{
+        background: `rgba(12, 14, 20, ${Math.max(0.25, Math.min(0.9, o.opacity))})`,
+      }}
     >
       {debugLayer}
       {/* 工具列(可拖曳視窗)*/}
       <div
         data-overlay-toolbar="1"
-        className="flex h-9 shrink-0 items-center gap-1 border-b border-white/10 px-2.5"
+        className="flex h-9 shrink-0 items-center gap-1 border-b border-studio-rule px-2.5"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <div className="mr-1 flex items-center gap-1.5">
@@ -1348,35 +1229,50 @@ export default function OverlayApp(): JSX.Element {
             title={OVERLAY_STATE_TITLE[overlayState]}
             className={cn(
               'flex h-1.5 w-1.5 shrink-0 items-center justify-center',
-              overlayState === 'following' && 'animate-pulse rounded-full bg-emerald-500',
-              overlayState === 'playing' && 'rounded-full bg-emerald-500',
-              overlayState === 'completed' && 'rounded-[1px] bg-amber-450',
-              overlayState === 'idle' && 'rounded-full border border-white/35'
+              // 三種形態共用同一套狀態語彙與同一個「顏色 = 訊號」規則:跟讀是 tally,
+              // 播放是白,待機是空心環,已播畢是方塊,穿透是滑鼠圖示。
+              overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
+              overlayState === 'playing' && 'rounded-full bg-studio-100',
+              overlayState === 'completed' && 'rounded-[1px] bg-studio-400',
+              overlayState === 'idle' && 'rounded-full border border-studio-rule',
             )}
           >
             {/* 穿透狀態在這個形態同樣收不到滑鼠事件,title 不可達:與藥丸同一套
                 形狀語彙(琥珀滑鼠圖示),讓「按不到」至少看得出來。 */}
-            {overlayState === 'clickThrough' && <MousePointerClick size={8} className="text-amber-450" />}
+            {overlayState === 'clickThrough' && <MousePointerClick size={8} className="text-studio-300" />}
           </span>
-          <span
-            className="max-w-[130px] truncate text-xs font-medium text-white/72"
-            // 藥丸分支同欄位有 title;這裡沒有就是「截斷了但看不到全文」
-            // (專案自己的 truncated-no-label 規則,講稿標題可長到 130px 裝不下)
-            title={payload.title || '提詞浮層'}
-          >
-            {payload.title || '提詞浮層'}
-          </span>
+          {/* 標題只在 full 出現:95px 的標題在 280px 的視窗裡就是「讀數被推出
+              可見區」的全部原因(bar 級的預算見 toolbarTierOf)。狀態點留著 ——
+              它只有 6px,而且它是「現在是跟讀/播放/穿透」的唯一形狀語彙。 */}
+          {toolbarTier === 'full' && (
+            <span
+              className="max-w-[130px] truncate text-xs font-medium text-studio-300"
+              // 藥丸分支同欄位有 title;這裡沒有就是「截斷了但看不到全文」
+              // (專案自己的 truncated-no-label 規則,講稿標題可長到 130px 裝不下)
+              title={payload.title || '提詞浮層'}
+            >
+              {payload.title || '提詞浮層'}
+            </span>
+          )}
         </div>
 
-        {/* 顯示模式切換(iOS 分段控件)*/}
-        <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <Segmented
-            ariaLabel="顯示模式"
-            options={MODES.map((m) => ({ id: m.id, label: '', icon: <m.icon size={13} />, title: `模式:${m.label}` }))}
-            value={displayMode}
-            onChange={setMode}
-          />
-        </div>
+        {/* 顯示模式切換(iOS 分段控件)。只在 full 出現:它一個人就 160px,而
+            compact/bar 的預算要留給「說話時要按的東西」。 */}
+        {toolbarTier === 'full' && (
+          <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+            <Segmented
+              ariaLabel="顯示模式"
+              options={MODES.map((m) => ({
+                id: m.id,
+                label: '',
+                icon: <m.icon size={13} />,
+                title: `模式:${m.label}`,
+              }))}
+              value={displayMode}
+              onChange={setMode}
+            />
+          </div>
+        )}
 
         <div className="min-w-0 flex-1" />
 
@@ -1404,7 +1300,7 @@ export default function OverlayApp(): JSX.Element {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <div className="flex w-max items-center gap-0.5">
-          {/* 時間列。文案由 formatTransport 產生(純函式,有測試):
+            {/* 時間列。文案由 formatTransport 產生(純函式,有測試):
               原本是 `{已播} / -{剩餘}`,播完時顯示 `0:00 / -0:00`。
               負號在這裡讀起來是「負的剩餘」而不是「倒數」,而且剩 0 秒是一個
               沒有意義的敘述 —— 見 docs/UX_FINDINGS.md P0-3。
@@ -1415,262 +1311,284 @@ export default function OverlayApp(): JSX.Element {
                 - 一頁放得下 → 明講原因。引擎不再宣告「已播畢」,但只做那一步會讓
                   狀態停在「播放中」而內容不動,使用者會以為壞掉。
                 - 其餘 → 已播 / 剩餘。*/}
-          {transportText && (
-            <span
-              className="mr-1.5 select-none whitespace-nowrap font-mono text-[10px] text-white/52"
-              title={fitsOnePage ? '這份稿一頁就放得下,沒有需要捲動的內容;可調整浮層尺寸讓它自動捲動' : '已播時間 · 估計剩餘時間'}
-            >
-              {transportText}
-            </span>
-          )}
-
-          {/* ── 群組一:救援與即時提示 ──
-              Panic 放在最左邊是刻意的:它是「被問倒」當下要按的鈕,
-              而這條工具列是可橫捲的 —— 擺在中段就等於「高風險時刻還得先捲一下」。
-              熱鍵(Alt+P)仍然存在,但那是最後的備援,不該是唯一順手的那條路。 */}
-          <ToolBtn
-            label="救援"
-            title={`Panic 救援:即時回答要點(${panicKey})`}
-            active={panicPhase !== 'idle'}
-            onClick={triggerPanic}
-          >
-            <Siren size={13} className={panicPhase === 'thinking' ? 'animate-pulse' : undefined} />
-          </ToolBtn>
-
-          {/* turn-yield 開關(即時回饋用)*/}
-          <ToolBtn
-            label="接話提示"
-            title={o.turnYield ? '關閉「該你說話了」提示' : '開啟「該你說話了」提示:對方講完問句時提醒你接話'}
-            active={o.turnYield}
-            onClick={() => void patchOverlay({ turnYield: !o.turnYield })}
-          >
-            <Hand size={13} />
-          </ToolBtn>
-
-          {/* 即時教練開關。
-              title 要講清楚「它會不會打斷我」—— 使用者在會議中不會去讀設定頁,
-              而這顆鈕的常見反應是「關掉之後就不會響了」,那會讓他失去
-              「該你說話了」那種真正有價值的提示。 */}
-          <ToolBtn
-            label="即時教練"
-            title={
-              o.coaching
-                ? `即時教練開啟中:語速過快、填充詞、冷場時會在浮層出現提示（本場想關某一種,直接點提示條;已靜默 ${
-                    coachingMuted.length
-                  } 種）— 點擊永久關閉`
-                : '開啟即時教練:語速過快、填充詞、冷場時提醒你'
-            }
-            active={o.coaching}
-            onClick={() => void patchOverlay({ coaching: !o.coaching })}
-          >
-            <Gauge size={13} />
-            {coachingMuted.length > 0 && (
+            {toolbarTier !== 'bar' && transportText && (
               <span
-                className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber-400"
-                aria-hidden
-              />
+                className="mr-1.5 select-none whitespace-nowrap text-[10px] tabular-nums text-studio-400"
+                title={
+                  fitsOnePage
+                    ? '這份稿一頁就放得下,沒有需要捲動的內容;可調整浮層尺寸讓它自動捲動'
+                    : '已播時間 · 估計剩餘時間'
+                }
+              >
+                {transportText}
+              </span>
             )}
-          </ToolBtn>
 
-          <Divider />
+            {toolbarTier !== 'bar' && <Divider />}
 
-          {/* ── 群組二:語音跟讀 ──
+            {/* ── 群組二:語音跟讀 ──
               跟讀是唯一「會驅動捲動」的開關,與播放控制同組但它自己一段 ——
               它需要麥克風,所以旁邊的按鈕不該讓它看起來像純播放控制。 */}
-          {displayMode === 'scroll' && (
-            <ToolBtn
-              label="語音跟讀"
-              title="語音跟讀:唸到哪、捲到哪(需麥克風)"
-              active={following}
-              onClick={toggleFollow}
-            >
-              {followStatus === 'loading' ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <AudioLines size={13} />
-              )}
-            </ToolBtn>
-          )}
-
-          {/* 播放控制(bullet 為手動模式,改顯示前後切換)*/}
-          {isBullet ? (
-            <>
-              <ToolBtn label="上一個重點" title={`上一個重點(${speedDownKey};浮層有焦點時可用 ←)`} onClick={controls.prev}>
-                <ChevronLeft size={13} />
-              </ToolBtn>
-              <ToolBtn label="下一個重點" title={`下一個重點(${speedUpKey};浮層有焦點時可用 →)`} onClick={controls.next}>
-                <ChevronRight size={13} />
-              </ToolBtn>
-            </>
-          ) : (
-            <>
+            {displayMode === 'scroll' && (
               <ToolBtn
-                label={playing ? '暫停' : '播放'}
-                title={playing ? `暫停(${playKey};浮層有焦點時可用空白鍵)` : `播放(${playKey};浮層有焦點時可用空白鍵)`}
-                active={playing}
-                onClick={controls.toggle}
+                label="語音跟讀"
+                title="語音跟讀:唸到哪、捲到哪(需麥克風)"
+                active={following}
+                onClick={toggleFollow}
               >
-                {playing ? <Pause size={13} /> : <Play size={13} />}
+                {followStatus === 'loading' ? <Loader2 size={13} className="animate-spin" /> : <AudioLines size={13} />}
               </ToolBtn>
-              <ToolBtn label="回到開頭" title="回到開頭" onClick={controls.restart}>
-                <span className="text-[11px] font-bold">↺</span>
-              </ToolBtn>
-            </>
-          )}
+            )}
 
-          {/* 速度控制:timed 模式調倍率,scroll 模式調 px/s */}
-          {isTimedMode ? (
-            <>
-              <ToolBtn
-                label="語速 −"
-                title={
-                  personalBaseline !== PhraseVisuals.DEFAULT_WPM
-                    ? `語速 -(${speedDownKey};1×=你的個人語速 ${personalBaseline} 字/分)`
-                    : `語速 -(${speedDownKey})`
-                }
-                // 與全域熱鍵**同一支函式**(lib/speedStep.ts):這顆鈕與那顆鍵是同一個
-                // 行為的兩個入口,而它們的文字(「語速 -」)是同一個承諾。
-                // 先前的兩份算式逐字相同 —— 但「逐字相同」是靠人抄的,改一邊不會紅。
-                onClick={() => void patchOverlay({ rate: stepRate(o.rate, -1) })}
-              >
-                <ChevronLeft size={13} />
-              </ToolBtn>
-              <span className="w-9 select-none text-center font-mono text-[10px] text-white/52">
-                {(o.rate ?? 1).toFixed(1)}×
-              </span>
-              <ToolBtn
-                label="語速 +"
-                title={
-                  personalBaseline !== PhraseVisuals.DEFAULT_WPM
-                    ? `語速 +(${speedUpKey};1×=你的個人語速 ${personalBaseline} 字/分)`
-                    : `語速 +(${speedUpKey})`
-                }
-                onClick={() => void patchOverlay({ rate: stepRate(o.rate, 1) })}
-              >
-                <ChevronRight size={13} />
-              </ToolBtn>
-            </>
-          ) : !isBullet ? (
-            <>
-              <ToolBtn
-                label="減速"
-                title={`速度 -(${speedDownKey})`}
-                onClick={() => void patchOverlay({ speed: stepSpeed(o.speed, -1) })}
-              >
-                <ChevronLeft size={13} />
-              </ToolBtn>
-              <span className="w-9 select-none text-center font-mono text-[10px] text-white/52">{o.speed}</span>
-              <ToolBtn
-                label="加速"
-                title={`速度 +(${speedUpKey})`}
-                onClick={() => void patchOverlay({ speed: stepSpeed(o.speed, 1) })}
-              >
-                <ChevronRight size={13} />
-              </ToolBtn>
-            </>
-          ) : null}
+            {/* 播放控制(bullet 為手動模式,改顯示前後切換)*/}
+            {isBullet ? (
+              <>
+                <ToolBtn
+                  label="上一個重點"
+                  title={`上一個重點(${speedDownKey};浮層有焦點時可用 ←)`}
+                  onClick={controls.prev}
+                >
+                  <ChevronLeft size={13} />
+                </ToolBtn>
+                <ToolBtn
+                  label="下一個重點"
+                  title={`下一個重點(${speedUpKey};浮層有焦點時可用 →)`}
+                  onClick={controls.next}
+                >
+                  <ChevronRight size={13} />
+                </ToolBtn>
+              </>
+            ) : (
+              <>
+                <ToolBtn
+                  label={playing ? '暫停' : '播放'}
+                  title={
+                    playing ? `暫停(${playKey};浮層有焦點時可用空白鍵)` : `播放(${playKey};浮層有焦點時可用空白鍵)`
+                  }
+                  active={playing}
+                  onClick={controls.toggle}
+                >
+                  {playing ? <Pause size={13} /> : <Play size={13} />}
+                </ToolBtn>
+                {toolbarTier === 'full' && (
+                  <ToolBtn label="回到開頭" title="回到開頭" onClick={controls.restart}>
+                    <span className="text-[11px] font-bold">↺</span>
+                  </ToolBtn>
+                )}
+              </>
+            )}
 
-          <Divider />
+            {/* 速度控制:timed 模式調倍率,scroll 模式調語速(字/分) */}
+            {isTimedMode ? (
+              <>
+                <ToolBtn
+                  label="語速 −"
+                  title={
+                    personalBaseline !== PhraseVisuals.DEFAULT_WPM
+                      ? `語速 -(${speedDownKey};1×=你的個人語速 ${personalBaseline} 字/分)`
+                      : `語速 -(${speedDownKey})`
+                  }
+                  // 與全域熱鍵**同一支函式**(lib/speedStep.ts):這顆鈕與那顆鍵是同一個
+                  // 行為的兩個入口,而它們的文字(「語速 -」)是同一個承諾。
+                  // 先前的兩份算式逐字相同 —— 但「逐字相同」是靠人抄的,改一邊不會紅。
+                  onClick={() => void patchOverlay({ rate: stepRate(o.rate, -1) })}
+                >
+                  <ChevronLeft size={13} />
+                </ToolBtn>
+                <span className="w-9 select-none text-center text-[10px] tabular-nums text-studio-400">
+                  {(o.rate ?? 1).toFixed(1)}×
+                </span>
+                <ToolBtn
+                  label="語速 +"
+                  title={
+                    personalBaseline !== PhraseVisuals.DEFAULT_WPM
+                      ? `語速 +(${speedUpKey};1×=你的個人語速 ${personalBaseline} 字/分)`
+                      : `語速 +(${speedUpKey})`
+                  }
+                  onClick={() => void patchOverlay({ rate: stepRate(o.rate, 1) })}
+                >
+                  <ChevronRight size={13} />
+                </ToolBtn>
+              </>
+            ) : !isBullet ? (
+              <>
+                <ToolBtn
+                  label="減速"
+                  title={`速度 -(${speedDownKey};每按一次 ${PACE_STEP_CPM} 字/分)`}
+                  onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, -1) })}
+                >
+                  <ChevronLeft size={13} />
+                </ToolBtn>
+                {/* 讀數是**字/分**:那是使用者的語速,也是他從「設定」頁看到的那個數字。
+                  px/s 留給除錯層 —— 版面上它會隨字級改變,放在工具列只會誤導。
 
-          {/* ── 群組三:顯示(字級與鏡像)── */}
-          <ToolBtn
-            label="字體縮小"
-            title="字體縮小"
-            onClick={() => void patchOverlay({ fontSize: Math.max(16, o.fontSize - 2) })}
-          >
-            <span className="text-[11px] font-bold">A-</span>
-          </ToolBtn>
-          <ToolBtn
-            label="字體放大"
-            title="字體放大"
-            onClick={() => void patchOverlay({ fontSize: Math.min(72, o.fontSize + 2) })}
-          >
-            <span className="text-[13px] font-bold">A+</span>
-          </ToolBtn>
-          <ToolBtn label="鏡像" title="鏡像(提詞器反射罩用)" active={o.mirror} onClick={setMirror}>
-            <FlipHorizontal2 size={13} />
-          </ToolBtn>
+                  讀數本身的顏色也會變:超過實證可讀帶(350 字/分)之後轉 warn,並把
+                  那一句話放進 title。浮層是**沒有提詞的時候唯一看得到的地方**,而
+                  他很可能是在台上才發現跟不上的 —— 那時唯一能做的事就是把它調慢,
+                  所以這個提示必須在浮層上,不是只在設定頁。 */}
+                <span
+                  className={cn(
+                    'w-14 select-none text-center text-[10px] tabular-nums',
+                    o.paceCpm > READABLE_PACE_CPM ? 'text-warn-300' : 'text-studio-400',
+                  )}
+                  title={paceReadability(o.paceCpm).note}
+                  // 稽核入口:audit-deep 的 overlay/toolbar@minwidth 量它的矩形
+                  // 在不在可見區裡 —— 這一格沒有別的穩定選擇器(它不是按鈕)。
+                  data-overlay-pace="1"
+                >
+                  {/*
+                   * 單位與數字同級(10px),不是縮小一號的裝飾。
+                   *
+                   * 先前這裡是 `text-[8px]`,而 `domAudit` 的 `MIN_FONT_PX` 是 10 ——
+                   * 它是全 App 唯一一顆低於可讀下限的字,也是 audit:deep 那四筆
+                   * tiny-text 的全部來源(同一個元素在四個浮層狀態各被量到一次)。
+                   *
+                   * 為什麼不把它搬進 title / aria-label 換取空間:使用者在台上看的
+                   * 就是這一格,而「240」沒有單位只是一個數字 —— 字/分、px 還是倍率
+                   * 分不出來(設定頁的滑桿正是為同一個理由掛上 aria-valuetext)。
+                   * 讀數盒是固定 56px(`w-14`);在真實 Electron DOM 量到 720×260 時
+                   * 「240字/分」的右緣距離盒子右緣還有 7px(§單位 23.5px),語速上限
+                   * 480 也只有三位數,所以拉回下限不會撞到任何東西。
+                   */}
+                  {o.paceCpm}
+                  <span className="ml-0.5 text-[10px]">字/分</span>
+                </span>
+                <ToolBtn
+                  label="加速"
+                  title={`速度 +(${speedUpKey};每按一次 ${PACE_STEP_CPM} 字/分)`}
+                  onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, 1) })}
+                >
+                  <ChevronRight size={13} />
+                </ToolBtn>
+              </>
+            ) : null}
 
-          <Divider />
+            {/* ── 群組三:顯示(字級與鏡像)── */}
+            {/* full 限定:這四顆(含分隔線)是「調整外觀」,不是「操作提詞機」——
+              在 400–719px 與 <400px 這兩級裡,它們的位置留給讀數與出口。 */}
+            {toolbarTier === 'full' && (
+              <>
+                <Divider />
+                <ToolBtn
+                  label="字體縮小"
+                  title="字體縮小"
+                  onClick={() =>
+                    void patchOverlay({
+                      fontSize: Math.max(16, o.fontSize - 2),
+                    })
+                  }
+                >
+                  <span className="text-[11px] font-bold">A-</span>
+                </ToolBtn>
+                <ToolBtn
+                  label="字體放大"
+                  title="字體放大"
+                  onClick={() =>
+                    void patchOverlay({
+                      fontSize: Math.min(72, o.fontSize + 2),
+                    })
+                  }
+                >
+                  <span className="text-[13px] font-bold">A+</span>
+                </ToolBtn>
+                <ToolBtn label="鏡像" title="鏡像(提詞器反射罩用)" active={o.mirror} onClick={setMirror}>
+                  <FlipHorizontal2 size={13} />
+                </ToolBtn>
+              </>
+            )}
 
-          {/* ── 群組四:視窗與形態(置中 / 收合 / 貼鏡 / 擷取 / 穿透 / 關閉)──
-              這六顆是「改變浮層本身」而不是「改變內容」的操作。 */}
-          <ToolBtn
-            label="浮層置中"
-            title="浮層置中(找不到浮層時按這裡)"
-            onClick={() => void window.api.recenterOverlay()}
-          >
-            <Crosshair size={13} />
-          </ToolBtn>
-          {/* 叫回主視窗:主視窗關閉後,這條浮層可能就是 App 的全部,而沒有這顆
-              鈕時空狀態那句「到主視窗按開始提詞」是一條死路(沒有 tray、沒有
-              工作列圖示,唯一的重建路徑是再啟動一次 App)。見 UX_FINDINGS 第三輪
-              P0-2。title 一併把「浮層隱藏後 10 秒 App 會結束」講出來 ——
+            {/* ── 群組四:視窗與形態(置中 / 收合 / 貼鏡 / 擷取 / 穿透 / 關閉)──
+              這六顆是「改變浮層本身」而不是「改變內容」的操作。
+
+              收合與關閉是**每一級都留著**的兩顆 —— 一個把控制項藏起來的版面
+              必須自己留出口,否則在小尺寸上就只剩「拖大」一條路(而使用者未必
+              知道可以拖)。其餘四顆 full 限定。 */}
+            {toolbarTier === 'full' && (
+              <>
+                <Divider />
+                <ToolBtn
+                  label="浮層置中"
+                  title="浮層置中(找不到浮層時按這裡)"
+                  onClick={() => void window.api.recenterOverlay()}
+                >
+                  <Crosshair size={13} />
+                </ToolBtn>
+                {/* 叫回主視窗:主視窗關閉後,這條浮層可能就是 App 的全部,而沒有這顆
+              鈕時空狀態那句「到主視窗按開始提詞」是一條死路(浮層是 skipTaskbar,
+              沒有工作列圖示;當時唯一的重建路徑是再啟動一次 App —— 系統匣選單是
+              2026-10-16 才有的第二個入口,而它可能在匣被折疊時看不到)。
+              見 UX_FINDINGS 第三輪 P0-2。title 一併把「浮層隱藏後 10 秒 App 會結束」講出來 ——
               那件事本來只寫在 main 端的程式碼裡。 */}
-          <ToolBtn
-            label="主視窗"
-            title="開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)"
-            effectId="overlay-show-main"
-            onClick={() => void window.api.showMain()}
-          >
-            <AppWindow size={13} />
-          </ToolBtn>
-          <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
-            <Minimize2 size={13} />
-          </ToolBtn>
-          <ToolBtn
-            label="貼鏡模式"
-            title="貼鏡模式:貼近攝影機 5cm 內,眼神自然對準鏡頭(建議搭配逐句短語)"
-            active={o.lensMode}
-            onClick={() => {
-              // 貼鏡沒有跟讀 UI(音柱與狀態列都不渲染):帶著麥克風進貼鏡會變成
-              // 看不到也停不掉的背景錄音。與「隱藏浮層自動停跟讀」同一族處置,
-              // 也與 setMode 切離 scroll 時停跟讀同一語意。
-              if (followStatus !== 'idle') follow.stopFollow()
-              enterLens(o)
-              // 凝視錨點的自動停靠(從 useMorph.enterLens 搬來):搬到呼叫端是為了
-              // 能讀 IPC 的結果 —— 未鎖定/螢幕已拔時 main 會把浮層退回上中,
-              // 而這個退回原本是**靜默**的(視窗自己跳走,沒有一個字解釋為什麼,
-              // 台上的人只會以為提詞機壞了;手動按「◉ 鏡頭」反而有提示)。
-              // 文案與手動路徑共用 gazeFallbackMessage —— 兩份字串遲早漂移。
-              if (o.gazeAnchor) {
-                void window.api.snapOverlayGaze().then((r) => {
-                  if (!r.docked) showGazeHint(gazeFallbackMessage(r.stale))
-                })
-              }
-            }}
-          >
-            <ScanFace size={13} />
-          </ToolBtn>
-          <ToolBtn
-            label="螢幕擷取隱形"
-            title={o.captureProtected ? '螢幕擷取隱形:開(分享畫面看不到此視窗)' : '螢幕擷取隱形:關'}
-            active={o.captureProtected}
-            onClick={() => void window.api.overlaySetCaptureProtection(!o.captureProtected)}
-          >
-            <ScanEye size={13} />
-          </ToolBtn>
-          <ToolBtn
-            label="滑鼠穿透"
-            title={o.clickThrough ? '滑鼠穿透:開(浮層已收不到點擊;熱鍵或主視窗「提詞」重新顯示時自動解除)' : '滑鼠穿透:關'}
-            active={o.clickThrough}
-            onClick={() => void window.api.overlaySetClickThrough(!o.clickThrough)}
-          >
-            <MousePointerClick size={13} />
-          </ToolBtn>
-          <ToolBtn label="關閉浮層" title={`關閉(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
-            <X size={13} />
-          </ToolBtn>
+                <ToolBtn
+                  label="主視窗"
+                  title="開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)"
+                  effectId="overlay-show-main"
+                  onClick={() => void window.api.showMain()}
+                >
+                  <AppWindow size={13} />
+                </ToolBtn>
+              </>
+            )}
+            <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
+              <Minimize2 size={13} />
+            </ToolBtn>
+            {toolbarTier === 'full' && (
+              <>
+                <ToolBtn
+                  label="貼鏡模式"
+                  title="貼鏡模式:貼近攝影機 5cm 內,眼神自然對準鏡頭(建議搭配逐句短語)"
+                  active={o.lensMode}
+                  onClick={() => {
+                    // 貼鏡沒有跟讀 UI(音柱與狀態列都不渲染):帶著麥克風進貼鏡會變成
+                    // 看不到也停不掉的背景錄音。與「隱藏浮層自動停跟讀」同一族處置,
+                    // 也與 setMode 切離 scroll 時停跟讀同一語意。
+                    if (followStatus !== 'idle') follow.stopFollow()
+                    enterLens(o)
+                    // 凝視錨點的自動停靠(從 useMorph.enterLens 搬來):搬到呼叫端是為了
+                    // 能讀 IPC 的結果 —— 未鎖定/螢幕已拔時 main 會把浮層退回上中,
+                    // 而這個退回原本是**靜默**的(視窗自己跳走,沒有一個字解釋為什麼,
+                    // 台上的人只會以為提詞機壞了;手動按「◉ 鏡頭」反而有提示)。
+                    // 文案與手動路徑共用 gazeFallbackMessage —— 兩份字串遲早漂移。
+                    if (o.gazeAnchor) {
+                      void window.api.snapOverlayGaze().then((r) => {
+                        if (!r.docked) showGazeHint(gazeFallbackMessage(r.stale))
+                      })
+                    }
+                  }}
+                >
+                  <ScanFace size={13} />
+                </ToolBtn>
+                <ToolBtn
+                  label="螢幕擷取隱形"
+                  title={o.captureProtected ? '螢幕擷取隱形:開(分享畫面看不到此視窗)' : '螢幕擷取隱形:關'}
+                  active={o.captureProtected}
+                  onClick={() => void window.api.overlaySetCaptureProtection(!o.captureProtected)}
+                >
+                  <ScanEye size={13} />
+                </ToolBtn>
+                <ToolBtn
+                  label="滑鼠穿透"
+                  // 這一句是**開啟前**唯一讀得到的一句(hover 在穿透之後永遠不會再出現),
+                  // 而它過去只寫「重新顯示時自動解除」—— 隱藏現在也是一步出口,
+                  // 所以它跟設定頁那顆開關讀同一份文案(lib/clickThroughCopy)。
+                  title={clickThroughToggleTitle(clickThroughKeys, o.clickThrough)}
+                  active={o.clickThrough}
+                  onClick={() => void window.api.overlaySetClickThrough(!o.clickThrough)}
+                >
+                  <MousePointerClick size={13} />
+                </ToolBtn>
+              </>
+            )}
+            <ToolBtn label="關閉浮層" title={`關閉(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
+              <X size={13} />
+            </ToolBtn>
           </div>
         </div>
       </div>
 
       {/* 正文(四模式)*/}
       {content ? (
-        <div
-          className="relative flex min-h-0 flex-1 flex-col"
-          style={{ transform: overlayMirrorStyle(o.mirror) }}
-        >
+        <div className="relative flex min-h-0 flex-1 flex-col" style={{ transform: overlayMirrorStyle(o.mirror) }}>
           {displayMode === 'scroll' && (
             <ScrollSurface
               model={model}
@@ -1694,13 +1612,26 @@ export default function OverlayApp(): JSX.Element {
               barOwner(bottomBarOwnerOf):跟讀在跑時是它,其餘才是說明列。
               舊註解寫的是「說明列一律優先」,而那個規則會在使用者用滑鼠點完
               跟讀鈕(游標停在鈕上)時蓋掉整個載入進度 —— 理由見該函式。 */}
-          {bottomBarShown &&
-            (legendHint ? (
+          {/* 穿透那一行**不受 statusBarFits 管**:高度不足時讓位是為了不要壓住內容,
+              而這一行是這個狀態唯一的出口 —— 一個說明不了自己的狀態比一行被壓住的
+              文字更糟(使用者連怎麼出來都無從得知)。 */}
+          {(barOwner === 'clickThrough' || bottomBarShown) &&
+            (barOwner === 'clickThrough' ? (
+              <div
+                data-click-through-bar="1"
+                className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-studio-950/85 px-3 py-1 text-[10px] text-studio-300"
+              >
+                <MousePointerClick size={10} className="shrink-0 text-warn-300" />
+                <span className="max-w-[280px] truncate" title={OVERLAY_STATE_TITLE.clickThrough}>
+                  {clickThroughText}
+                </span>
+              </div>
+            ) : legendHint ? (
               <div
                 data-toolbar-legend="1"
-                className="pointer-events-none absolute bottom-1.5 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-3 py-1 text-[10px] text-white/72"
+                className="pointer-events-none absolute bottom-1.5 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-full bg-studio-950/85 px-3 py-1 text-[10px] text-studio-300"
               >
-                <span className="shrink-0 font-medium text-white/95">{legendHint.label}</span>
+                <span className="shrink-0 font-medium text-studio-100">{legendHint.label}</span>
                 {legendHint.detail && legendHint.detail !== legendHint.label && (
                   <span className="truncate">{legendHint.detail}</span>
                 )}
@@ -1708,12 +1639,10 @@ export default function OverlayApp(): JSX.Element {
             ) : barOwner === 'follow' ? (
               <div
                 data-follow-bar="1"
-                className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-[10px] text-white/72"
+                className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-studio-950/85 px-3 py-1 text-[10px] text-studio-300"
               >
                 {followStatus === 'loading' && <Loader2 size={10} className="animate-spin" />}
-                {followStatus === 'listening' && (
-                  <AudioLines size={10} className="text-emerald-400" />
-                )}
+                {followStatus === 'listening' && <AudioLines size={10} className="text-tally-500" />}
                 <span className="max-w-[280px] truncate" title={followBarText || undefined}>
                   {followBarText}
                 </span>
@@ -1721,7 +1650,7 @@ export default function OverlayApp(): JSX.Element {
             ) : null)}
         </div>
       ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center text-xs leading-relaxed text-white/52">
+        <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center text-xs leading-relaxed text-studio-300">
           <div>
             尚未載入講稿
             <br />
@@ -1732,7 +1661,7 @@ export default function OverlayApp(): JSX.Element {
               的路,比沒有指示更糟(見 UX_FINDINGS 第三輪 P0-2)。 */}
           <button
             data-effect-id="overlay-show-main"
-            className="cursor-pointer rounded-full bg-white/12 px-3.5 py-1.5 text-white/85 transition-colors hover:bg-white/20"
+            className="cursor-pointer rounded-full bg-white/12 px-3.5 py-1.5 text-studio-100 transition-colors hover:bg-white/20"
             title="開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)"
             onClick={() => void window.api.showMain()}
           >
@@ -1741,119 +1670,13 @@ export default function OverlayApp(): JSX.Element {
         </div>
       )}
 
-      {/* 即時回饋提示條(turn-yield 藍 / coaching 琥珀;堆疊避免同時觸發時互相遮擋)。
-          救援卡顯示中時不畫:兩者在 260px 的視窗裡會疊到同一段高度(卡片是 z-30
-          且不透明),被蓋住的提示文字就變成一個真的會被稽核抓到的遮擋缺陷。
-          救援永遠比提醒重要,而提示條本來就會重播。 */}
-      {panicPhase === 'idle' && (turnYieldHint || coachingHint || pace) && (
-        <div
-          // 跟讀狀態條佔著 bottom 1.5–30px:提示 pill 從 bottom-4 起跳會與它疊印,
-          // 兩者都是暫態,同時出現時兩行都讀不了 → 條存在時提示上移避讓
-          className={cn(
-            'pointer-events-none absolute inset-x-4 z-20 flex flex-col items-center gap-2',
-            bottomBarShown ? 'bottom-12' : 'bottom-4'
-          )}
-          // 鏡像模式下這些文字與正文同一條閱讀路徑(反射罩):不翻的話透過玻璃
-          // 是反字。說明列/跟讀條在正文容器裡已經翻了(見 UX_FINDINGS 之六);
-          // 這個堆疊在容器外,必須自己翻。inset-x-4 對稱、內容置中,翻轉不位移;
-          // CSS transform 會映射命中區,裡面 pointer-events-auto 的按鈕照樣點得到。
-          style={{ transform: overlayMirrorStyle(o.mirror) }}
-        >
-          {/* 瞬時節奏讀數(P4):只出現在展開態。
-              藥丸(320px 扣三顆按鈕)與貼鏡(640×170,高度預算被量過三次)
-              都沒有空間給一個**持續**讀數 —— 那兩個形態的職責是「看著稿」,
-              不是「看著自己」;教練提示在那裡是暫態事件,與讀數不同。
-              放在堆疊的**第一項**:讀數隨著開口/停頓出現又消失,而位移總要有人
-              吸收 —— 提示鈕是可點擊的(點它把這一種靜默到本場結束),讀數不是。
-              稽核實測(`overlay-pace-shifts-hint`):放最後一項時,讀數出現會把
-              提示鈕往上推 32px,使用者正在瞄準的那一顆就跑掉了。
-              高度不夠時不畫(paceReadoutFits):它有**兩條**門檻 —— 堆疊貼在
-              bottom-4 時需要 77px,而底部狀態條(說明列/跟讀條)出現時整個堆疊
-              被抬到 bottom-12,需要 109px。展開態最小高度 40px 比兩條都小,
-              持續讀數會**永久**蓋住 36px 的工具列 —— 那幾顆按鈕是提詞機的出口,
-              寧可沒有讀數也不能蓋掉它。
-              第二條門檻是稽核量出來的:只算 bottom-4 時,720x100(狀態條可見)
-              與工具列重疊 8px、720x90 時 18px、720x80 時 24px。 */}
-          {pace && paceReadoutFits(winH, bottomBarShown, stackItems) && (
-            <div
-              data-pace="1"
-              data-pace-verdict={pace.verdict}
-              className={cn(
-                'flex items-center justify-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[11px] font-medium shadow-lg',
-                pace.verdict === 'on_track' && 'text-emerald-300',
-                pace.verdict === 'ahead' && 'text-amber-300',
-                pace.verdict === 'behind' && 'text-rose-300'
-              )}
-              title={`近 10 秒瞬時語速（趨勢讀數）:${pace.cpm} 字/分;基準 ${pace.baseline} 字/分${pace.verdict === 'on_track' ? ' — 節奏穩定' : pace.verdict === 'ahead' ? ' — 偏快,可留一點停頓' : ' — 偏慢,可以再推進'}`}
-            >
-              <Gauge size={11} className="shrink-0" />
-              {pace.cpm} 字/分
-              <span className="text-white/72">
-                {pace.verdict === 'on_track' ? '穩定' : pace.verdict === 'ahead' ? '偏快' : '偏慢'}
-              </span>
-            </div>
-          )}
-          {turnYieldHint && (
-            <div className="flex items-center justify-center gap-2 rounded-full bg-sky-500/25 px-4 py-2 text-xs font-medium text-sky-200 shadow-lg">
-              <MessageCircleQuestion size={14} className="shrink-0" />
-              {turnYieldText}
-            </div>
-          )}
-          {coachingHint && (
-            /* 整條提示可點:點下去把「這一種」靜默到本場結束。
-               為什麼要放在提示條**本體**而不是工具列:使用者看到提示的那一刻
-               才是他決定「不想再看到這種」的時刻 —— 那時他正在說話,
-               而浮層工具列在展開態要捲動才看得到。把控制項放在他剛才讀到
-               建議的位置,是唯一不用移動視線的設計。 */
-            <button
-              type="button"
-              data-effect-id="coaching-mute"
-              onClick={() => muteCoachingKind(coachingHint.kind)}
-              className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full bg-amber-500/25 px-4 py-2 text-xs font-medium text-amber-200 shadow-lg transition-colors hover:bg-amber-500/40"
-              title={`不再提示「${COACHING_KIND_LABEL[coachingHint.kind]}」這一種(本場有效)`}
-            >
-              <Gauge size={14} className="shrink-0" />
-              {coachingHint.message}
-              <BellOff size={12} className="shrink-0 opacity-70" />
-            </button>
-          )}
-          {/* 已靜默的種類:必須一直看得到,否則使用者會忘記自己按過,
-              然後在「教練怎麼都不響了」的困惑裡去找設定。 */}
-          {coachingMuted.length > 0 && (
-            <button
-              type="button"
-              data-effect-id="coaching-unmute"
-              onClick={unmuteCoaching}
-              className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:bg-black/60 hover:text-ink-300"
-              title="恢復所有即時教練提示"
-            >
-              <BellOff size={11} className="shrink-0" />
-              本場已靜默：{coachingMuted.map((k) => COACHING_KIND_LABEL[k]).join('、')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Panic 救援卡(thinking / rescue)*/}
-      {panicPhase !== 'idle' && (
-        <RescueCard
-          phase={panicPhase}
-          rescue={rescue}
-          errorMsg={errorMsg}
-          onDismiss={dismissRescue}
-          // 救援卡是鏡像模式下最輸不起的表面:使用者透過玻璃讀談話要點,
-          // 不翻的話它就是一整片反字(見 UX_FINDINGS 之六)。
-          mirror={o.mirror}
-        />
-      )}
-
       {/* 進度條(軌道用暗色:底部 2px 亮軌在深色內容上讀作白邊;
           填充的寬度由 progressTrackRef 每帧直寫,見上面的說明)*/}
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-black/30">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-studio-900">
         <div
           ref={progressTrackRef}
           data-overlay-progress="1"
-          className="h-full bg-gradient-to-r from-accent-400 to-accent-600"
+          className="h-full bg-studio-100"
           style={{ width: `${shownProgress * 100}%` }}
         />
       </div>

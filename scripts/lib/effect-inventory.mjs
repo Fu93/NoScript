@@ -26,7 +26,7 @@
  *   預設 `${page}|${role}|${name}`,name 取使用者看得到的名字
  *   (textContent → aria-label → title → placeholder);
  *   `data-effect-id` 優先,用於**名字由資料決定或會變動**的控制項 ——
- *   例如會議卡片標題是使用者自己取的、錄影鈕的文字含計時器。
+ *   例如講稿列表每一列的標題是使用者自己取的、錄影鈕的文字含計時器。
  *   沒有這個覆寫,那些控制項的 key 每一輪都不一樣,覆蓋率檢查會永遠是紅的
  *   —— 而一個永遠紅的檢查等於沒有檢查,這是本專案已經寫過一次的教訓。
  *
@@ -109,7 +109,6 @@ export const STATES = [
   { id: 'dashboard/empty', page: 'dashboard', nav: 'dashboard', seed: 'none' },
   { id: 'dashboard/with-data', page: 'dashboard', nav: 'dashboard', seed: 'all' },
   { id: 'dashboard/with-scripts', page: 'dashboard', nav: 'dashboard', seed: 'script' },
-  { id: 'dashboard/preflight-issues', page: 'dashboard', nav: 'dashboard', seed: 'preflightIssues' },
   { id: 'scripts/empty', page: 'scripts', nav: 'scripts', seed: 'none' },
   { id: 'scripts/with-script', page: 'scripts', nav: 'scripts', seed: 'script' },
   // 選取一份講稿之後編輯器才會出現(工具列、標題欄、textarea 都在裡面)。
@@ -125,31 +124,17 @@ export const STATES = [
    */
   { id: 'scripts/dirty', page: 'scripts', nav: 'scripts', seed: 'dirty' },
   { id: 'scripts/preview', page: 'scripts', nav: 'scripts', seed: 'preview' },
-  { id: 'record/idle', page: 'record', nav: 'record', seed: 'none' },
-  { id: 'record/with-sessions', page: 'record', nav: 'record', seed: 'sessions' },
-  // 展開第 N 場之後才會出現的三顆鈕(AI 摘要 / 存成講稿 / 刪除這場會議紀錄),以及
-  // 已經有摘要那一場的「重新摘要」—— 兩種都要有,它們是不同的控制項。
-  { id: 'record/session-open', page: 'record', nav: 'record', seed: 'sessionOpen' },
-  { id: 'record/session-summarized', page: 'record', nav: 'record', seed: 'sessionSummarized' },
-  // 錄音進行中:主要鈕從「開始錄音」變成「停止並儲存」(用假麥克風走真實路徑)。
-  { id: 'record/recording', page: 'record', nav: 'record', seed: 'recording' },
-  { id: 'record/report', page: 'record', nav: 'record', seed: 'report' },
   /**
-   * 「再載入」按鈕(2026-10-04 第三輪)。那顆鈕只在「資料超過一頁」時渲染
-   * (會議 > 15),其他狀態的種子都只有 2 筆 —— 不宣告這一格的話,它在任何
-   * 狀態裡都不出現,對帳報 probe-not-found(與 overlay/coaching-hint 同一課:
-   * 狀態清單少了一格,不是頁面漏了)。
+   * 這裡原本有 record/*(7 格)與 practice/*(8 格)。
+   *
+   * 那兩個頁面**已經不在產品裡**:錄音轉錄與面試練習整條移除,連 IndexedDB 的
+   * sessions / practiceRuns 都在 db.ts 的 v2 被刪掉。宣告一個狀態的意義是
+   * 「列舉端要去這個畫面看」,而列舉端的來源是 DOM —— 留下這十五格,每一個都會
+   * 量到零個控制項,而報告讀起來像「這些畫面都很乾淨」。
+   *
+   * 它們也不是被搬到別頁:逐字稿、AI 摘要、教練提示與評分整套都不在了,
+   * 所以沒有任何一格需要改寫成別的狀態。
    */
-  { id: 'record/history-more', page: 'record', nav: 'record', seed: 'sessionsMany' },
-  { id: 'practice/setup', page: 'practice', nav: 'practice', seed: 'runs' },
-  { id: 'practice/run', page: 'practice', nav: 'practice', seed: 'practiceRun' },
-  { id: 'practice/answering', page: 'practice', nav: 'practice', seed: 'practiceAnswering' },
-  { id: 'practice/answered', page: 'practice', nav: 'practice', seed: 'practiceAnswered' },
-  // 最後一題答完:同一顆鈕的文字從「下一題」變成「查看總評」。
-  { id: 'practice/last-answered', page: 'practice', nav: 'practice', seed: 'practiceLastAnswered' },
-  { id: 'practice/done', page: 'practice', nav: 'practice', seed: 'practiceDone' },
-  // 同 record/history-more:種子 11 次 > 首頁視窗 10,「再載入」才會渲染。
-  { id: 'practice/history-more', page: 'practice', nav: 'practice', seed: 'runsMany' },
   { id: 'calibration/step0', page: 'calibration', nav: 'calibration', seed: 'none' },
   { id: 'calibration/step1', page: 'calibration', nav: 'calibration', seed: 'calStep1' },
   /**
@@ -161,7 +146,6 @@ export const STATES = [
   { id: 'calibration/step1-rated', page: 'calibration', nav: 'calibration', seed: 'calStep1Rated' },
   { id: 'calibration/step2', page: 'calibration', nav: 'calibration', seed: 'calStep2' },
   { id: 'settings/default', page: 'settings', nav: 'settings', seed: 'none' },
-  { id: 'settings/openai', page: 'settings', nav: 'settings', seed: 'openai' },
   /**
    * 雲端辨識的三個欄位只在 `settings.stt.engine === 'cloud'` 時才渲染。
    *
@@ -172,16 +156,17 @@ export const STATES = [
   { id: 'settings/stt-cloud', page: 'settings', nav: 'settings', seed: 'sttCloud' },
   // 沒有個人參數時是「開始校準」,有參數才換成「重新校準」——兩顆都要被列舉到。
   { id: 'settings/uncalibrated', page: 'settings', nav: 'settings', seed: 'uncalibrated' },
-  // 「Ollama 模型」選單只有在「測試連線」成功之後才會渲染。
-  { id: 'settings/ollama-connected', page: 'settings', nav: 'settings', seed: 'ollamaConnected' },
-  // 準備度卡片的「複製指令」只在有可複製項目的時候存在。
-  { id: 'settings/preflight-issues', page: 'settings', nav: 'settings', seed: 'preflightIssues' },
-  // 「Ollama 裝好了但一個模型都沒有」是唯一長著「複製指令」鈕的卡片世界
-  // (ollamaDown 的世界只有下載鈕)。之前 preflight-copy 之所以「有被列舉到」,
-  // 是踩在覆寫清理的錯誤上:__auditForce('preflight.models', null) 的舊語意是
-  // 「active + 空模型」而不是解除 —— 殘留的覆寫碰巧讓後續狀態長著複製鈕。
-  // 覆寫語意修正後,這個世界必須被**宣告**出來,而不是靠殘留。
-  { id: 'settings/preflight-no-model', page: 'settings', nav: 'settings', seed: 'preflightNoModel' },
+  /**
+   * 這裡原本還有四格:settings/openai(AI 供應商切到 OpenAI 相容)、
+   * settings/ollama-connected(Ollama 模型選單),以及兩格準備度卡片
+   * (settings/preflight-issues / settings/preflight-no-model)。
+   *
+   * 它們服務的是「AI 助理」那一整區設定 —— LLM 供應商、Ollama 位址與模型、
+   * 開始前檢查 —— 而那一區已隨功能整條移除:設定頁現在只有七個區塊
+   * (個人化校準 / 提詞浮層 / 語音辨識 / 快速鍵 / 你的資料去了哪裡 /
+   * 資料備份 / 疑難排解)。宣告一個不存在的畫面,列舉端只會量到零顆控制項,
+   * 而報告讀起來像「這一頁很乾淨」。
+   */
   { id: 'overlay/expanded', page: 'overlay', nav: 'overlay', seed: 'overlay' },
   { id: 'overlay/pill', page: 'overlay', nav: 'overlay', seed: 'overlayPill' },
   // 播放中才會出現「暫停」(靜止時是「播放」)。
@@ -190,26 +175,13 @@ export const STATES = [
   { id: 'overlay/lens', page: 'overlay', nav: 'overlay', seed: 'overlayLens' },
   { id: 'overlay/bullet', page: 'overlay', nav: 'overlay', seed: 'overlayBullet' },
   /**
-   * 即時教練提示條**出現**的狀態。
+   * 這裡原本還有 overlay/coaching-hint 與 overlay/coaching-muted 兩格。
    *
-   * 為什麼需要它:提示條是 `panicPhase === 'idle' && (turnYieldHint || coachingHint)`
-   * 才掛載的,而教練訊號要真的說到話才會出現(語速過快 / 填充詞 / 冷場)。
-   * 五個既有的浮層狀態沒有一個帶著訊號,於是「點提示條靜默這一種」這顆鈕
-   * 是**有登記、有探針、卻沒有一個宣告狀態渲染它** —— probe-not-found。
-   *
-   * 這不是登記過期,是狀態清單少了一格。真實教練訊號依賴麥克風與 Whisper,
-   * 稽核環境兩者都不成立,所以用稽核橋 `overlay.coachingHint` 製造出來。
+   * 它們存在的理由是「即時教練提示條」—— 那條提示要靠真的說到話(語速過快 /
+   * 填充詞 / 冷場)才會出現,所以稽核得用橋把教練訊號製造出來。現在教練
+   * 與「該你說話了」整條都不在了(overlay.coaching / overlay.turnYield 沒有
+   * 呼叫端),提示條本身不存在,也就不需要任何狀態去讓它出現。
    */
-  { id: 'overlay/coaching-hint', page: 'overlay', nav: 'overlay', seed: 'overlayCoaching' },
-  /**
-   * **已經靜默過一種**之後的狀態。
-   *
-   * 必須是獨立的一格,不能併進上一格:「恢復全部」這顆鈕的渲染條件是
-   * `coachingMuted.length > 0`,也就是**必須先按過靜默才會出現**。
-   * 用同一個狀態去列舉兩者,第二顆永遠量不到 —— 而它恰好是使用者
-   * 「我明明按過了怎麼又響」時唯一能按回去的那顆。
-   */
-  { id: 'overlay/coaching-muted', page: 'overlay', nav: 'overlay', seed: 'overlayCoachingMuted' },
   /**
    * **待安裝更新的橫幅在畫面上**(2026-10-03 第二輪新增)。
    *
@@ -239,42 +211,36 @@ export const STATES = [
  */
 export const CONTROLS = [
   // ───────────── 總覽 ─────────────
-  { key: idKey('dashboard', 'mode-card'), step: 'dashboard', note: '三張模式卡各自導航到不同頁' },
   { key: key('dashboard', 'button', '開始提詞'), step: 'dashboard', note: '用最近一份講稿真的開起浮層' },
-  // ── 為什麼這裡少了三筆(2026-10-03)──
-  // 「建立第一份講稿 / 個人化校準(語速+視距) / 跑一場錄音轉錄或面試練習」
-  // 是舊的「開始三部曲」卡片上的三顆鈕。那張卡已經從總覽頁移除:總覽頁原本
-  // 同時有兩張三欄的進度卡(它與 FirstRunSteps 的「3 分鐘上手」),新使用者
-  // 一開場看到六個任務、兩套說法。
-  //   → 三顆步驟鈕由 onboarding-step 那一筆涵蓋(它以 data-effect-id 為身分,
-  //     用途更準:驗的是「三顆各自導到不同頁」,比逐顆比對 label 更嚴)。
-  //   → 校準降級成卡片底部的一行提醒 → 下一筆 onboarding-calibration。
-  // 留著這三筆的症狀是 probe-not-found:登記著三顆**畫面上已經不存在**的鈕,
-  // 而那種紅燈會被誤讀成「有人把鈕刪掉了」而不是「登記表過期了」。
+  /**
+   * 「快速上手」卡片上的三顆步驟鈕(前往校準 / 到講稿頁 / 試跑提詞)。
+   *
+   * 它們的身分是**文字**。以前靠 `data-effect-id="onboarding-step"` 與
+   * `data-effect-scope="onboarding"` 認人,而那個卡片已經改成由 Dashboard
+   * 自己渲染的步驟清單,不再有那兩個屬性 —— 登記著 id 的結果是
+   * probe-not-found(「有登記,但沒有任何一個被宣告的狀態裡出現過它」),
+   * 而列舉端同時報三筆 no-effect-probe(「DOM 上有、清單沒有」)。
+   * 兩邊同時紅的意義是:不是畫面漏了,是**登記表還在講上一版的實作**。
+   *
+   * 三顆鈕的重點是「各自導到不同的地方」—— 校準頁、講稿頁、浮層。
+   */
+  { key: key('dashboard', 'button', '前往校準'), step: 'dashboard', note: '快速上手第一步真的導到校準頁' },
+  { key: key('dashboard', 'button', '到講稿頁'), step: 'dashboard', note: '快速上手第二步真的導到講稿頁' },
+  { key: key('dashboard', 'button', '試跑提詞'), step: 'dashboard', note: '快速上手第三步真的把浮層開起來' },
   { key: idKey('dashboard', 'demo-script'), step: 'dashboard', note: '沒有講稿時,範例稿鈕真的建出講稿、開起浮層,並導到講稿頁' },
   // 第三輪:總覽的「最近的講稿」最多只列 3 則,原本沒有任何出口到全部的稿。
   { key: idKey('dashboard', 'scripts-see-all'), step: 'dashboard', note: '「查看全部」真的導到講稿頁(更早的講稿原本在 UI 裡沒有出口)' },
   { key: key('dashboard', 'button', '提詞'), step: 'dashboard', note: '列表其他講稿的提詞鈕' },
-  { key: idKey('dashboard', 'preflight-compact'), step: 'dashboard', note: '準備度橫幅按下去真的到設定頁' },
-  // 首次上手卡的三步(建稿/校準/試一次)。三顆鈕指向**三個不同的頁面**,
-  // 而它們的文案會隨進度改變(標題、icon、done/blocked 狀態),所以用
-  // data-effect-id 固定身分。探針驗的是「三顆鈕真的導到三個不同頁」。
+  // 這裡原本還有五筆準備度卡片(總覽的準備度橫幅 + 設定頁的展開/重查/複製/
+  // 動作/忽略)。那一整套「先檢查 Ollama 與模型再開始」的前置檢查已經移除
+  // (PreflightCard.tsx 與 lib/preflight.ts 都不在了),所以 dashboard|id:preflight-compact
+  // 與 settings|id:preflight-* 都不會再被列舉到。留著它們的症狀是 probe-not-found
+  // —— 而那一種紅燈最容易被誤讀成「有人把準備度卡片刪掉了」。
   //
-  // key 的前綴是 **onboarding** 而不是 dashboard:卡片宣告了
-  // data-effect-scope="onboarding",而列舉端對有 scope 的元件一律以 scope 為準
-  // (同一個元件同時出現在總覽與設定頁時,才不會被算成兩顆控制項)。
-  { key: idKey('onboarding', 'onboarding-step'), step: 'dashboard', note: '三顆上手步驟各自導到不同頁' },
-  // 校準提醒(卡片底部的一行,只在「還沒校準」且卡片還沒收合時渲染)。
-  // 它承接了被移除的「開始三部曲」裡唯一不是步驟的那件事。
-  { key: idKey('onboarding', 'onboarding-calibration'), step: 'dashboard', note: '校準提醒那一行真的導到校準頁' },
-  // 完整的準備度卡片只在設定頁(full 形態);總覽頁是另一顆 compact。
-  // 上一版這裡四個都寫 dashboard —— 探針與登記表各自說得通,只是它們在講
-  // 不同的東西,而那種錯法不會自己浮出來。
-  { key: idKey('settings', 'preflight-toggle'), step: 'settings', note: '展開後真的列出每一項' },
-  { key: idKey('settings', 'preflight-recheck'), step: 'settings', note: '重查:重跑金鑰讀取與 Ollama 探測(mock 的 /api/tags 計數必須增加)。標籤會在「重查/檢查中」之間擺,所以用穩定 id 當身分' },
-  { key: idKey('settings', 'preflight-copy'), step: 'settings', note: '複製指令,剪貼簿真的拿到那段指令(以稽核橋製造「有指令可複製」的狀態)' },
-  { key: idKey('settings', 'preflight-action'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.BROWSER_ENGINE, reason: '這一族包含「下載 Ollama」(會叫出外部瀏覽器)與「前往設定」;導航類由 dashboard 其他卡片與 preflight-compact 覆蓋' } },
-  { key: idKey('settings', 'preflight-dismiss'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.BROWSER_ENGINE, reason: '只出現在非擋路項目上,效果是把偏好寫進 localStorage;本機啟動時 OCR 與 Ollama 都可能缺席' } },
+  // 其中兩筆原本是豁免(「下載 Ollama」會叫出外部瀏覽器、忽略鈕寫 localStorage)。
+  // 豁免的理由(以及它們服務的 localStorage 鍵 ai-tp.preflight.dismissed)仍留在
+  // 下面「重設一次性提示」那一筆裡 —— 那個鍵還是可能存在於舊使用者的機器上,
+  // 而清掉它正是那顆鈕的工作。
   // 「重設一次性提示」:它是上一個豁免的下游出口 —— 忽略清單與錄影倒數偏好
   // 原本都是單向門(關閉點長在提示自己身上),這顆鈕是唯一的回頭路。
   // 探針會先自己寫兩個真實的鍵再按(乾淨 profile 上没有東西可重設,
@@ -311,58 +277,21 @@ export const CONTROLS = [
   { key: key('scripts', 'button', '關閉'), step: 'scripts', note: '預覽 modal 的次要關閉鈕' },
   { key: idKey('scripts', 'script-body'), step: 'scripts', note: '編輯器內容真的寫進 IndexedDB(逐字稿→講稿的回流也靠它)' },
 
-  // ───────────── 錄音轉錄 ─────────────
-  { key: key('record', 'label:checkbox', '我的麥克風'), step: 'record', note: '勾選狀態真的改變收音來源(以「停止後報告的來源」為證據)' },
-  { key: key('record', 'label:checkbox', '系統音訊（對方）'), step: 'record', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '系統音訊走 getDisplayMedia,需要實體桌面與可選視窗;本輪只驗麥克風那條' } },
-  { key: key('record', 'input:text', '會議名稱'), step: 'record', note: '輸入的名稱真的成為存檔的標題' },
-  { key: key('record', 'button', '開始聆聽'), step: 'record', note: '真的開始收訊、逐字稿出現辨識結果' },
-  { key: key('record', 'button', '停止並儲存'), step: 'record', note: 'sessions 真的多一筆且段落非空' },
   /**
-   * 會後報告卡的關閉鈕。
+   * ───────────── 這裡原本是「錄音轉錄」與「面試練習」兩整段登記 ─────────────
    *
-   * 它的可及名稱是**會變的**:aria-label 寫「關閉這份報告」,而列舉端對按鈕
-   * 優先取可見文字(「關閉」),所以登記成名稱時它是 `record|button|關閉` ——
-   * 而那個字串太通用,一旦頁面上多一顆同名的「關閉」就會指錯對象。
-   * 用 data-effect-id 當身分,與 ConfirmDialog 的 confirm-ok/cancel 同一個理由。
-   */
-  { key: idKey('record', 'report-close'), step: 'record', note: '會後報告卡真的消失' },
-  /**
-   * 「開始聆聽」的啟動中外觀(同一顆鈕的 disabled 面)。
+   * 共 23 筆,連同它們的 step(record / practice)一起移除,因為那兩個頁面
+   * 已經不在產品裡 —— 錄音、雙軌逐字稿、AI 摘要、行動清單、出題與評分
+   * 全部沒有呼叫端。
    *
-   * 這個狀態**真的會出現**:getUserMedia / Whisper 載入要時間,而按下去之後
-   * 到錄音開始之間就是這個文案。它與「開始聆聽」共用同一個行為。
+   * 為什麼非刪不可:登記表的另一半意義是「這顆控制項應該被驗」。留著這 23 筆,
+   * 對帳會在探針端報 probe-not-found(探針在對不存在的東西斷言)而紅燈;
+   * 若連探針也一起留著,紅的會是「按鈕找不到」——兩種都在講一件已經不成立的事。
+   *
+   * 被移除的那幾條裡有兩條豁免寫得很好(系統音訊的 REAL_DESKTOP、「朗讀題目」的
+   * BROWSER_ENGINE),它們的教訓留在這裡:豁免必須說明「為什麼量不到」,
+   * 而那兩條的答案(需要實體桌面 / 發音來自作業系統)現在任何一條都不適用了。
    */
-  { key: key('record', 'button', '啟動中…'), step: 'record', exempt: { category: EXEMPT_CATEGORY.SAME_CONTROL, reason: '與「開始聆聽」同一顆鈕的啟動中外觀(disabled);行為由那一條驗' } },
-  { key: idKey('record', 'session-row'), step: 'record', note: '展開真的顯示逐字稿明細' },
-  // 「複製行動清單」:它的文案是使用者自己取的會議標題(每一列都不同),
-  // 用文字當身分會讓每一列變成一顆控制項。用穩定 id。
-  // 探針驗的是「剪貼簿真的拿到那份清單」—— 並且順便斷言清單裡**沒有逐字稿**。
-  { key: idKey('record', 'copy-action-list'), step: 'record', note: '剪貼簿真的拿到可貼上的行動清單(且不含逐字稿)' },
-  { key: key('record', 'button', 'AI 摘要'), step: 'record', note: '摘要真的寫進 sessions.summary 並渲染重點' },
-  { key: key('record', 'button', '重新摘要'), step: 'record', note: '已有摘要時的重跑' },
-  { key: key('record', 'button', '存成講稿'), step: 'record', note: 'scripts 真的 +1 且只含我方發言' },
-  { key: key('record', 'button', '匯出'), step: 'record', exempt: { category: EXEMPT_CATEGORY.NATIVE_DIALOG, reason: '存檔對話框是作業系統的;寫檔本身由 e2e/backup.spec.ts 以真實檔案覆蓋' } },
-  // 第三輪:歷史清單原本寫死 15 筆 —— 第 16 場以後的會議在 UI 裡根本到不了
-  // (而總覽頁的「會議場數」用 count() 說著另一個數字)。
-  { key: idKey('record', 'history-more'), step: 'record', note: '「再載入」真的把超過一頁的舊會議帶進清單(種子 16 場:15 列 → 更多列)' },
-  { key: key('record', 'button', '刪除這場會議紀錄'), step: 'record', note: '確認後 sessions 真的 -1' },
-
-  // ───────────── 面試練習 ─────────────
-  { key: key('practice', 'input:text', '職位或情境'), step: 'practice', note: '輸入的職稱真的進了練習紀錄' },
-  { key: idKey('practice', 'practice-type'), step: 'practice', note: '練習類型按鈕:選中的類型真的用於出題' },
-  { key: idKey('practice', 'practice-count'), step: 'practice', note: '題數按鈕:真的產出對應題數' },
-  { key: key('practice', 'button', '開始練習'), step: 'practice', note: '走完 AI 出題 → 進入 run phase、題目非空' },
-  { key: idKey('practice', 'practice-row'), step: 'practice', note: '載入歷史紀錄,逐題內容回到畫面' },
-  { key: key('practice', 'button', '刪除這次練習紀錄'), step: 'practice', note: '確認後 practiceRuns 真的 -1' },
-  { key: key('practice', 'button', '結束練習'), step: 'practice', note: '回到 setup phase,紀錄保留' },
-  { key: key('practice', 'button', '朗讀題目'), step: 'practice', exempt: { category: EXEMPT_CATEGORY.BROWSER_ENGINE, reason: 'Web Speech API 的發音由作業系統語音引擎提供,headless 沒有可觀察的輸出' } },
-  // 第三輪:與 record 的 history-more 同一條規則(原本寫死 10 筆)。
-  { key: idKey('practice', 'history-more'), step: 'practice', note: '「再載入」真的把超過一頁的舊練習帶進清單(種子 11 次:10 列 → 更多列)' },
-  { key: key('practice', 'button', '開始回答'), step: 'practice', note: '真的開始收音、逐字稿出現在畫面上' },
-  { key: key('practice', 'button', '完成回答，取得反饋'), step: 'practice', note: '走完 STT + AI 評分,分數真的渲染' },
-  { key: key('practice', 'button', '下一題'), step: 'practice', note: '題號真的前進' },
-  { key: key('practice', 'button', '查看總評'), step: 'practice', note: '最後一題按下後進入 done、總評文字非空' },
-  { key: key('practice', 'button', '再練一輪'), step: 'practice', note: '回到 setup phase' },
 
   // ───────────── 個人化校準 ─────────────
   { key: key('calibration', 'input:number', '瞳距(IPD),單位毫米'), step: 'calibration', note: '改 IPD 真的改變推導出的視距' },
@@ -380,28 +309,31 @@ export const CONTROLS = [
   { key: key('calibration', 'button', '回上一步'), step: 'calibration', note: '真的退回上一個 step' },
 
   // ───────────── 設定 ─────────────
-  // 頁首的區塊目錄(九顆 chip)。九顆共用一個 data-effect-id:它們的效果是
-  // 同一種(捲到對應區塊),逐顆登記會產生九筆只差區塊名的登記項,而區塊
-  // 一增減就要改九行 —— 那種登記表最後只會被抄成一份沒有意義的清單。
+  // 頁首的區塊目錄(七顆 chip)。七顆共用一個 data-effect-id:它們的效果是
+  // 同一種(捲到對應區塊),逐顆登記會產生七筆只差區塊名的登記項,而區塊
+  // 一增減就要改七行 —— 那種登記表最後只會被抄成一份沒有意義的清單。
   { key: idKey('settings', 'settings-toc'), step: 'settings', note: '目錄的區塊鈕按下去真的捲到那一區(主區的捲動位置改變)' },
-  { key: idKey('settings', 'provider'), step: 'settings', note: 'AI 供應商切換真的寫進 settings.ai.provider' },
   { key: idKey('settings', 'stt-engine'), step: 'settings', note: '辨識引擎切換真的寫進 settings.stt.engine' },
-  { key: idKey('settings', 'scene'), step: 'settings', note: '場景按鈕真的寫進 scenario.activeScene' },
-  { key: idKey('settings', 'panic-mode'), step: 'settings', note: 'Panic framing 真的寫進 scenario.panicMode' },
+  // 這裡原本還有三筆:AI 供應商(settings|id:provider)、情境按鈕(scene)與
+  // Panic framing(panic-mode)。三者都是「AI 助理」那一區的控制項,而那一區
+  // 已經隨 LLM 路徑整條移除 —— 供應商概念本身也不在了。
   // 「複製診斷報告」。同一顆鈕在有報告時是「複製診斷報告」、沒有時是 disabled,
-  // 但那與 preflight-* 的 disabled 面同一類,不需要單獨一筆。
+  // 而那與「儲存/已儲存」的 disabled 面同一類,不需要單獨一筆。
   // 探針驗的是「剪貼簿真的拿到報告」並且「報告裡沒有敏感欄位」。
   { key: idKey('settings', 'copy-diagnostics'), step: 'settings', note: '剪貼簿真的拿到診斷報告,且報告不含金鑰與逐字稿' },
   // 「回報問題」。效果是**開啟系統瀏覽器** + 把報告放進剪貼簿 ——
-  // 前者 headless 攔不到(與 preflight-action 的「下載 Ollama」同一類),
+  // 前者 headless 攔不到(與「開啟記錄資料夾」同一類),
   // 後者不是本 App 的邏輯。這一顆真正會出錯的部分是 **URL 的內容**
   // (長度上限、不含自由文字、預填摘要),而那由 shared/observability 的
   // buildIssueUrl 單元測試覆蓋 —— 探針在這裡只能重驗一次已經被單測殺住的事。
-  { key: idKey('settings', 'report-issue'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.BROWSER_ENGINE, reason: '開啟系統瀏覽器(headless 攔不到)+ 剪貼簿;URL 的內容由 shared/observability 的單元測試覆蓋' } },
+  // 理由在 2026-10-17 改寫:原本寫「剪貼簿由作業系統提供,不是本 App 的邏輯」——
+  // 而那一句現在已知是假的。寫入是**我們自己的權限 handler** 在管的,而它一度
+  // 把 clipboard-sanitized-write 一起拒掉(三顆複製鈕全滅,見 permissions.ts)。
+  // 仍然不能在這支稽核裡量:這顆鈕同時會開系統瀏覽器(headless 攔不到)。
+  { key: idKey('settings', 'report-issue'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.BROWSER_ENGINE, reason: '開啟系統瀏覽器(headless 攔不到);剪貼簿那一半由 e2e/clipboard-copy.spec.ts 真實點擊、讀回內容驗;URL 的內容由 shared/observability 的單元測試覆蓋' } },
   /**
    * 「刪除所有本機資料」(設定 → 疑難排解)。
-   *
-   * 它是**不可逆的全毀**:按下去會清掉講稿/會議/練習/設定/金鑰/模型快取,
+   * *   它是**不可逆的全毀**:按下去會清掉講稿/設定/介面偏好/金鑰/日誌/模型快取,
    * 然後 `app.relaunch()`。掛在稽核裡跑的話:
    *   1. 稽核視窗會在斷言到之前消失(探針沒有東西可以量);
    *   2. 它會把後續每一步的**種子資料**一起刪掉 —— 於是後面十幾條探針
@@ -413,12 +345,12 @@ export const CONTROLS = [
    * 兩者都逐項比對 shared/localData 的清單,所以「說明文字說會刪、其實沒刪」會紅。
    */
   { key: idKey('settings', 'delete-all-data'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.DESTRUCTIVE_WINDOW, reason: '清光所有資料後 app.relaunch();會終止稽核視窗並刪掉後續探針的種子資料。行為由 localData / wipeLocalData 兩個單元測試覆蓋' } },
-  { key: key('settings', 'button', '測試連線'), step: 'settings', note: '連線失敗時真的跳錯誤 toast,連得上時不跳' },
   // 鍵名要跟畫面上的字一樣:「分享前模擬測試」。
   // 上一版寫成「模擬分享畫面」—— 而列舉端永遠不會產生那個字串,
   // 於是這一筆登記從未對應到任何東西(它不報錯,只是安靜地什麼也沒覆蓋)。
-  // 現在假裝置軍提供了可選的主畫面來源,它從 exempt 變成真的量得到。
-  { key: key('settings', 'button', '分享前模擬測試'), step: 'settings', note: '畫面真的多出一張擷取縮圖(以假裝置的 --auto-select-desktop-capture-source)' },
+  // 它量得到的原因不是假裝置:主程序自己呼叫 desktopCapturer.getSources(見
+  // src/main/ipc.ts),不經過 renderer 的螢幕擷取權限,所以 headless 也拿得到畫面。
+  { key: key('settings', 'button', '分享前模擬測試'), step: 'settings', note: '畫面真的多出一張擷取縮圖(由主程序的 desktopCapturer 直接截圖)' },
   { key: key('settings', 'button', '重新校準'), step: 'settings', note: '導航到校準頁' },
   { key: key('settings', 'button', '開始校準'), step: 'settings', note: '導航到校準頁' },
   { key: key('settings', 'button', '開啟記錄資料夾'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.DESTRUCTIVE_WINDOW, reason: '會叫出作業系統的檔案總管' } },
@@ -430,7 +362,7 @@ export const CONTROLS = [
   // 六個滑桿各驗一次(方向鍵一步 → 資料層跟著動)。
   { key: key('settings', 'input:range', '藥丸大小'), step: 'settings', note: '拖動真的寫進 overlay.pillScale' },
   { key: key('settings', 'input:range', '字體大小'), step: 'settings', note: '拖動真的寫進 overlay.fontSize' },
-  { key: key('settings', 'input:range', '滾動速度'), step: 'settings', note: '拖動真的寫進 overlay.speed' },
+  { key: key('settings', 'input:range', '滾動速度'), step: 'settings', note: '拖動真的寫進 overlay.paceCpm(字/分)' },
   { key: key('settings', 'input:range', '語速倍率'), step: 'settings', note: '拖動真的寫進 overlay.rate' },
   { key: key('settings', 'input:range', '行距'), step: 'settings', note: '拖動真的寫進 overlay.lineHeight' },
   { key: key('settings', 'input:range', '不透明度'), step: 'settings', note: '拖動真的寫進 overlay.opacity' },
@@ -439,26 +371,24 @@ export const CONTROLS = [
   { key: key('settings', 'button', '重點要點'), step: 'settings', note: '同上,bullet(浮層的上下一個重點只在這個模式存在)' },
   { key: key('settings', 'button', '逐詞高亮'), step: 'settings', note: '同上,karaoke' },
 
-  // ── 設定頁:兩組 API 欄位 + Ollama 模型選單 ──
-  // 六個欄位的可及名稱兩兩相同(一組雲端辨識、一組 AI 助理),
-  // 所以以 data-effect-id 當身分 —— 用名稱的話 `.first()` 永遠拿到前一組,
+  // ── 設定頁:雲端辨識的三個欄位 ──
+  // 以 data-effect-id 當身分,而不是可及名稱:「API Key」與「模型」這兩個字
+  // 在畫面上出現過不只一次,用名稱的話 `.first()` 永遠拿到前一組,
   // 而那種錯誤會把一顆好的控制項記成壞的(實際發生過)。
   { key: idKey('settings', 'stt-base-url'), step: 'settings', note: '寫進 stt.cloud.baseUrl' },
   { key: idKey('settings', 'stt-model'), step: 'settings', note: '寫進 stt.cloud.model' },
   { key: idKey('settings', 'stt-api-key'), step: 'settings', note: '金鑰寫進作業系統安全儲存(sttApiKey)' },
-  { key: idKey('settings', 'ai-base-url'), step: 'settings', note: '寫進 ai.openaiCompatible.baseUrl' },
-  { key: idKey('settings', 'ai-model'), step: 'settings', note: '寫進 ai.openaiCompatible.model' },
-  { key: idKey('settings', 'ai-api-key'), step: 'settings', note: '金鑰寫進作業系統安全儲存(apiKey)' },
-  { key: idKey('settings', 'ollama-model'), step: 'settings', note: '選了真的寫進 ai.ollama.model(測試連線成功後才會渲染)' },
-  // 這一筆是被**負向驗證**抓出來的:探針寫了十幾輪,但登記表一直漏了它。
-  // 舊的 no-effect-probe 規則寫著「沒有探針才算漏」,所以它在報告裡
-  // 一直是一顆「已驗證、卻沒有任何說明」的控制項。規則改嚴之後它立刻變紅。
-  { key: key('settings', 'input:text', 'Ollama 位址'), step: 'settings', note: '寫進 ai.ollama.baseUrl(後面整條本地 AI 路徑都靠它)' },
+  // 這裡原本還有 AI 助理那一組(ai-base-url / ai-model / ai-api-key /
+  // ollama-model 以及「Ollama 位址」欄位)。雲端辨識那一組留著,因為語音跟讀
+  // 仍然可以走 OpenAI 相容端點;AI 助理那一組整個區塊不見了,
+  // 同一組欄位名(「Ollama 位址」「API Key」)在畫面上已經沒有第二份,
+  // 因此上一段「兩組欄位名稱相同所以要用 id」的理由也只剩下一半 —— id 仍然留著,
+  // 因為它是穩定的身分,而名稱不是。
 
-  // ── 設定頁:六個熱鍵下拉 ──
+  // ── 設定頁:五個熱鍵下拉 + 兩個辨識下拉 ──
+  // (原本是六個熱鍵:第六個是 Panic 救援的 Alt+P,隨 AI 救援整條移除。)
   { key: key('settings', 'select', '顯示 / 隱藏浮層'), step: 'settings', note: '寫進 hotkeys.toggleOverlay' },
   { key: key('settings', 'select', '隱藏浮層'), step: 'settings', note: '寫進 hotkeys.hideOverlay' },
-  { key: key('settings', 'select', 'Panic 救援'), step: 'settings', note: '寫進 hotkeys.panicRescue' },
   { key: key('settings', 'select', '播放 / 暫停'), step: 'settings', note: '寫進 hotkeys.playPause' },
   { key: key('settings', 'select', '加快語速'), step: 'settings', note: '寫進 hotkeys.speedUp' },
   { key: key('settings', 'select', '減慢語速'), step: 'settings', note: '寫進 hotkeys.speedDown' },
@@ -479,7 +409,7 @@ export const CONTROLS = [
   // 所以誠實地登記它,並寫明它為什麼在這個環境裡不必有探針。
   { key: idKey('hotkeys', 'hotkey-conflict'), step: 'dashboard', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '只在真的有熱鍵被別的程式占用時才渲染(同一台機器連跑兩次稽核結果不同)。要量它必須先自己占用同一組全域熱鍵,那是量測端做文章;它的行為(導航到設定頁)由 audit-states 的 A7 那一格驗(那裡有熱鍵衝突的稽核橋)' } },
 
-  // ───────────── 更新待安裝橫幅(App 層,六個頁面共用) ─────────────
+  // ───────────── 更新待安裝橫幅(App 層,四個頁面共用) ─────────────
   //
   // 這一組的登記事先要回答一個問題:「已下載更新」在稽核環境裡**永遠不會**
   // 自然出現(要真的下載一個更新),所以這兩顆鈿從來沒有被列舉過 ——
@@ -491,7 +421,7 @@ export const CONTROLS = [
   //                     所以誠實地豁免(分類是「會終止稽核視窗本身」那一類)
   //   update-dismiss  : 「稍後」真的把橫幅收掉,而且換頁之後仍是關閉的
   //                     (換頁那一步同時證明它不是設定頁專屬的)
-  // 兩顆共用 scope="update" —— 沒有它的話六個頁面會各算成一顆,那是假的。
+  // 兩顆共用 scope="update" —— 沒有它的話四個頁面會各算成一顆,那是假的。
   { key: idKey('update', 'update-banner'), step: 'update', exempt: { category: EXEMPT_CATEGORY.DESTRUCTIVE_WINDOW, reason: '「重新啟動以更新」會 app.relaunch()+quit —— 它會終止稽核視窗本身,所以不能按;同一顆橫幅的「真的會出現、而且出現在非設定頁」由 update-dismiss 那條一起量(橫幅沒渲染時那顆鈕按不到,是同一個失效)' } },
   { key: idKey('update', 'update-dismiss'), step: 'update', note: '「稍後」真的把橫幅收掉,而且換頁之後仍是關閉的(證明它不是設定頁專屬)' },
   // 「稍後」之後的側欄復原入口:dismissed 時橫幅消失,但「已下載更新」這個事實
@@ -505,18 +435,17 @@ export const CONTROLS = [
   { key: key('overlay', 'button', '暫停'), step: 'overlay', note: '捲動位置真的停住' },
   { key: key('overlay', 'button', '收合成藥丸'), step: 'overlay', note: 'surface 真的變 pill 且設定寫入' },
   { key: key('overlay', 'button', '展開完整面板'), step: 'overlay', note: 'surface 真的回到 expanded' },
-  { key: key('overlay', 'button', '速度 +'), step: 'overlay', note: 'overlay.speed 真的 +10' },
-  { key: key('overlay', 'button', '速度 -'), step: 'overlay', note: 'overlay.speed 真的 -10' },
+  { key: key('overlay', 'button', '速度 +'), step: 'overlay', note: 'overlay.paceCpm 真的 +20 字/分' },
+  { key: key('overlay', 'button', '速度 -'), step: 'overlay', note: 'overlay.paceCpm 真的 -20 字/分' },
   { key: key('overlay', 'button', '模式'), step: 'overlay', note: 'overlay.displayMode 真的切換' },
   { key: key('overlay', 'button', 'A+'), step: 'overlay', note: 'overlay.fontSize 真的變大(鈕上文字是 A+;title 是「字體放大」)' },
   { key: key('overlay', 'button', 'A-'), step: 'overlay', note: 'overlay.fontSize 真的變小' },
-  { key: key('overlay', 'button', 'Panic 救援'), step: 'overlay', note: '離線模板卡真的出現在浮層裡' },
 
   // ───────────── 對話框 / toast / 崩潰 ─────────────
   { key: idKey('dialog', 'confirm-ok'), step: 'dialogs', note: '確認鈕真的執行破壞性操作' },
   { key: idKey('dialog', 'confirm-cancel'), step: 'dialogs', note: '取消鈕必須完全不改變資料(負向斷言)' },
   { key: key('toast', 'button', '關閉通知'), step: 'toast', note: 'toast 真的被移除' },
-  // 可行動錯誤的按鈕(「前往設定」/「下載 Ollama」…)。它的**名稱會變**
+  // 可行動錯誤的按鈕(「前往設定」…)。它的**名稱會變**
   // —— 同一顆鈕依錯誤碼顯示不同的 label —— 所以必須用 data-effect-id。
   // 探針驗的是「按下去真的換頁」而不是「按下去沒有反應」。
   { key: idKey('toast', 'toast-action'), step: 'toast', note: '錯誤 toast 的行動按鈕真的導到那一頁' },
@@ -524,11 +453,11 @@ export const CONTROLS = [
   { key: key('crash', 'button', '複製錯誤詳細資料'), step: 'crash', note: '剪貼簿真的拿到診斷內容' },
   { key: key('crash', 'button', '開啟記錄資料夾'), step: 'crash', exempt: { category: EXEMPT_CATEGORY.DESTRUCTIVE_WINDOW, reason: '會叫出作業系統的檔案總管' } },
 
-  // ───────────── 側欄導航(六頁) ─────────────
+  // ───────────── 側欄導航(四頁) ─────────────
+  // 這一組必須與 App.tsx 的 NAV 陣列逐項相同:側欄是 nav|button|<label> 的
+  // 身分來源,少一筆就是「有一個頁面沒有探針」,多一筆就是 probe-not-found。
   { key: key('nav', 'button', '總覽'), step: 'nav', note: 'hash 與 main 內容都真的換了' },
   { key: key('nav', 'button', '提詞講稿'), step: 'nav', note: '同上' },
-  { key: key('nav', 'button', '錄音轉錄'), step: 'nav', note: '同上' },
-  { key: key('nav', 'button', '面試練習'), step: 'nav', note: '同上' },
   { key: key('nav', 'button', '個人化校準'), step: 'nav', note: '同上' },
   { key: key('nav', 'button', '設定'), step: 'nav', note: '同上' },
 
@@ -567,22 +496,16 @@ export const CONTROLS = [
   { key: key('overlay', 'button', '螢幕擷取隱形'), step: 'overlay', note: 'overlay.captureProtected 真的翻轉' },
   { key: key('overlay', 'button', '滑鼠穿透'), step: 'overlay', note: 'overlay.clickThrough 真的翻轉' },
   { key: key('overlay', 'button', '浮層置中'), step: 'overlay', note: '視窗 bounds 真的回到螢幕中央' },
-  { key: key('overlay', 'button', '開啟「該你說話了」提示'), step: 'overlay', note: '按下真的把 overlay.turnYield 打開' },
   /**
-   * 即時教練的靜音控制。
+   * 這裡原本還有六筆:「開啟/關閉『該你說話了』提示」(overlay.turnYield)、
+   * 「開啟即時教練」與它的已開啟外觀(overlay.coaching)、以及教練提示條的
+   * 靜音與恢復兩顆(coaching-mute / coaching-unmute)。
    *
-   * 兩顆都要登記,因為它們是**互補**的:靜音鈕只在提示條出現時存在,
-   * 取消靜音鈕只在「本場已靜默 N 種」時存在。少登記任何一顆,
-   * 「使用者能不能把提示關掉、又能不能找回來」就有一半永遠沒有人驗。
-   *
-   * 用 data-effect-id 而不是 title:提示條的文字是教練建議本身
-   * (每一則建議不同),「本場已靜默:…」則會列出靜默了哪幾種。
+   * 那兩組開關與整條即時教練(語速過快 / 填充詞 / 冷場 / 打斷)都不在產品裡了。
+   * 它們原本是這裡寫得最用力的兩段登記——尤其是「兩顆互補、少登記一顆就
+   * 有一半永遠沒有人驗」那段推理——但推理服務的是已經不存在的東西,
+   * 留著只會讓對帳兩邊同時紅。
    */
-  { key: idKey('overlay', 'coaching-mute'), step: 'overlay', note: '按下真的讓這一種提示不再出現(本場內)' },
-  { key: idKey('overlay', 'coaching-unmute'), step: 'overlay', note: '恢復全部真的讓「已靜默」列消失' },
-  { key: key('overlay', 'button', '關閉「該你說話了」提示'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.SAME_CONTROL, reason: '同一顆開關的「已開啟」外觀;行為由「開啟…」那條驗' } },
-  { key: key('overlay', 'button', '開啟即時教練'), step: 'overlay', note: '按下真的把 overlay.coaching 打開' },
-  { key: key('overlay', 'button', '即時教練開啟中'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.SAME_CONTROL, reason: '同一顆開關的「已開啟」外觀;行為由「開啟即時教練」那條驗' } },
   { key: key('overlay', 'button', '語音跟讀'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '跟讀需要本地 Whisper 模型 + 真麥克風才能判斷「唸到哪」' } },
   { key: key('overlay', 'button', '語速 +'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '語速基準來自個人校準(需要 Whisper 量出語速),未校準時按鈕停用' } },
   { key: key('overlay', 'button', '語速 -'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '同上' } }
@@ -620,8 +543,8 @@ export function ENUMERATE({ pageId, scope }) {
   /**
    * title 的收斂規則。**必須與 audit 端點擊時的比對規則一模一樣** ——
    * 兩邊不一致的症狀是:對帳說某顆控制項有登記,而點擊卻點到另一顆
-   * (實際發生過:浮層的「關閉(浮層)」被 `startsWith('關閉')` 誤配到
-   * 「關閉『該你說話了』提示」,於是量到的「按了關閉但浮層還在」是假的)。
+   * (實際發生過:浮層的「關閉(浮層)」被 `startsWith('關閉')` 誤配到另一顆
+   * 名字也以「關閉」開頭的鈕,於是量到的「按了關閉但浮層還在」是假的)。
    */
   const cutTitle = (title) => {
     const cut = title.split(/[（(:：]/)[0].trim()
@@ -655,13 +578,13 @@ export function ENUMERATE({ pageId, scope }) {
   /**
    * 可及名稱。
    *
-   * 工具列的 title 帶著捷徑與狀態(「暫停(空白鍵)」、「Panic 救援(Alt+P)」、
+   * 工具列的 title 帶著捷徑與狀態(「暫停(空白鍵)」、
    * 「語速 -（1×＝你的個人語速 240 字/分）」)——那些字串一變,key 就跟著變,
    * 於是覆蓋率永遠對不上。所以**只對來自 title 的名稱**做一次收斂:
    * 在第一個括號或冒號處切斷。
    *
    * 只處理 title 的理由:那是唯一一個「作者會把補充說明寫進去」的欄位。
-   * textContent 與 aria-label 是內容本身(「會議中斷/卡詞」、「關閉通知」),
+   * textContent 與 aria-label 是內容本身(「關閉通知」、「開始提詞」),
    * 在那裡切字會把不同的控制項壓成同一個 key。
    */
   const nameOf = (el) => {
@@ -670,7 +593,7 @@ export function ENUMERATE({ pageId, scope }) {
     const aria = norm(el.getAttribute('aria-label'))
     /**
      * <select> 的 textContent 是**所有選項的文字串在一起**。
-     * 先前的規則(文字優先)會把六個熱鍵下拉變成
+     * 先前的規則(文字優先)會把五個熱鍵下拉變成
      * `settings|select|Ctrl+Alt+TCtrl+Alt+PCtrl+Shift+SpaceCtrl+Alt+0` —— 一個
      * 既讀不懂、又會隨選項清單變動的字串,而那正是本檔開頭說要避免的漂移。
      * 有 aria-label 的下拉一律用它;沒有的話退回 title,再退回目前選中的選項。
@@ -721,9 +644,9 @@ export function ENUMERATE({ pageId, scope }) {
   /**
    * 控制項的歸屬範圍。
    *
-   * 側欄、toast、準備度卡片是**跨頁面的同一個元件**(PreflightCard 同時出現在
-   * 總覽與設定頁;側欄每一頁都有)。以「你現在在哪一頁」當 key 的話,同一顆
-   * 控制項會在六個頁面上被算成六顆 —— 覆蓋率會出現 42 筆假的「沒有探針」,
+   * 側欄與 toast 是**跨頁面的同一個元件**(側欄每一頁都有;toast 疊在任何
+   * 頁面上)。以「你現在在哪一頁」當 key 的話,同一顆
+   * 控制項會在四個頁面上被算成四顆 —— 覆蓋率會出現十幾筆假的「沒有探針」,
    * 而真正的缺口會埋在裡面看不出來。
    * 有 data-effect-scope 的祖先時,範圍以它為準(元件作者明確說「我跟頁面無關」)。
    */

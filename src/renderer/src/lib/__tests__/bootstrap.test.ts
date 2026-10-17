@@ -41,7 +41,7 @@ function fakeInfo(over: Partial<Pick<AppInfo, 'audit' | 'e2eEnv'>> = {}): AppInf
     audit: false,
     hotkeyConflicts: [],
     updateInfo: null,
-    e2eEnv: { mic: 'ok', ollama: 'ok' },
+    e2eEnv: { mic: 'ok' },
     ...over
   } as AppInfo
 }
@@ -91,7 +91,7 @@ describe('renderer bootstrap', () => {
     expect(micWasPatchedAtMount).toBe(false)
     expect(md.getUserMedia).toBe(original)
 
-    info.resolve(fakeInfo({ audit: true, e2eEnv: { mic: 'denied', ollama: 'ok' } }))
+    info.resolve(fakeInfo({ audit: true, e2eEnv: { mic: 'denied' } }))
     const result = await boot
 
     expect(result.applied).toContain('getUserMedia → NotAllowedError')

@@ -13,9 +13,7 @@ import {
   mergeLoadedSettings,
   saveSettingsThrottled,
   writeSettingsFileAtomic
-} from '../settings'
-import { adaptiveRescueTimeout } from '../context-engine/rescueAdaptation'
-
+} from '../settings'
 // 第十輪的測試要走真的 saveSettings/loadSettings —— 它們經 electron 的
 // app.getPath('userData') 定位。vi.hoisted:factory 會被提升到 const 之前,
 // 共用的目錄必須在提升階段就存在(closePromptRace.test 是同一個解法)。
@@ -65,9 +63,25 @@ describe('mergeLoadedSettings', () => {
     expect(() => mergeLoadedSettings('{ not json')).toThrow()
   })
 
+  /**
+   * 語速的格線不變式在**載入**時修一次。
+   *
+   * 舊版把校準量到的任意整數(例如 470)直接寫進 overlay.paceCpm,而設定頁
+   * 那支滑桿是 min=60 / step=20 —— Chromium 會把非格點的 DOM value 吸附成
+   * 480,讀數卻仍是 470(實測:按「←」讀數還變大)。落盤值讀回來時修掉,
+   * 之後所有寫入端都只產生格點值(見 shared/scrollPace.ts 的 snapPace)。
+   */
+  it('非格點的語速在載入時吸附到滑桿格線(舊版落盤值)', () => {
+    expect(mergeLoadedSettings(JSON.stringify({ overlay: { paceCpm: 470 } })).overlay.paceCpm).toBe(480)
+    expect(mergeLoadedSettings(JSON.stringify({ overlay: { paceCpm: 469 } })).overlay.paceCpm).toBe(460)
+    // 已經是格點的值不動(開箱預設、以及使用者自己拖出來的值)
+    expect(mergeLoadedSettings(JSON.stringify({ overlay: { paceCpm: 240 } })).overlay.paceCpm).toBe(240)
+    expect(mergeLoadedSettings('{}').overlay.paceCpm).toBe(DEFAULT_SETTINGS.overlay.paceCpm)
+  })
+
   it('深層欄位(main 用 deepMerge)不會整顆被覆蓋', () => {
-    const loaded = mergeLoadedSettings(JSON.stringify({ hotkeys: { panicRescue: 'F9' } }))
-    expect(loaded.hotkeys.panicRescue).toBe('F9')
+    const loaded = mergeLoadedSettings(JSON.stringify({ hotkeys: { speedUp: 'F9' } }))
+    expect(loaded.hotkeys.speedUp).toBe('F9')
     // 同一層的其他熱鍵要保留預設值,不能因為 patch 只帶一個欄位就整層換掉
     expect(loaded.hotkeys.toggleOverlay).toBe(DEFAULT_SETTINGS.hotkeys.toggleOverlay)
   })
@@ -84,35 +98,6 @@ describe('deepMerge', () => {
   })
 })
 
-/**
- * P3 的救援時間預算是**跨場次學習**的:樣本存在 settings.personal 裡,而它只有在
- * 「落盤 → 下次啟動載回來」成立時才有意義 —— 只在記憶體裡累積的樣本,等於每次
- * 重開 App 都從零開始:功能看起來有,實際上永遠不生效(與 compact/lensMode 同一課)。
- */
-describe('救援延遲樣本(settings.personal.rescue)', () => {
-  it('樣本與供應商跨啟動保留', () => {
-    const saved = JSON.stringify({ personal: { rescue: { providerId: 'groq', samples: [900, 1100, 1400] } } })
-    const loaded = mergeLoadedSettings(saved)
-    expect(loaded.personal.rescue).toEqual({ providerId: 'groq', samples: [900, 1100, 1400] })
-  })
-
-  it('陣列是取代而不是合併,空樣本也不會被預設值填回來', () => {
-    const loaded = mergeLoadedSettings(
-      JSON.stringify({ personal: { rescue: { providerId: 'ollama', samples: [] } } })
-    )
-    expect(loaded.personal.rescue?.samples).toEqual([])
-  })
-
-  it('載回來的樣本真的會放寬下一場的救援預算(落盤 → 行為,端到端)', () => {
-    const loaded = mergeLoadedSettings(
-      JSON.stringify({ personal: { rescue: { providerId: 'groq', samples: [900, 950, 1000, 2000] } } })
-    )
-    const samples = loaded.personal.rescue?.samples ?? []
-    // Groq 的基準是 900ms;p75×1.5 會把它放寬(只放寬、有 4 秒上限)
-    expect(adaptiveRescueTimeout(900, samples)).toBeGreaterThan(900)
-    expect(adaptiveRescueTimeout(900, samples)).toBeLessThanOrEqual(4000)
-  })
-})
 
 /**
  * 第十輪(資料/生命週期視角):settings.json 的「寫入 → 退出 → 重啟」三條路。

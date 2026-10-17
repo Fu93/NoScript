@@ -46,7 +46,7 @@ vi.mock('electron', () => ({
   desktopCapturer: { getSources: vi.fn(async () => []) },
   dialog: {},
   screen: { getAllDisplays: () => [] },
-  session: { defaultSession: { setDisplayMediaRequestHandler: vi.fn() } },
+  session: { defaultSession: {} },
   shell: {}
 }))
 
@@ -54,11 +54,6 @@ vi.mock('../windows', () => ({
   applyOverlayWindowSettings: () => m.apply(),
   setOverlayVisible: vi.fn(),
   ensureOverlayOnScreen: vi.fn()
-}))
-
-vi.mock('../liveCoaching', () => ({
-  handlePanic: vi.fn(async () => {}),
-  syncCoachingTimer: vi.fn()
 }))
 
 /** 每次都重新註冊:清掉上一輪的 handler 與呼叫紀錄。 */
@@ -82,7 +77,7 @@ describe('SettingsSet 的原生視窗套用閘', () => {
   })
 
   it('與視窗無關的 patch:不碰原生視窗,但設定照改、broadcast 照發', () => {
-    for (const patch of [{ stt: { language: 'ja' } }, { scenario: { aiModeEnabled: false } }]) {
+    for (const patch of [{ stt: { language: 'ja' } }, { personal: { fontSize: 26 } }]) {
       m.apply.mockClear()
       m.sent.length = 0
       const returned = callSettingsSet(patch) as typeof DEFAULT_SETTINGS
@@ -131,7 +126,7 @@ describe('SettingsSet 的原生視窗套用閘', () => {
   it('predicate 與 handler 同側:不相干頂層鍵一律 false', () => {
     expect(patchTouchesOverlayWindow({ stt: { language: 'ja' } })).toBe(false)
     expect(patchTouchesOverlayWindow({ ai: { provider: 'groq' } })).toBe(false)
-    expect(patchTouchesOverlayWindow({ hotkeys: { panicRescue: 'F9' } })).toBe(false)
+    expect(patchTouchesOverlayWindow({ hotkeys: { speedUp: 'F9' } })).toBe(false)
     expect(patchTouchesOverlayWindow({ overlay: { rate: 1.2 } })).toBe(false)
   })
 })

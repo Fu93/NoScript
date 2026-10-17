@@ -2,12 +2,92 @@ import { app } from 'electron'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
+import { snapPace } from '@shared/scrollPace'
 import { logMain } from './logging'
 
 type Plain = Record<string, unknown>
 
 function isPlainObject(v: unknown): v is Plain {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** 設定的四個頂層區塊。每一個都必須是物件,不會是 null/陣列/字串。 */
+const SETTINGS_SECTIONS = ['overlay', 'stt', 'hotkeys', 'personal'] as const
+
+/**
+ * 型別上是「物件或 null」的巢狀欄位。null 在哪裡是合法語意,必須逐一列出 ——
+ * 一律禁止的規則會誤傷「重設校準」與「清除凝視錨點」這兩條正常路徑。
+ */
+const NESTED_OBJECT_FIELDS: Array<{ section: string; key: string; nullable: boolean }> = [
+  { section: 'overlay', key: 'gazeAnchor', nullable: true },
+  { section: 'stt', key: 'cloud', nullable: false },
+  { section: 'personal', key: 'profile', nullable: true }
+]
+
+/**
+ * 檢查一份設定 patch 的**容器形狀**:回 null = 可以合併,回字串 = 拒絕理由。
+ *
+ * 為什麼需要它(真實缺陷,不是推論):`SettingsSet` 只擋了「頂層不是物件」的
+ * patch,接著把整包交給 `deepMerge`;而 `deepMerge` 對「base 是物件、patch 是
+ * null/陣列/字串」的處理是**原樣取代**。於是 `{ overlay: null }` 會讓
+ * `state.settings.overlay` 變成 null,下一行(`overlay.paceCpm = snapPace(...)`)
+ * 丟 TypeError —— IPC reject,而 `state.settings` 已經換成半毀的那一份。
+ *
+ * 修法的位置很關鍵:判斷必須在**任何賦值之前**,而且是**合併的同一張桌子**
+ * (載入與寫入都走這一個函式)。寫在 renderer 或 handler 的頭幾行都不夠 ——
+ * 下一個呼叫端還是繞得過去,而載入路徑(手改的 settings.json)根本不會經過 IPC。
+ *
+ * 只檢查容器、不檢查純量:純量錯型別(例如 `paceCpm: "abc"`)在讀取端都有
+ * 夾限/回退(`clampPace`、`snapPace`),不會讓 main 的狀態變成無法解參考的值;
+ * 容器錯型別則會讓整個子樹變成 null/陣列,後果是丟例外或靜默落盤損壞的設定。
+ */
+export function validateSettingsPatch(patch: unknown): string | null {
+  if (!isPlainObject(patch)) return '設定必須是一個物件'
+  for (const section of SETTINGS_SECTIONS) {
+    const v = patch[section]
+    // undefined = 「這次不改這一區」,deepMerge 也是這樣讀的
+    if (v !== undefined && !isPlainObject(v)) return `設定「${section}」必須是一個物件`
+  }
+  for (const { section, key, nullable } of NESTED_OBJECT_FIELDS) {
+    const parent = patch[section]
+    if (!isPlainObject(parent)) continue
+    const v = parent[key]
+    if (v === undefined) continue
+    if (v === null && nullable) continue
+    if (!isPlainObject(v)) {
+      return `設定「${section}.${key}」必須是${nullable ? '物件或 null' : '一個物件'}`
+    }
+  }
+  return null
+}
+
+export type SettingsPatchResult =
+  | { ok: true; settings: AppSettings }
+  | { ok: false; reason: string }
+
+/**
+ * 設定寫入的**唯一入口**:驗形狀 → 合併 → 把語速吸附到滑桿格線。
+ *
+ * 為什麼要把三件事綁在一起(而不是留給呼叫端依序做):
+ *   1. 「先驗再動」是這個缺陷的核心。舊的 handler 只擋頂層,合併後才讀
+ *      `overlay.paceCpm` —— 一筆 `{ overlay: null }` 就讓它先賦值再丟例外,
+ *      留下半毀的記憶體狀態。只要驗證與賦值分居兩個地方,下一個呼叫端就有機會
+ *      只做後半段。
+ *   2. 吸附也是同一張桌子的事:任何寫入都必須產生格點值,否則設定頁會出現
+ *      「讀數 470、拇指 480」的滑桿(見 shared/scrollPace.ts 的 snapPace)。
+ *   3. 回傳 discriminated union 而不是「失敗回 null」:呼叫端必須在型別上
+ *      處理失敗,不會把 `null` 誤當成合法設定繼續用。
+ *
+ * 失敗時**不碰 base**:`deepMerge` 本身會建新物件,而驗證發生在它之前,所以
+ * 拒絕路徑連一個參照都不會換(呼叫端把原值原樣回給 renderer 就是位元相同的狀態)。
+ */
+export function mergeSettingsPatch(base: AppSettings, patch: unknown): SettingsPatchResult {
+  const reason = validateSettingsPatch(patch)
+  if (reason !== null) return { ok: false, reason }
+  const merged = deepMerge(base, patch)
+  // 驗證保證 overlay 是物件;這裡仍是唯一的吸附點(寫入端不分來源)。
+  merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
+  return { ok: true, settings: merged }
 }
 
 export function deepMerge<T>(base: T, patch: unknown): T {
@@ -47,7 +127,20 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('settings.json 的內容不是 JSON 物件')
   }
-  return deepMerge(structuredClone(DEFAULT_SETTINGS), parsed)
+  // 與寫入端同一份形狀判斷:手改的 settings.json 若把子區塊寫成 null/陣列,
+  // 這裡就回退成預設值並留下可讀的理由 —— 而不是讓一個 `overlay: null` 的
+  // 啟動狀態活到別的模組才炸(TypeError 的訊息完全指不到設定檔)。
+  const invalid = validateSettingsPatch(parsed)
+  if (invalid !== null) throw new Error(invalid)
+  const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), parsed)
+  // 語速只存在滑桿到得了的格線上(見 shared/scrollPace.ts 的 snapPace)。
+  //
+  // 舊版把校準量到的任意整數直接寫進 overlay.paceCpm;那種落盤值讀回來之後,
+  // 設定頁會出現「讀數 470、拇指停在 480」的滑桿(Chromium 會把非格點的 DOM
+  // value 吸附到最近格點),按一次「←」讀數還變大。在載入時修一次,
+  // 之後寫入端(IPC/SettingsSet、校準、滑桿)都只會產生格點值。
+  merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
+  return merged
 }
 
 /**

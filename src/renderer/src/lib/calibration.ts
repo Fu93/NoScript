@@ -5,8 +5,9 @@
 //   2. 字級：目標是讓文字在實際視距下佔約 0.7~1.1° 視角（提詞閱讀比一般閱讀大）。
 //      在 Windows 建議縮放之下 CSS px 的實體尺寸近似 96dpi 基準，故用
 //      fontSizePx ≈ d_cm × K 的線性近似（K 由目標視角推導），再提供 ±微調兜底。
-//   3. 滾動速度：中文字寬 ≈ 1em（= fontSize px），故
-//      speed(px/s) = charsPerMin ÷ 60 × fontSize。
+//   3. 滾動速度：**已搬到 shared/scrollPace.ts**。舊式
+//      speed(px/s) = charsPerMin ÷ 60 × fontSize **少了行高與每行字數**,
+//      在真實版面上差約 13 倍（實測），因此已廢除。
 
 /** 預設攝影機水平視場角（度）——典型筆電 webcam */
 export const DEFAULT_HFOV_DEG = 65
@@ -38,14 +39,35 @@ export interface DistanceEstimateInput {
   frameWidthPx: number
   ipdMm: number
   hfovDeg?: number
+  /**
+   * 一次性校正的參考對。有值時走 Z = distanceCm × pixelIpd ÷ pixelIpdNow，
+   * **不使用** ipdMm/hfovDeg —— 那兩者已被這個乘積吸收。
+   */
+  scaleRef?: { distanceCm: number; pixelIpd: number }
 }
 
 /** 由瞳孔像素距離推估觀看距離（cm） */
 export function estimateDistanceCm(input: DistanceEstimateInput): number {
-  const hfov = input.hfovDeg ?? DEFAULT_HFOV_DEG
-  const fPx = input.frameWidthPx / 2 / Math.tan((hfov / 2) * (Math.PI / 180))
   const pixelIpd = input.normalizedIpd * input.frameWidthPx
   if (pixelIpd <= 0) return 0
+
+  // 一次性校正優先。它把 f_x 與 IPD 的乘積吸收掉，所以不依賴 HFOV 假設，
+  // 也不依賴使用者的瞳距是否等於族群均值 —— 兩個系統性誤差一起消掉。
+  // 不合法的參考（0/NaN/負）一律忽略並退回下面的 FOV 公式：寧可給一個
+  // 「知道自己在假設」的數字，也不要讓壞值把距離變成 0 或 Infinity。
+  const ref = input.scaleRef
+  if (
+    ref &&
+    Number.isFinite(ref.distanceCm) &&
+    Number.isFinite(ref.pixelIpd) &&
+    ref.distanceCm > 0 &&
+    ref.pixelIpd > 0
+  ) {
+    return (ref.distanceCm * ref.pixelIpd) / pixelIpd
+  }
+
+  const hfov = input.hfovDeg ?? DEFAULT_HFOV_DEG
+  const fPx = input.frameWidthPx / 2 / Math.tan((hfov / 2) * (Math.PI / 180))
   const distanceMm = (fPx * input.ipdMm) / pixelIpd
   return distanceMm / 10
 }
@@ -54,11 +76,6 @@ export function estimateDistanceCm(input: DistanceEstimateInput): number {
 export function fontSizeFromDistance(distanceCm: number): number {
   const raw = distanceCm * FONT_SIZE_PER_CM
   return Math.round(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, raw)))
-}
-
-/** 由個人語速與字級推導滾動速度（px/s） */
-export function speedFromRate(charsPerMin: number, fontSize: number): number {
-  return Math.round(charsPerMin / 60 * fontSize)
 }
 
 /** 由觀看距離與字級反推等效視角（度），供 UI 顯示 */
@@ -125,6 +142,98 @@ export function countReadableChars(transcript: string): number {
 /** 語速合理性檢查：正常人朗讀中文約 160~400 字/分 */
 export function isPlausibleRate(charsPerMin: number): boolean {
   return charsPerMin >= 100 && charsPerMin <= 480
+}
+
+/**
+ * 多段語速量測的 pooled 值（字/分）。
+ *
+ * pooled = Σchars ÷ Σsecs × 60 —— **以時間加權**，不是各段平均：
+ * 一段 10 秒與一段 60 秒不該有相同的話語權，而「平均各段的字/分」會讓短段
+ * 的雜訊跟長段等重。
+ *
+ * 為什麼不取最後一段：單一取樣不代表個人速率（見
+ * docs/CALIBRATION_ACCURACY_RESEARCH.md §9）。
+ *
+ * 邊界：空陣列、總時長 0、或含非有限值的樣本 → 回 0（呼叫端用 0 判斷
+ * 「沒有樣本」）；單一合法樣本 → 就是該樣本的值。
+ */
+export function pooledCharsPerMin(samples: Array<{ chars: number; secs: number }>): number {
+  let chars = 0
+  let secs = 0
+  for (const s of samples) {
+    if (!Number.isFinite(s.chars) || !Number.isFinite(s.secs)) continue
+    if (s.chars <= 0 || s.secs <= 0) continue
+    chars += s.chars
+    secs += s.secs
+  }
+  if (secs <= 0) return 0
+  return Math.round((chars / secs) * 60)
+}
+
+/** 語速取樣要幾段「散布」本身才說得準（工程下限，不是文獻值）。 */
+export const MIN_STABLE_RATE_SEGMENTS = 3
+
+/**
+ * 各段字/分的變異係數超過這個值就視為不穩。
+ *
+ * 出處（可複驗的推導，不是憑感覺挑的）:IReST 國際朗讀測試的中文文本是
+ * **255 字/分、SD 29**（見 docs/CALIBRATION_ACCURACY_RESEARCH.md），也就是
+ * 一群人**彼此之間**的 CV 約 **0.11**。如果一個人的逐段 CV 已經超過這個數字，
+ * 表示散布的主要來源不是「他的語速」，而是**這一次朗讀本身**（中途咳嗽、看稿、
+ * 換氣、斷句）—— 這時 pooled 值看起來是一個人類語速，但它不是他的語速。
+ * 取 0.15（≈ 跨人 CV 的 1.3 倍）作為門檻，留一點給逐段長度不同造成的取樣噪音。
+ */
+export const RATE_CV_UNSTABLE = 0.15
+
+export interface RateDispersion {
+  /** 有效樣本段數（非有限值、0 秒、0 字的樣本不計） */
+  segments: number
+  /** 各段字/分的樣本標準差（n−1）。少於 2 段或無法計算時 null。 */
+  sdCpm: number | null
+  /** 變異係數 = sd ÷ pooled。無法計算時 null。 */
+  cv: number | null
+  /** 距離「散布說得準」還差幾段（0 = 已足夠） */
+  segmentsShort: number
+  /** 段數夠，且各段散布沒有大到像雜訊 */
+  stable: boolean
+}
+
+/**
+ * 多段語速取樣的散布。
+ *
+ * 為什麼要它（pooledCharsPerMin 的一個沉默缺口）:「你的語速 274 字/分」是
+ * 時間加權平均，而**平均本身不告訴你它有多準**。兩段 260/280 與兩段 120/430
+ * 的 pooled 都是 274，但第二種情況下那個數字描述的不是任何一次真實的朗讀。
+ *
+ * 單段的時候 sd/cv 是 null（一段沒有散布可言），而不是 0 —— 0 會被讀成
+ * 「很穩定」，而它真正的意思是「無從判斷」。所以 stable 在段數不足時一律 false，
+ * 讓呼叫端有辦法說「再測一段」。
+ */
+export function rateDispersion(samples: Array<{ chars: number; secs: number }>): RateDispersion {
+  const valid = samples.filter(
+    (s) => Number.isFinite(s.chars) && Number.isFinite(s.secs) && s.chars > 0 && s.secs > 0
+  )
+  const segments = valid.length
+  const segmentsShort = Math.max(0, MIN_STABLE_RATE_SEGMENTS - segments)
+
+  if (segments < 2) {
+    return { segments, sdCpm: null, cv: null, segmentsShort, stable: false }
+  }
+
+  const perMin = valid.map((s) => (s.chars / s.secs) * 60)
+  const mean = perMin.reduce((a, b) => a + b, 0) / segments
+  const variance = perMin.reduce((a, b) => a + (b - mean) ** 2, 0) / (segments - 1)
+  const sdCpm = Math.sqrt(variance)
+  const pooled = pooledCharsPerMin(valid)
+  const cv = pooled > 0 ? sdCpm / pooled : null
+
+  return {
+    segments,
+    sdCpm,
+    cv,
+    segmentsShort,
+    stable: segmentsShort === 0 && (cv === null || cv <= RATE_CV_UNSTABLE)
+  }
 }
 
 /** 瞳距的合理範圍（mm）。輸入框的 min/max 屬性擋不住手打，真正生效的夾限在 clampIpdMm */

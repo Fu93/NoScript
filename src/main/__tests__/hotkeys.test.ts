@@ -9,7 +9,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
  *
  * 這組測試把「註冊失敗必須被看見」變成契約,而不是靠人記得去檢查回傳值。
  *
- * 同時它也是 e2e 那個 flake 的機制說明:每個測試實例啟動都會註冊 6 個
+ * 同時它也是 e2e 那個 flake 的機制說明:每個測試實例啟動都會註冊 5 個
  * OS 層級的熱鍵,前一個實例還沒完全退出時,後一個就會拿到 false —— 熱鍵
  * 從此不觸發,而測試看到的是「element not found」,完全看不出真正原因。
  */
@@ -34,25 +34,24 @@ vi.mock('electron', () => ({
   desktopCapturer: { getSources: vi.fn(async () => []) },
   dialog: {},
   screen: { getAllDisplays: () => [] },
-  // registerIpc() 會呼叫 session.defaultSession.setDisplayMediaRequestHandler。
   // 這組測試要能真的註冊 IPC handler(才能攔到診斷報告的參數有沒有被弄丟),
-  // 所以這裡必須給一個可呼叫的 defaultSession。
-  session: { defaultSession: { setDisplayMediaRequestHandler: vi.fn() } },
+  // 所以 mock 裡要有 registerIpc() 會碰到的那些模組。session 曾經掛著
+  // setDisplayMediaRequestHandler(main 核准螢幕擷取用),那一支已經移除 ——
+  // 留一個空的 defaultSession 是因為權限 handler 仍然住在 session 上。
+  session: { defaultSession: {} },
   shell: {}
-}))
-
-// windows / liveCoaching 只需要在 import 階段不爆,行為與本組無關
+}))// windows 只需要在 import 階段不爆,行為與本組無關
+// (`applyOverlayWindowSettings` 是穿透那一組要斷言的:
+//  「解除穿透有沒有真的套用到原生視窗」)
 vi.mock('../windows', () => ({
   setOverlayVisible: vi.fn(),
-  ensureOverlayOnScreen: vi.fn()
+  ensureOverlayOnScreen: vi.fn(),
+  applyOverlayWindowSettings: vi.fn()
 }))
-vi.mock('../liveCoaching', () => ({ handlePanic: vi.fn(async () => {}) }))
 
 import type { BrowserWindow } from 'electron'
 import { registerHotkeys, registerIpc } from '../ipc'
-import { setOverlayVisible } from '../windows'
-import { handlePanic } from '../liveCoaching'
-import { state } from '../state'
+import { applyOverlayWindowSettings, setOverlayVisible } from '../windows'import { state } from '../state'
 import { recentEvents, __resetEventState } from '../events'
 import { DEFAULT_SETTINGS, IPC } from '@shared/types'
 
@@ -81,10 +80,10 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
     expect(state.hotkeyConflicts[0]).toBe(DEFAULT_SETTINGS.hotkeys.hideOverlay)
   })
 
-  it('六個全部被佔住時六個都要被記下來,不是只記第一個', () => {
+  it('五個全部被佔住時五個都要被記下來,不是只記第一個', () => {
     registerMock.mockReturnValue(false)
     registerHotkeys()
-    expect(state.hotkeyConflicts).toHaveLength(6)
+    expect(state.hotkeyConflicts).toHaveLength(5)
   })
 
   it('先 unregisterAll —— 否則同一個實例重複註冊時會自我衝突', () => {
@@ -109,9 +108,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
 
   it('設定為空字串的熱鍵不註冊,也不記成衝突', () => {
     registerMock.mockReturnValue(true)
-    state.settings.hotkeys.hideOverlay = ''
-    state.settings.hotkeys.panicRescue = ''
-    registerHotkeys()
+    state.settings.hotkeys.hideOverlay = ''    registerHotkeys()
     expect(state.hotkeyConflicts).toEqual([])
     expect(registerMock.mock.calls.map((c) => c[0])).not.toContain('')
   })
@@ -134,8 +131,8 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       const ev = recentEvents().filter((e) => e.name === 'startup_hotkey_conflict')
       expect(ev).toHaveLength(1)
       // 數量在 metrics 而不是 fields —— 兩者用途不同:metrics 只放數字。
-      expect(ev[0].metrics?.count).toBe(6)
-      expect(ev[0].metrics?.total).toBe(6)
+      expect(ev[0].metrics?.count).toBe(5)
+      expect(ev[0].metrics?.total).toBe(5)
       // accelerator 字串完全不出現(理由見下一條)。
       expect(ev[0].fields).toBeUndefined()
     })
@@ -166,7 +163,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       registerMock.mockReturnValue(false)
       registerHotkeys()
       const ev = recentEvents().find((e) => e.name === 'startup_hotkey_conflict')
-      expect(ev?.metrics?.count).toBe(6)
+      expect(ev?.metrics?.count).toBe(5)
     })
   })
 
@@ -189,13 +186,13 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       registerIpc()
     })
 
-    it('六個熱鍵全被佔走時,診斷報告說 6 而不是 0', () => {
+    it('五個熱鍵全被佔走時,診斷報告說 5 而不是 0', () => {
       registerMock.mockReturnValue(false)
       registerHotkeys()
       const h = ipcHandlers.get('util:diagnostics-report')
       expect(h).toBeTypeOf('function')
       const report = h?.({}, {}) as { settings: Record<string, unknown> }
-      expect(report.settings.hotkey_conflict_count).toBe(6)
+      expect(report.settings.hotkey_conflict_count).toBe(5)
     })
 
     it('全部註冊成功時報告裡是 0(這一欄不是壞的,是會變的)', () => {
@@ -239,7 +236,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       return send
     }
 
-    it('六顆熱鍵每一顆都真的掛上了回調(漏掛 = 按了什麼都不會發生)', () => {
+    it('五顆熱鍵每一顆都真的掛上了回調(漏掛 = 按了什麼都不會發生)', () => {
       registerMock.mockReturnValue(true)
       registerHotkeys()
       for (const [name, accel] of Object.entries(DEFAULT_SETTINGS.hotkeys)) {
@@ -304,13 +301,70 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       expect(vi.mocked(setOverlayVisible)).toHaveBeenCalledWith(true)
     })
 
-    it('hideOverlay 收起浮層;panicRescue 叫救援', () => {
+    it('hideOverlay 收起浮層', () => {
       registerMock.mockReturnValue(true)
       registerHotkeys()
       callbackOf(DEFAULT_SETTINGS.hotkeys.hideOverlay)!()
       expect(vi.mocked(setOverlayVisible)).toHaveBeenCalledWith(false)
-      callbackOf(DEFAULT_SETTINGS.hotkeys.panicRescue)!()
-      expect(vi.mocked(handlePanic)).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  /**
+   * 穿透是**單向門**,而熱鍵是它的門把。
+   *
+   * 為什麼這一組必須存在(2026-10-16 的回報:開了穿透之後「卡死」,只能強制結束程式):
+   *   `setIgnoreMouseEvents(true)` 之後浮層收不到任何滑鼠事件 —— 連自己底欄那行字都只能讀、
+   *   不能按。而**「設定裡有值」不等於「按下去會動」**:`globalShortcut.register` 被別的
+   *   程式佔住時回傳 false。也就是說「逃生熱鍵」在這一側是可以靜默失效的,而失效的那一刻,
+   *   浮層上那句話(「按 X 取回滑鼠」)就變成了一句謊 —— 使用者會照著按,然後確信
+   *   整個 App 壞了。
+   *
+   * 而熱鍵的名單是**註冊結果的副產品** —— 它會在使用者改設定、或啟動讀到舊設定時變動,
+   * 所以規則寫在註冊之後:那一刻沒有任何一顆逃生熱鍵能用時,已經開著的穿透要關掉
+   * (理由與兩條進入路徑的說明在 ipc.ts 的 escapeHotkeyForClickThrough)。
+   */
+  describe('穿透的逃生熱鍵(單向門的門把)', () => {
+    beforeEach(() => {
+      registerIpc()
+      vi.mocked(applyOverlayWindowSettings).mockClear()
+    })
+
+    /** 只有「隱藏浮層」那顆註冊成功 —— 其餘被別的程式佔走。 */
+    const onlyHideRegisters = (): void => {
+      registerMock.mockImplementation((acc: string) => acc === DEFAULT_SETTINGS.hotkeys.hideOverlay)
+    }
+
+    it('逃生熱鍵失效時,已經開著的穿透會被關掉(而不是留在卡死狀態)', () => {
+      // 使用者先把穿透開好,之後才把熱鍵改成被佔用的組合(SettingsSet → 重新註冊)
+      state.settings.overlay.clickThrough = true
+      registerMock.mockReturnValue(false)
+
+      registerHotkeys()
+
+      expect(state.settings.overlay.clickThrough).toBe(false)
+      expect(
+        vi.mocked(applyOverlayWindowSettings),
+        '旗標關了但沒告訴原生視窗的話,滑鼠還是穿透的'
+      ).toHaveBeenCalled()
+      const ev = recentEvents().find((e) => e.name === 'overlay_click_through_released')
+      expect(ev, '「我的穿透自己跑掉了」只有日誌能回答').toBeTruthy()
+      expect(ev?.metrics?.conflicts).toBe(5)
+    })
+
+    it('還有一顆能用時,不動使用者已經開好的穿透(這是偏好,不是危險)', () => {
+      state.settings.overlay.clickThrough = true
+      onlyHideRegisters()
+
+      registerHotkeys()
+
+      expect(state.settings.overlay.clickThrough).toBe(true)
+      expect(recentEvents().filter((e) => e.name === 'overlay_click_through_released')).toHaveLength(0)
+    })
+
+    it('沒開穿透時什麼都不做(不寫設定、不記事件)', () => {
+      registerMock.mockReturnValue(false)
+      registerHotkeys()
+      expect(recentEvents().filter((e) => e.name === 'overlay_click_through_released')).toHaveLength(0)
     })
   })
 })

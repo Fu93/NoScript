@@ -67,13 +67,6 @@ describe('e2e manifest 與 e2e/ 目錄一致', () => {
     }
   })
 
-  it('advisory 清單非空 —— 否則「非阻塞但有報告」這一整層是形同虛設', () => {
-    // 不是形式主義:這一欄空了的話,視覺/時序敏感的測試會在某次重構裡
-    // 被不知不覺地移進 blocking(然後開始製造假的紅燈),或者被刪掉。
-    // 兩種結果都比「明確標成 flaky」更糟。
-    expect(ADVISORY_SPECS.length).toBeGreaterThan(0)
-  })
-
   it('每一支都是 e2e/ 目錄裡的 spec 檔名(不是路徑)', () => {
     // manifest 存的是檔名而不是 'e2e/x.spec.ts':兩種形狀混用時,
     // 產生命令列的方式會有兩套,而其中一套必然漏掉某些檔。

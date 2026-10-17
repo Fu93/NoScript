@@ -9,9 +9,10 @@
  *   的出口）被 overflow 裁掉，貼鏡的正文整段消失。
  *
  * 為什麼「每個形態各自有下限」而不是統一個 280×40:
- *   280×40 是「展開形態」的需求（使用者可以自己拖到很小的長條）。藥丸與貼鏡
- *   是我們自己算出來的固定版面，讓視窗小於它們需要的尺寸沒有任何人受益 ——
- *   只會製造出一個內容對不上視窗的狀態。
+ *   280×40 是「展開形態」的下限 —— 使用者拖右下角就拖得到（見 EXPANDED_MIN:
+ *   四邊/四角的 WM_NCHITTEST 都是可調整大小的邊框）。藥丸與貼鏡則是我們自己
+ *   算出來的固定版面，讓視窗小於它們需要的尺寸沒有任何人受益 —— 只會製造出
+ *   一個內容對不上視窗的狀態。
  *
  * 為什麼藥丸還需要一個「倍率」:
  *   島的大小是「螢幕大小 / DPI / 視力 / 桌面留白」的問題，不是美感偏好 ——
@@ -47,6 +48,44 @@ export const PILL_BASE = { w: 320, h: 48 } as const
 /** 藥丸在 1.00× 的最小尺寸（展開鈕永不被裁掉的那條線） */
 export const PILL_MIN_BASE = { w: 260, h: 48 } as const
 
+/**
+ * 浮層三個形態共用的面板圓角(px)。
+ *
+ * 為什麼不是「高度的一半」(舊版的 rounded-full 膠囊):那個半徑來自 iOS 的
+ * 動態島,是**別的產品**的形狀語彙 —— 貼在別人的識別上,而且它讓藥丸讀成
+ * 「一顆膠囊」而不是「一塊提詞機的牌子」。這一版把圓角收斂到與展開面板、
+ * 貼鏡同一個 14px:三個形態在 morph 時輪廓是連續的,不需要插值,而且它們
+ * 讀起來是同一台機器換大小,不是三種不同的東西。
+ *
+ * 14 這個值本身:48px 高的牌子取 14px 是「明確的圓角、但不是膠囊」的那條線
+ * (高度的一半是 24,那才是膠囊)。面板與卡片都用同一階(CSS 的
+ * `.overlay-radius` 與 `.card`),所以浮層縮成藥丸時形狀語彙不變。
+ *
+ * CSS 沒辦法讀 TS 常數,所以 `.overlay-radius` 與 `.is-shape-morphing` 裡的
+ * 14px 由 overlayShapes.test.ts 釘著等於這個值。
+ */
+export const OVERLAY_RADIUS_PX = 14
+
+/**
+ * 藥丸在**目前倍率**下的圓角(px)。
+ *
+ * 為什麼**不**跟著倍率走(舊版是 h/2,所以它只能是膠囊):圓角是這一台機器的
+ * 形狀,不是尺寸的函式。0.8×–1.3× 之間牌子高 38–62px,而 14px 在整個區間裡都
+ * 落在「明確的圓角、而不是膠囊」那一格(膠囊線是 19–31px)。倍率改變的是牌子
+ * 多大,不是它多圓。
+ *
+ * 為什麼還留著函式而不是直接把常數散出去:呼叫端問的是「藥丸的圓角」,不是
+ * 「浮層的圓角」—— 這兩個問題哪天真的分家時,這裡是唯一的入口。
+ * 參數留著是介面契約(呼叫端手上只有倍率),今天的答案與倍率無關。
+ *
+ * 這一點讓 morph 變得簡單:三個形態同一個圓角,所以 .is-shape-morphing 的插值
+ * 在每個倍率下都收到同一個值。
+ */
+export function pillRadiusOf(scale: number): number {
+  void scale
+  return OVERLAY_RADIUS_PX
+}
+
 /** 藥丸倍率的可調範圍與步進（設定頁滑桿與夾取共用同一組定義） */
 export const PILL_SCALE_MIN = 0.8
 export const PILL_SCALE_MAX = 1.3
@@ -55,9 +94,15 @@ export const PILL_SCALE_STEP = 0.05
 /**
  * 藥丸列的寬度預算（px）。數字全部對應 OverlayApp 藥丸列的實際 class，不是估的。
  *
- * 這份清單是「藥丸唯一的出口是展開鈕」這件事的量化形式：只要三顆按鈕
- * （救援 / 暫停 / 展開）都放得下，其餘都可以降級；放不下就必須讓視窗變寬，
- * 而不是讓展開鈕被裁掉 —— 使用者會看到一顆按不到的按鈕，且沒有任何線索說它在那裡。
+ * 這份清單是「藥丸唯一的出口是展開鈕」這件事的量化形式：只要按鈕都放得下，
+ * 其餘都可以降級；放不下就必須讓視窗變寬，而不是讓展開鈕被裁掉 ——
+ * 使用者會看到一顆按不到的按鈕，且沒有任何線索說它在那裡。
+ *
+ * 注意 `buttonCount` 仍然是 **3**，而藥丸列現在只渲染兩顆（播放/暫停、展開）：
+ * 那個多出來的 28px 是上一版救援鈕留下的預算。它的方向是**保守**的（少算幾個
+ * 關鍵詞字，不會裁掉任何東西），所以改與不改都不會壞；但改它就是改幾何
+ * （PILL_CORE_W / PILL_WITH_BARS_W / PILL_CONTENT_MIN_W 全部連動），
+ * 那是設計決定，不是清理動作。
  */
 export const PILL_BUDGET = {
   /** px-3.5 兩側 */
@@ -70,7 +115,7 @@ export const PILL_BUDGET = {
   titleMin: 56,
   /** 跟讀中的三根音柱（只在 followStatus==='listening' 時存在） */
   voiceBars: 13,
-  /** h-7 w-7 ×3:救援 / 暫停 / 展開 */
+  /** h-7 w-7:播放/暫停、展開(見上方說明：預算仍以三顆計) */
   button: 28,
   buttonCount: 3,
   /**
@@ -78,7 +123,7 @@ export const PILL_BUDGET = {
    * 它是 shrink-0 whitespace-nowrap —— 不會自己變小，所以寬度不夠時
    * 必須由這裡主動不放，而不是讓它去擠掉同樣 shrink-0 的展開鈕。
    */
-  keyword: 87
+  keyword: 87,
 } as const
 
 /**
@@ -96,10 +141,7 @@ export const PILL_KEYWORD_MAX_CHARS = 6
  * 由稽核實測的段落清單加總(8 + 56 + 13 + 8×3 = 101)。
  */
 export const PILL_ROW_BASE_W =
-  PILL_BUDGET.statusDot +
-  PILL_BUDGET.titleMin +
-  PILL_BUDGET.voiceBars +
-  PILL_BUDGET.gap * 3
+  PILL_BUDGET.statusDot + PILL_BUDGET.titleMin + PILL_BUDGET.voiceBars + PILL_BUDGET.gap * 3
 
 /** 核心寬度需求（狀態點 + 標題 + 三顆按鈕 + padding + gap）≈ 208 */
 export const PILL_CORE_W =
@@ -114,8 +156,7 @@ export const PILL_CORE_W =
 export const PILL_WITH_BARS_W = PILL_CORE_W + PILL_BUDGET.gap + PILL_BUDGET.voiceBars
 
 /** 核心 + 跟讀音柱 + 「下一個關鍵詞」= 324(滿載;1.00× 的設計寬 320 裝不下 —— 見 PILL_BASE 與 pillKeywordCharsOf) */
-export const PILL_WITH_KEYWORD_W =
-  PILL_WITH_BARS_W + PILL_BUDGET.gap + PILL_KEYWORD_MAX_CHARS * PILL_KEYWORD_CHAR_W
+export const PILL_WITH_KEYWORD_W = PILL_WITH_BARS_W + PILL_BUDGET.gap + PILL_KEYWORD_MAX_CHARS * PILL_KEYWORD_CHAR_W
 
 /**
  * 藥丸在任何倍率下都必須容得下的寬度（內容預算，不隨倍率打折）。
@@ -147,7 +188,7 @@ export function pillFitOf(scale: number, winW: number): PillFit {
   void scale // 門檻只跟內容有關;倍率改變的是設計寬與下限,不是各段落的寬度
   return {
     voiceBars: winW >= PILL_WITH_BARS_W,
-    keyword: pillKeywordCharsOf(winW) >= 1
+    keyword: pillKeywordCharsOf(winW) >= 1,
   }
 }
 
@@ -164,7 +205,8 @@ export function pillFitOf(scale: number, winW: number): PillFit {
  * 視窗一旦比設計寬窄就會失準(而窄視窗正是內容被擠爆的時候)。
  */
 export function pillKeywordCharsOf(winW: number): number {
-  const rowFree = winW - PILL_ROW_BASE_W - PILL_BUDGET.padding - PILL_BUDGET.gap * 3 - PILL_BUDGET.button * PILL_BUDGET.buttonCount
+  const rowFree =
+    winW - PILL_ROW_BASE_W - PILL_BUDGET.padding - PILL_BUDGET.gap * 3 - PILL_BUDGET.button * PILL_BUDGET.buttonCount
   if (rowFree < PILL_KEYWORD_CHAR_W) return 0
   return Math.min(PILL_KEYWORD_MAX_CHARS, Math.floor(rowFree / PILL_KEYWORD_CHAR_W))
 }
@@ -190,7 +232,7 @@ export function pillMinOf(scale: number): { w: number; h: number } {
     // 高度不夾:28px 的按鈕在 38px 的列裡還放得下,再往上夾只會讓 0.8× 的滑桿
     // 在高度方向變成空行程(視窗高度下限 38 < pillSizeOf(0.8).h 也是 38,已一致)
     w: Math.max(PILL_CONTENT_MIN_W, Math.round(PILL_MIN_BASE.w * s)),
-    h: Math.round(PILL_MIN_BASE.h * s)
+    h: Math.round(PILL_MIN_BASE.h * s),
   }
 }
 
@@ -224,8 +266,59 @@ export const LENS_CONTEXT_FONT_PX = 17
  */
 export const LENS_BAND_TOP_PX = 65
 
-/** 展開形態的最小尺寸（使用者可以拖曳到這麼小） */
+/**
+ * 展開形態的最小尺寸 —— **使用者真的拖得到**。
+ *
+ * 這一段在 2026-10-17 被重新驗證過，因為它是「280×40 該不該有版面」的前提:
+ *   - `resizable: true`，而且 `BrowserWindow.isResizable()` 在浮層上回 true。
+ *   - main 端的 setMinimumSize(280, 40) 把拖曳的下限釘在這裡。
+ *   - 滑鼠停在邊框上時 Windows 回 WM_NCHITTEST = 10..17（HTLEFT/HTBOTTOM/
+ *     HTBOTTOMRIGHT…，四邊與四角都有）—— 那是「這裡可以拖」的 OS 級答案。
+ *
+ * ⚠️ 不要從 GWL_STYLE 有沒有 WS_THICKFRAME 推論:浮層是 frame:false +
+ * thickFrame:false + transparent:true，樣式裡確實沒有 WS_THICKFRAME，但
+ * Chromium 的 frameless 視窗是用自己的 hit-test 縮放，不看那個位元。39 版曾經
+ * 把這條路弄壞（electron#48554），40 起由 #49428 修回 transparent 視窗的
+ * 使用者縮放 —— 本專案跑的是 44。**先量，再下結論**。
+ *
+ * 所以 280×40 不是「只有稽核才到得了的角落」:它就是使用者把右下角往左上拖到
+ * 抵住的那一刻，工具列必須在那裡仍然可用（見 TOOLBAR_BAR_MAX_W）。
+ */
 export const EXPANDED_MIN = { w: 280, h: 40 } as const
+
+/**
+ * 展開態工具列的密度分級。
+ *
+ * 為什麼需要分級(2026-10-17 在真實 Electron DOM 量到的):整條工具列的內容
+ * 需要約 876px（左側狀態點+標題 95px、模式切換 160px、捲動壳裡的 621px）。
+ * 視窗 720px 時壳只剩 429px（超過的部分靠水平捲動，現狀），而視窗 280px 時
+ * 壳的寬度是 **0** —— 壳裡面的每一個字、每一顆按鈕（包括 240字/分 的讀數）
+ * 都在 `overflow-x:hidden` 的祖先之外，看不到也点不到。
+ *
+ * 分級不是「藏缺陷」:它把**說話時真的會用到的**留在最窄的一級，把其餘的
+ * 按尺寸分成兩級補回來。每級都有自己的預算，而且都是在 280×40 真的量過的。
+ *
+ *   bar      (< 400px)  狀態點 + 跟讀 + 播放/暫停 + 語速(或倍率)讀數算 ±
+ *                       + 收成藥丸 + 關閉。實測 266px，280 還有 14px 餘量。
+ *   compact  (400–719)  bar 的內容 + 已播/剩餘時間。約 365px。
+ *   full     (>= 720)   現狀（全部控制項，超出部分可水平捲動）。
+ *
+ * 為什麼 720 是 full 的起點:那是展開形態的預設寬度，也是稽核/設定頁看到的那個
+ * 尺寸 —— 預設尺寸下的工具列必須與以前一模一樣。
+ */
+export type ToolbarTier = 'full' | 'compact' | 'bar'
+
+export const TOOLBAR_FULL_MIN_W = 720
+export const TOOLBAR_COMPACT_MIN_W = 400
+
+export function toolbarTierOf(winW: number): ToolbarTier {
+  // 非有限值(NaN/Infinity)不是「很窄」的証據:退回 full，與 renderer 的其他
+  // 寬度判斷同一個方向（寧可捲動，不要因為一個壞值把控制項藏掉）。
+  if (!Number.isFinite(winW)) return 'full'
+  if (winW >= TOOLBAR_FULL_MIN_W) return 'full'
+  if (winW >= TOOLBAR_COMPACT_MIN_W) return 'compact'
+  return 'bar'
+}
 
 /** 1.00× 的藥丸尺寸（相容常數:稽核腳本與既有呼叫端用得到） */
 export const PILL_SIZE = PILL_BASE
@@ -265,7 +358,7 @@ export const PACE_READOUT_H = 25
  * 放得下底部讀數的最小展開態高度(36 + 16 + 25 = 77px) —— 堆疊貼在 bottom-4 時。
  *
  * 為什麼需要它:讀數 chip 是絕對定位在視窗底部的**持續型**元件 —— 它不像
- * turn-yield / coaching 提示會自己退場("暫態貼到東西上"可以接受,因為它
+ * 狀態列上那些暫時性的提示會自己退場("暫態貼到東西上"可以接受,因為它
  * 幾秒後就不見了)。而展開形態的最小高度是 EXPANDED_MIN.h = 40px,比 77 還小:
  * 使用者把浮層拖到最小、又剛好在講話時,chip 會**永久**蓋住工具列的前幾顆
  * 按鈕(它 pointer-events-none,點得到,但看不到自己在點什麼)。
@@ -284,12 +377,11 @@ export const PACE_READOUT_MIN_H = OVERLAY_TOOLBAR_H + OVERLAY_STACK_BOTTOM + PAC
  * 這條與上面那條就是 paceReadoutFits 讀的兩條線(不是文件裡的數字):改這裡,
  * 判斷就跟著改 —— overlayShapes.test.ts 釘住兩者一致。
  */
-export const PACE_READOUT_MIN_H_LIFTED =
-  OVERLAY_TOOLBAR_H + OVERLAY_STACK_BOTTOM_LIFTED + PACE_READOUT_H
+export const PACE_READOUT_MIN_H_LIFTED = OVERLAY_TOOLBAR_H + OVERLAY_STACK_BOTTOM_LIFTED + PACE_READOUT_H
 /**
- * 同一個堆疊裡的其他項:一條暫態提示條的高度(實測 32px —— turn-yield 與 coaching
- * 都是 `px-4 py-2 text-xs`)。「本場已靜默」的恢復鈕只有 25px,但這裡**一律以 32 計**
- * (保守:寧可早 7px 收起讀數,也不能讓它壓在工具列上)。
+ * 同一個堆疊裡的其他項:一條暫態提示條的高度(實測 32px —— 它們都是
+ * `px-4 py-2 text-xs`)。堆疊裡可能出現更矮的項,但這裡**一律以 32 計**
+ * (保守:寧可早幾 px 收起讀數,也不能讓它壓在工具列上)。
  */
 export const OVERLAY_HINT_H = 32
 /** 堆疊項之間的間距(`gap-2`) */
@@ -347,8 +439,7 @@ export function paceReadoutFits(winH: number, barVisible = false, extraItems = 0
  * ("listening")仍在工具列上,藥丸形態也有同一條訊息通道;把視窗拉回來,
  * 狀態條就跟著回來(與讀數的 `overlay-pace-lost` 是同一個「收起後要能回來」的約束)。
  */
-export const OVERLAY_STATUS_BAR_MIN_H =
-  OVERLAY_TOOLBAR_H + OVERLAY_STATUS_BAR_BOTTOM + OVERLAY_STATUS_BAR_H
+export const OVERLAY_STATUS_BAR_MIN_H = OVERLAY_TOOLBAR_H + OVERLAY_STATUS_BAR_BOTTOM + OVERLAY_STATUS_BAR_H
 
 /** 這個視窗高度放得下底部狀態條嗎?不夠就不畫(見 OVERLAY_STATUS_BAR_MIN_H 的理由)。 */
 export function statusBarFits(winH: number): boolean {
@@ -381,15 +472,28 @@ export function statusBarFits(winH: number): boolean {
  * 所以兩個跟讀訊息都在說明列之前 —— 它們都是「使用者剛造成的狀態改變」,
  * 而說明列是「這顆是做什麼的」的靜態回答:重複告一遍的成本是零(游標離開再回來
  * 就重新出現),漏掉一次的成本是一整句不會再說的話。
+ *
+ * 第三個使用者是**滑鼠穿透**,而它與前兩者的關係不是「誰先搶到」:穿透是這個 App
+ * 唯一一個**自己在畫面上沒有任何出口**的狀態(`setIgnoreMouseEvents(true)` 之後
+ * 浮層收不到任何滑鼠事件 —— 工具列的每一顆鈕、狀態點的 title 全部到不了)。
+ *   所以它必須無條件贏:讓它輸給跟讀或說明列的結果,是使用者在畫面上看不到
+ *   任何一行字告訴他怎麼出來。2026-10-16 的回報正是這個形狀(「點不到任何東西」
+ *   → 只能強制結束程式),而當時底欄唯一的使用者是說明列與跟讀,穿透完全不在
+ *   這張表上。啟用時機也不站在我們這邊:它可以從**主視窗的設定頁**開啟,那時
+ *   使用者根本沒在看浮層 —— 所以底欄的這一則不是 6 秒的一次性告知,而是這個
+ *   狀態的常駐說明(見 OverlayApp 的渲染分支與 lib/clickThroughCopy.ts)。
  */
 export function bottomBarOwnerOf(o: {
+  /** 滑鼠穿透中(見下方說明:它是單向門,所以無條件優先) */
+  clickThrough: boolean
   /** 工具列說明列這一刻在不在(游標/焦點落在工具列上) */
   hint: boolean
   /** 跟讀不是 idle(loading / listening / error 都算) */
   followActive: boolean
   /** 有一次性告知(已自動停止語音跟讀…);只存在 6 秒,而且無法再叫一次 */
   notice: boolean
-}): 'follow' | 'legend' | null {
+}): 'clickThrough' | 'follow' | 'legend' | null {
+  if (o.clickThrough) return 'clickThrough'
   if (o.followActive) return 'follow'
   if (o.notice) return 'follow'
   return o.hint ? 'legend' : null
@@ -410,11 +514,10 @@ export function overlayShapeOf(o: { compact: boolean; lensMode: boolean }): Over
  * 藥丸的下限跟著 pillScale 走:main 端的 setMinimumSize 與 renderer 的 morph 目標
  * 必須用同一個倍率算，否則「使用者把藥丸調大」會變成「下限還停在 1.00× 的 260」。
  */
-export function overlayShapeMin(o: {
-  compact: boolean
-  lensMode: boolean
-  pillScale?: number
-}): { w: number; h: number } {
+export function overlayShapeMin(o: { compact: boolean; lensMode: boolean; pillScale?: number }): {
+  w: number
+  h: number
+} {
   switch (overlayShapeOf(o)) {
     case 'pill': {
       const m = pillMinOf(o.pillScale ?? 1)
@@ -467,7 +570,7 @@ const OVERLAY_WINDOW_SETTING_KEYS = [
   'lensMode',
   'pillScale',
   'width',
-  'height'
+  'height',
 ] as const
 
 export function patchTouchesOverlayWindow(patch: unknown): boolean {

@@ -1,23 +1,16 @@
-import { app, desktopCapturer, dialog, globalShortcut, ipcMain, powerSaveBlocker, screen, session, shell, webContents } from 'electron'
+import { app, desktopCapturer, dialog, globalShortcut, ipcMain, powerSaveBlocker, screen, shell } from 'electron'
 import { writeFile, stat } from 'fs/promises'
 import {
   AppInfo,
   IPC,
-  type AppSettings,
-  type DebugSignalKind,
-  type DebugOverlayAction,
-  type CoachingKind
-} from '@shared/types'
+  type AppSettings,  type DebugOverlayAction,} from '@shared/types'
 import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E_ENV } from './debug'
-import { deepMerge, saveSettings, saveSettingsThrottled } from './settings'
-import { abortOllamaChat, ollamaChat, ollamaListModels, ollamaVersion } from './ollama'
-import { describeOutboundDenial, normalizeCloudEndpointUrl } from './ai/outboundEndpoint'
-import { chatCompletion, testConnection, getUserKeys, setUserKeys } from './ai/aiProvider'
-import { releaseRequest, trackRequest } from './ai/aiAbort'
-import { listAllScenes } from './packs'
+import { mergeSettingsPatch, saveSettings, saveSettingsThrottled } from './settings'
+import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
+import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
@@ -28,7 +21,7 @@ import {
   recenterOverlay,
   cancelCloseRequest,
   forceCloseMainWindow,
-  createMainWindow
+  showMainWindow
 } from './windows'
 import { logFromRenderer, logDir, logMain } from './logging'
 import {
@@ -41,21 +34,75 @@ import {
   saveVideoRecording
 } from './videoRecording'
 import { recordEvent } from './events'
+import { setTrayCaptureIndicator } from './tray'
 import { buildDiagnosticsReport } from './diagnostics'
 import { wipeMainLocalData } from './localData'
 import { readFreeBytes } from './diskSpace'
 import type { EventPayload } from '@shared/observability'
-import {
-  getCoachingCounts,
-  handlePanic,
-  pushLiveTranscript,
-  resetSessionContext,
-  syncCoachingTimer
-} from './liveCoaching'
+
+/**
+ * 這一刻有沒有任何一顆「解除穿透」的熱鍵**真的註冊成功**;回傳那顆的 accelerator,沒有則空字串。
+ *
+ * 為什麼要問這個問題(2026-10-16 的回報:滑鼠穿透後「卡死」,只能強制結束程式):
+ *   穿透是單向門 —— `setIgnoreMouseEvents(true)` 之後浮層收不到任何滑鼠事件,
+ *   工具列 / 狀態點 / 底欄全部到不了,而**原本唯一的出口是主視窗設定頁的那顆開關**。
+ *   那顆開關在真實情境裡等於不存在:浮層蓋在簡報軟體上、主視窗在另一台螢幕或最小化,
+ *   而使用者當下的處置就是強制結束程式。現在有兩顆熱鍵能把滑鼠拿回來
+ *   (windows.ts 的 releaseClickThrough 在**藏起來與叫出來兩個方向**都解除),
+ *   但這道保險必須確認那兩顆**真的可用**。
+ *
+ * 為什麼讀 state.hotkeyConflicts 而不是 settings:
+ *   兩者是不同的事 —— `globalShortcut.register` 被別的程式佔走時**回傳 false 不丟例外**,
+ *   設定檔完全正常、畫面完全正常,只有按下去沒反應。名單來源就是 registerHotkeys
+ *   自己記下的那一份(理由見該函式)。
+ *
+ * 為什麼唯一讀它的地方是 registerHotkeys:名單是**熱鍵註冊的副產品**,所以「還有沒有
+ * 逃生熱鍵」只在那一刻有意義 —— 見 releaseClickThroughWithoutEscape 對兩條進入路徑的說明。
+ */
+function escapeHotkeyForClickThrough(): string {
+  const { hideOverlay, toggleOverlay } = state.settings.hotkeys
+  for (const accel of [hideOverlay, toggleOverlay]) {
+    if (accel && !state.hotkeyConflicts.includes(accel)) return accel
+  }
+  return ''
+}
+
+/**
+ * 逃生熱鍵全掛時,把穿透關掉(它不能留在「開」)。
+ *
+ * 為什麼不在「開啟穿透」那一側擋(原本寫過一版,刻意拿掉):
+ *   1. 擋不住 —— renderer 的 setSettings 是同一條路(稽核與 e2e 都走它),只擋
+ *      OverlaySetClickThrough 會留下一個「換一條路就進得去」的假不變式;
+ *   2. 不必要 —— 這一代的出口不只熱鍵:主視窗的「提詞」(OverlayShow)一樣會經
+ *      setOverlayVisible 解除,而那一條在那個狀態下永遠到得了。
+ *   真正需要保證的只有一件事:熱鍵註冊結果**變了**的時候,不能把一個「說明不了
+ *   自己」的狀態留在那裡 —— 而熱鍵會變的時機只有兩個,都在這個函式的守備範圍裡:
+ *   啟動時從 settings.json 讀到的舊值,以及使用者把逃生熱鍵改成被別的程式佔走的
+ *   組合(SettingsSet → 只改熱鍵時會重新註冊,那時名單就變了)。
+ *
+ * 為什麼要落盤 + 廣播 + 記一筆:設定頁那顆開關的狀態是從 settings 畫出來的,
+ * 不廣播就會留下一個「畫面說開、實際是關」的分歧;而使用者的說法是「我的穿透
+ * 自己跑掉了」—— 這種話只有日誌能回答(見 observability 的
+ * overlay_click_through_released)。
+ */
+function releaseClickThroughWithoutEscape(): void {
+  if (!state.settings.overlay.clickThrough) return
+  const escape = escapeHotkeyForClickThrough()
+  if (escape) return
+  state.settings.overlay.clickThrough = false
+  saveSettings(state.settings)
+  applyOverlayWindowSettings()
+  broadcastSettings()
+  recordEvent({
+    name: 'overlay_click_through_released',
+    // 數量而不是 accelerator:回報會離開這台電腦(同 startup_hotkey_conflict 的理由)
+    metrics: { conflicts: state.hotkeyConflicts.length }
+  })
+}
 
 export function registerHotkeys(): void {
   globalShortcut.unregisterAll()
-  const { toggleOverlay, hideOverlay, panicRescue } = state.settings.hotkeys
+  const { toggleOverlay, hideOverlay } = state.settings.hotkeys
 
   /**
    * 為什麼不能只看有沒有丟例外。
@@ -94,9 +141,6 @@ export function registerHotkeys(): void {
     setOverlayVisible(!visible)
   })
   bind(hideOverlay, () => setOverlayVisible(false))
-  bind(panicRescue, () => {
-    void handlePanic()
-  })
   // 播放/語速熱鍵:浮層可被滑鼠穿透或失焦,全域熱鍵是唯一可靠入口。
   // 廣播給浮層;未顯示時忽略(visibility sync 由 setOverlayVisible 管)
   bind(state.settings.hotkeys.playPause, () => {
@@ -138,23 +182,10 @@ export function registerHotkeys(): void {
   } else {
     state.hotkeyConflicts = []
   }
-}
 
-/**
- * request.frame 是否屬於本 app 的視窗:沿 parent 走到根框架,再對照所有
- * webContents 的主框架。setDisplayMediaRequestHandler 若不驗來源,任何 frame 的
- * getDisplayMedia 都會自動拿到螢幕影像與系統音訊 —— renderer 被注入時等於
- * 靜默錄製整台機器的聲音。
- */
-function isOurFrame(frame: unknown): boolean {
-  if (!frame) return false
-  try {
-    let f = frame as Electron.WebFrameMain
-    while (f.parent) f = f.parent
-    return webContents.getAllWebContents().some((wc) => wc.mainFrame === f)
-  } catch {
-    return false // 框架已銷毀等狀況:一律當「不是我們的」
-  }
+  // 名單已經更新,所以「還有沒有逃生熱鍵」要在**這之後**問(見 releaseClickThroughWithoutEscape:
+  // 使用者在設定頁把逃生熱鍵改成被別的程式佔走的組合時,穿透必須跟著關掉)
+  releaseClickThroughWithoutEscape()
 }
 
 export function registerIpc(): void {
@@ -163,15 +194,25 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.SettingsGet, () => settings())
 
   ipcMain.handle(IPC.SettingsSet, (_e, patch: unknown) => {
-    // 形狀不對的 patch 直接拒絕:deepMerge 對非物件原樣回傳,一筆 null 就會把
-    // state.settings 變 null、'null' 寫進 settings.json,而且啟動載入經同一條
-    // deepMerge 又是 null —— 只能刪檔救援。renderer 是可信的,但「可信的呼叫端
-    // 寫錯一次」與「設定永久損壞」之間不該只隔一層型別斷言。
-    if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+    /**
+     * 形狀不對的 patch 在**任何賦值之前**整包退回去。
+     *
+     * 只擋頂層不夠:`deepMerge` 對「base 是物件、patch 是 null/陣列/字串」是
+     * 原樣取代,所以 `{ overlay: null }` 會讓 `state.settings.overlay` 變 null ——
+     * 下一行讀 `overlay.paceCpm` 就丟 TypeError,IPC 以 reject 結束,而記憶體裡的
+     * 設定已經半毀(修正前更早的版本還會把壞值落盤)。
+     *
+     * 判斷本身住在 settings.ts(載入路徑也走同一份),這裡只負責「先問、再動」:
+     * 拒絕時 `state.settings` 的參照與內容都不變,不廣播、不落盤、也不套用視窗 ——
+     * renderer 收到的錯誤不會夾著一半已生效的設定。
+     */
+    const result = mergeSettingsPatch(state.settings, patch)
+    if (!result.ok) {
+      logMain('WARN', `設定寫入被拒絕(未套用任何變更):${result.reason}`)
       return state.settings
     }
     const hotkeysBefore = JSON.stringify(state.settings.hotkeys)
-    state.settings = deepMerge(state.settings, patch)
+    state.settings = result.settings
     saveSettingsThrottled(state.settings)
     // 只有 patch 真的會改變原生視窗狀態才套用(鍵集見 shared/overlayShapes 的
     // patchTouchesOverlayWindow):設定頁每敲一個字都是一次 SettingsSet,無條件
@@ -183,9 +224,7 @@ export function registerIpc(): void {
     // SettingsSet,每 tick 都 unregisterAll + 註冊 6 顆 OS 層熱鍵是純浪費,
     // 也放大「前一個實例還沒退乾淨就 register 失敗」的 flake 面積
     // (見 registerHotkeys 對 globalShortcut.register 回傳 false 的說明)。
-    if (JSON.stringify(state.settings.hotkeys) !== hotkeysBefore) registerHotkeys()
-    syncCoachingTimer()
-    return state.settings
+    if (JSON.stringify(state.settings.hotkeys) !== hotkeysBefore) registerHotkeys()    return state.settings
   })
 
   ipcMain.handle(IPC.OverlayShow, (_e, payload: { title?: string; content?: string }) => {
@@ -243,8 +282,13 @@ export function registerIpc(): void {
    * 定案尺寸。
    *
    * 只在**展開形態**才把尺寸記進 settings:
-   *   overlay.width/height 的語意是「使用者選的展開尺寸」（拖曳視窗、離開 morph 時寫入），
-   *   展開形態才是它唯一的作者。藥丸/貼鏡呼叫這裡是為了把視窗定案到形態尺寸，
+   *   overlay.width/height 的語意是「展開形態的尺寸」—— 由展開形態自己寫入
+   *   （離開 morph 時的定案、以及 renderer 在視窗 resize 之後的同步）。原本這裡
+   *   寫的是「拖曳視窗」，2026-10-17 實測更正:浮層視窗沒有 WS_THICKFRAME
+   *   （`thickFrame:false`），拖邊角的縮放不存在，所以這兩個欄位實際上的作者
+   *   只剩程式（morph / resize 同步 / 稽核橋），而它們是目前唯一能把展開尺寸
+   *   帶到 280×40 的路徑（手改 settings.json）—— 下面的夾取才因此不能鬆。
+   *   藥丸/貼鏡呼叫這裡是為了把視窗定案到形態尺寸，
    *   如果把藥丸的 320×48 也寫進去，下次啟動的展開視窗就會是一顆藥丸(實際上會被
    *   EXPANDED_MIN 夾成 280×40 的怪尺寸)，而 morph 期間的展開尺寸也失去來源。
    *   （所以 useMorph 在藥丸/貼鏡定案時會把展開尺寸暫存在 renderer 的 ref；
@@ -298,94 +342,6 @@ export function registerIpc(): void {
     e2eEnv: E2E_ENV
   }))
 
-  // ---- AI (Ollama) ----
-  ipcMain.handle(IPC.OllamaListModels, async (_e, baseUrl: string) => {
-    try {
-      const [models, version] = await Promise.all([
-        ollamaListModels(baseUrl),
-        ollamaVersion(baseUrl)
-      ])
-      return { models, version, installed: version !== null }
-    } catch (err) {
-      // 連不上/網址打錯會在這裡拋例外:不接的話 renderer 只會收到 Electron 的
-      // 泛用「Error invoking remote method」,使用者無從判斷是 Ollama 沒開還是網址錯。
-      throw new Error(`連不上 Ollama(${err instanceof Error ? err.message : String(err)})`)
-    }
-  })
-
-  ipcMain.handle(IPC.OllamaChat, async (_e, req: Parameters<typeof ollamaChat>[0]) => {
-    try {
-      const text = await ollamaChat(req, state.settings)
-      return { ok: true, text }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle(IPC.OllamaAbort, (_e, requestId: string) => {
-    abortOllamaChat(requestId)
-  })
-
-  // ---- OpenAI 相容 chat 代理 ----
-  ipcMain.handle(IPC.OpenAiChat, async (_e, req: {
-    requestId: string
-    baseUrl: string
-    apiKey: string
-    model: string
-    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
-    temperature?: number
-  }) => {
-    // 出站端點必須先過政策,再做任何事。
-    //
-    // 為什麼在這裡擋:baseUrl 是從 renderer 送上來的,而這兩條路徑原本是字串拼接
-    // 後直接 fetch()。同一份設定走 aiProvider.resolveEndpoint 會被擋、走這裡不會
-    // —— 使用者看到的行為取決於他按了哪個按鈕。出站政策集中在一處才叫政策
-    // (理由見 ai/outboundEndpoint.ts 檔頭)。
-    const endpoint = normalizeCloudEndpointUrl(req.baseUrl, '/chat/completions')
-    if (!endpoint.ok) {
-      // 回 { ok:false } 而不是 throw:這兩條路徑的呼叫端(Record / Practice /
-      // Calibration)已經把錯誤訊息顯示給使用者了,throw 會讓它們拿到 Electron
-      // 的泛用錯誤字串,把真正的原因吃掉。
-      return { ok: false, error: describeOutboundDenial(endpoint.reason) }
-    }
-    // 雲端也進同一張登錄表:「只有本地 Ollama 可取消」是使用者最不會預期的組合
-    // —— 他按了取消,本機模型停了,雲端那邊還在跑而且仍在計費。
-    const controller = trackRequest(req.requestId)
-    const timeout = setTimeout(() => controller.abort(), 180_000)
-    try {
-      const secureAiKey = getUserKeys()?.apiKey
-      const apiKey = typeof secureAiKey === 'string' && secureAiKey ? secureAiKey : req.apiKey
-      const res = await fetch(endpoint.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
-        },
-        body: JSON.stringify({
-          model: req.model,
-          messages: req.messages,
-          temperature: req.temperature ?? 0.7
-        }),
-        signal: controller.signal
-      })
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '')
-        throw new Error(`API 回應 ${res.status}: ${detail.slice(0, 200)}`)
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>
-      }
-      return { ok: true, text: data.choices?.[0]?.message?.content ?? '' }
-    } catch (err) {
-      // 逾時與取消共用這條路徑,對呼叫端來說是同一件事:這次呼叫沒有結果。
-      if (controller.signal.aborted) return { ok: false, error: '已取消' }
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    } finally {
-      clearTimeout(timeout)
-      releaseRequest(req.requestId)
-    }
-  })
-
   // ---- 雲端語音辨識代理 ----
   ipcMain.handle(IPC.CloudTranscribe, async (_e, args: {
     baseUrl: string
@@ -394,7 +350,7 @@ export function registerIpc(): void {
     audio: Uint8Array
     language?: string
   }) => {
-    // 同 OpenAiChat:出站端點先過政策。STT 這條尤其不該漏 ——
+    // 出站端點先過政策。STT 這條尤其不該漏 ——
     // 它會把**錄音內容** POST 出去,擋下來等於少洩漏一次使用者的聲音。
     const endpoint = normalizeCloudEndpointUrl(args.baseUrl, '/audio/transcriptions')
     if (!endpoint.ok) {
@@ -602,46 +558,6 @@ export function registerIpc(): void {
     return true
   })
 
-  ipcMain.handle(
-    IPC.DebugEmitSignal,
-    (_e, args: { kind: DebugSignalKind; text?: string; coachingKind?: CoachingKind }) => {
-      // AUDIT 也放行:這個 backdoor 是「把 UI 推進到 headless 到不了的狀態」,
-      // 而 turn-yield / coaching / panic 三個覆蓋層正是這一類(沒有按鈕可以「到達」
-      // 它們,只能等真實事件發生)。離線稽核以前完全沒有量過它們。
-      // AUDIT 只在開發環境以環境變數開啟(src/main/debug.ts),打包版永遠是 false。
-      if (!DEBUG && !AUDIT) return false
-      const win = state.overlayWindow
-      if (!win || win.isDestroyed()) return false
-      const at = Date.now()
-      // 走與 liveCoaching 相同的廣播通道與 payload 形狀:除錯路徑若自己發明一套
-      // 格式,測出來的就不是真實事件觸發時的樣子。
-      if (args.kind === 'turn') {
-        win.webContents.send(IPC.TurnYieldSignal, {
-          kind: args.text === 'peer_silence' ? 'peer_silence' : 'turn',
-          question: args.text !== 'peer_silence',
-          at
-        })
-      } else if (args.kind === 'coaching') {
-        win.webContents.send(IPC.CoachingSignal, {
-          kind: args.coachingKind ?? 'fast',
-          message: args.text || '（除錯）語速偏快,放慢一點',
-          at
-        })
-      } else {
-        win.webContents.send(IPC.PanicRescue, {
-          sentence: args.text || '（除錯）這是一張救援卡示範句',
-          points: '先回應問題核心 / 補一個具體例子 / 收在可執行的下一步',
-          confidence: 0.78,
-          source: 'template',
-          scene: 'debug'
-        })
-      }
-      // 浮層可能在隱藏狀態,不顯示的話等於按了沒反應
-      setOverlayVisible(true)
-      return true
-    }
-  )
-
   ipcMain.handle(IPC.DebugOverlaySnapshot, async () => {
     if (!DEBUG) return null
     const win = state.overlayWindow
@@ -758,7 +674,7 @@ export function registerIpc(): void {
 
   // ---- 刪除所有本機資料(P1-5)----
   //
-  // 這是**不可逆的全毀**:講稿、會議紀錄、練習紀錄、設定、加密金鑰、日誌。
+  // 這是**不可逆的全毀**:講稿、設定、加密金鑰、日誌、語音模型快取。
   // renderer 那一側(IndexedDB / localStorage / 模型快取)由呼叫端先清掉
   // (lib/wipeLocalData.ts,逐項讀回驗證),這裡負責檔案與收尾。
   //
@@ -770,14 +686,14 @@ export function registerIpc(): void {
   //    留在原地至少讓他能重試、或自己去那個資料夾處理。
   //
   // 2. **用 app.exit() 而不是 app.quit()**。一般退出會走:before-quit →
-  //    quitGuard(app/index.ts 的退出前沖刷,用 executeJavaScript 呼叫
-  //    __aiTpFlushRecording,把 renderer 手上的逐字稿**存回 IndexedDB**)
+  //    quitGuard(app/index.ts 的退出前沖刷,用 executeJavaScript 呼叫 renderer
+  //    的沖刷鉤子,把手上還沒落地的講稿**存回 IndexedDB**)
   //    → will-quit → flushSettingsSave(把記憶體裡的設定寫回 settings.json)。
   //    兩者都會把剛剛刪掉的東西重新寫回磁碟 —— 那正是這個功能最不能出的錯
   //    (按了「刪除」之後東西還在)。app.exit() 不觸發那兩個事件。
   //
   // 3. **relaunch 是必要的、不是禮貌**。記憶體裡還留著 state.settings、
-  //    aiProvider 的金鑰快取、renderer 的 zustand store 與浮層狀態;
+  //    secureKeys 的金鑰快取、renderer 的 zustand store 與浮層狀態;
   //    只刪檔案的話,下一次任何設定變更都會把 settings.json 寫回來,
   //    使用者拿到的是「刪了但好像沒刪」。
   ipcMain.handle(IPC.DataDeleteAll, () => {
@@ -841,50 +757,10 @@ export function registerIpc(): void {
     return importJsonFile(filePaths[0], args?.maxBytes)
   })
 
-  // ---- Phase C:統一 AI / 金鑰 / panic / 場景 ----
-  ipcMain.handle(IPC.AiChatCompletion, async (_e, req: {
-    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
-    maxTokens?: number
-    temperature?: number
-    jsonMode?: boolean
-    timeoutMs?: number
-  }) => {
-    return chatCompletion(state.settings, req.messages, req)
-  })
-
-  ipcMain.handle(IPC.AiTestConnection, (_e, args: Parameters<typeof testConnection>[0]) => testConnection(args))
-
+  // ---- 安全儲存裡的金鑰(keys.enc;雲端語音辨識用)----
   ipcMain.handle(IPC.KeysGet, () => getUserKeys())
 
   ipcMain.handle(IPC.KeysSet, (_e, keys: Record<string, unknown>) => setUserKeys(keys))
-
-  ipcMain.handle(IPC.SceneList, () =>
-    listAllScenes().map((s) => ({
-      key: s.key,
-      label: s.label,
-      tone: s.tone,
-      tempo: s.tempo,
-      lengthBudget: s.lengthBudget,
-      riskLevel: s.riskLevel,
-      turns: s.turns,
-      source: s.source ?? 'builtin'
-    }))
-  )
-
-  ipcMain.handle(IPC.ContextPushTranscript, (_e, args: { text: string; speaker?: 'me' | 'them' | 'unknown' }) =>
-    pushLiveTranscript(args.text, args.speaker ?? 'unknown')
-  )
-
-  ipcMain.handle(IPC.PanicTrigger, () => {
-    void handlePanic()
-    return true
-  })
-
-  ipcMain.handle(IPC.ContextReset, () => {
-    resetSessionContext()
-  })
-
-  ipcMain.handle(IPC.CoachingStatsGet, () => getCoachingCounts())
 
   // ---- 電源:錄音/轉錄期間阻止系統睡眠 ----
   // 開會的人常常已經沒在碰電腦(正是系統會想睡覺的時候),而 OS 睡眠會直接
@@ -917,10 +793,18 @@ export function registerIpc(): void {
 
   // ---- 錄音/錄影中的環境指示(見 IPC.WindowCaptureIndicator)----
   // 最小化後「還在錄」是完全不可見的:攝影機/麥克風指示燈在機殼上,
-  // 而工作列底下的視窗看起來與平時一樣。標題 + 工作列閃爍是不需要平台
-  // 資源的最小解(tray 圖示留獨立一輪,見 docs/UX_FINDINGS.md P2 附錄 #1)。
+  // 而工作列底下的視窗看起來與平時一樣。三個表面由這一個訊號驅動:
+  // 視窗標題、工作列閃爍、系統匣圖示(on-air 紅點)。
   // 還原值 'AI 提詞機' = createMainWindow 的 title(見 windows.ts),兩處同字串。
   ipcMain.handle(IPC.WindowCaptureIndicator, (_e, s: { active: boolean; label?: string }) => {
+    /**
+     * 匣圖示**放在視窗守衛之外**(順序是刻意的)。
+     *
+     * 主視窗在錄影中被關掉是正常情境,而那一刻匣圖示正是**唯一**還說得出「還在錄」
+     * 的地方 —— 寫在 `if (!win) return` 之後的話,它會跟標題一起被跳過,而那個缺陷
+     * 只在「錄影中把主視窗關掉」這個組合下才看得到。
+     */
+    setTrayCaptureIndicator(!!s?.active, s?.label)
     const win = state.mainWindow
     if (!win || win.isDestroyed()) return
     win.setTitle(s?.active ? s.label || 'AI 提詞機' : 'AI 提詞機')
@@ -937,55 +821,34 @@ export function registerIpc(): void {
     app.quit()
   })
 
-  // ---- 浮層「主視窗」:把主視窗叫回來(見 docs/UX_FINDINGS.md 第三輪 P0-2)----
+  // ---- 浮層「主視窗」鈕:把主視窗叫回來(見 docs/UX_FINDINGS.md 第三輪 P0-2)----
   //
-  // 主視窗關閉之後沒有 tray、沒有工作列圖示,App 可能只剩浮層活著;而浮層的
-  // 空狀態指示「到主視窗『提詞講稿』頁按『開始提詞』」—— 那扇窗唯一的重建
-  // 路徑本來是「再啟動一次 App」(second-instance 走的就是 createMainWindow)。
-  // 這裡把那條路做成一顆按鈕:視窗還活著就 show/focus,不在就重建。
+  // 主視窗「關掉」之後(不是隱藏),App 可能只剩浮層活著,而浮層的空狀態指示
+  // 「到主視窗『提詞講稿』頁按『開始提詞』」—— 那扇窗唯一的重建路徑本來是
+  // 「再啟動一次 App」(second-instance 走的就是 createMainWindow)。這裡把那條路
+  // 做成一顆按鈕。
+  //
+  // 實作在 windows.ts 的 showMainWindow:系統匣選單(tray.ts)走的是**同一支**。
   //
   // 建回來的視窗自然會讓 quitWhenOverlayHidden 的寬限計時器看到
   // state.mainWindow 而放行 —— 不需要在這裡手動取消它。
   ipcMain.handle(IPC.AppShowMain, () => {
-    const win = state.mainWindow
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      return
-    }
-    // 重建。
-    //
-    // **不要**在這裡 show():createMainWindow 是 show:false,而且它自己的
-    // 'ready-to-show' 才會 show(見 windows.ts)。現在立刻 show 會讓使用者先看到
-    // 一個還沒有任何內容的暗色空框,再換成主畫面 —— 那正是「叫回主視窗」這顆鈕
-    // 不該給的體驗(第二次-instance 走的是同一條重建路,它也只 focus)。
-    const fresh = createMainWindow()
-    fresh.once('ready-to-show', () => {
-      if (!fresh.isDestroyed()) fresh.focus()
-    })
+    showMainWindow()
   })
 
-  // ---- 系統音訊 loopback 授權（Windows）----
-  session.defaultSession.setDisplayMediaRequestHandler(
-    (request, callback) => {
-      // 只核准自家視窗的要求(見 isOurFrame 的說明)
-      if (!isOurFrame(request.frame)) {
-        callback({} as Parameters<typeof callback>[0])
-        return
-      }
-      desktopCapturer
-        .getSources({ types: ['screen'] })
-        .then((sources) => {
-          if (sources.length === 0) {
-            callback({} as Parameters<typeof callback>[0])
-            return
-          }
-          // Windows: audio 'loopback' 會擷取系統播放中的音訊
-          callback({ video: sources[0], audio: 'loopback' } as Parameters<typeof callback>[0])
-        })
-        .catch(() => callback({} as Parameters<typeof callback>[0]))
-    },
-    { useSystemPicker: false }
-  )
+  // ── 這裡以前有一支 setDisplayMediaRequestHandler ──
+  //
+  // 它幫 renderer 的 getDisplayMedia 自動挑一個螢幕來源、附上 Windows 的
+  // audio: 'loopback'(系統播放中的聲音),服務的是「錄音轉錄」那條雙軌轉錄:
+  // 麥克風收「我」、螢幕回授收「對方」。那條功能整條移除之後,產品裡**沒有
+  // 任何地方**再呼叫 getDisplayMedia —— 留著等於白送一個能力:任何打進
+  // renderer 的程式碼都能在不跳任何選擇器的情況下拿到整台機器的畫面與聲音。
+  //
+  // 移除之後螢幕權限完全不存在:權限白名單不含 display-capture(見
+  // permissions.ts),而 Chromium 在沒有 handler 時對 getDisplayMedia 的預設
+  // 行為是拒絕(not-allowed)。要它回來的時候,連同來源驗證(原本的 isOurFrame)
+  // 一起寫回來 —— 少了那一半就是「靜默錄製整台機器」。
+  //
+  // 分享前模擬測試(IPC.ShareSimulation)不受影響:那是 main 端自己用
+  // desktopCapturer 抓一張主螢幕縮圖,不經過 renderer 的擷取權限。
 }

@@ -7,10 +7,10 @@
  *     2. 要不要寫進日誌?(各頁自己決定要不要呼叫 logFromRenderer)
  *     3. 用什麼形式告訴使用者?toast / confirm / 靜默
  *   結果是 54 處 `toast.error(...)` 裡,**沒有任何一處**會留下可 grep 的錯誤碼。
- *   使用者回報「摘要一直失敗」時,開發者拿到的是一句沒有上下文的字串。
+ *   使用者回報「跟讀一直啟動失敗」時,開發者拿到的是一句沒有上下文的字串。
  *
  *   這支函式把三件事綁在一起:分類 → 記事件 → 顯示帶按鈕的提示。
- *   呼叫端只需要寫 `reportError('AI 摘要失敗', err, { provider })`。
+ *   呼叫端只需要寫 `reportError('雲端辨識失敗', err, { provider: 'cloud-api' })`。
  *
  * ── 為什麼不回傳東西、也不 throw ──
  *   它是給 catch 區塊用的**收尾**。回傳值或例外都會誘發「要不要再處理一次」
@@ -24,7 +24,7 @@
  */
 import { describeErrorAction, type ErrorContext } from './describeError'
 import { toast, type ToastAction } from './toast'
-import { errorCodeInfo, type ErrorCode } from '@shared/errorCodes'
+// 這裡以前也匯入 errorCodeInfo 與 ErrorCode:它們只被 reportCode 用到。
 import type { EventName } from '@shared/observability'
 
 /** 一個 action 轉成 toast 能吃的形狀。不能吃多個:卡片只放一顆,免得變成選單。 */
@@ -42,7 +42,7 @@ function firstActionToToast(
    * 症狀(修掉之前):錯誤碼表(`shared/errorCodes.ts`)有 section、
    * ToastHost 會讀它、nav 會傳它、App 會捲過去 —— 而中間的這一支只複製了
    * page/url。結果**每一顆錯誤 toast 的「前往設定」都只到設定頁最頂端**
-   * (1300+ 行、九個區塊),而訊息本身明寫著「檢查『設定 → AI 助理』的
+   * (1400 行、七個區塊),而訊息本身明寫著「檢查『設定 → 語音辨識』的
    * Base URL」。按鈕與訊息指向不同的地方,使用者照著做還是找不到。
    *
    * 為什麼兩條既有測試抓不到:`errorActionSections.test.ts` 量的是錯誤碼表
@@ -66,7 +66,7 @@ export interface ReportErrorOptions extends ErrorContext {
   event: EventName
   /**
    * toast 的前綴。預設用事件語意較寬的話。
-   * 例:「AI 摘要失敗」+ 「無法連線到 Ollama…」讀起來是完整的兩段。
+   * 例:「錄影無法啟動」+ 「找不到可用的麥克風…」讀起來是完整的兩段。
    */
   prefix?: string
   /** 純本機事件紀錄的結構化細節(遮蔽在 main 端做,這裡不負責任) */
@@ -81,7 +81,7 @@ export interface ReportErrorOptions extends ErrorContext {
 /**
  * 分類 → 記事件 → 顯示可行動提示。
  *
- * @param prefix 事件之前的人話,例:「AI 摘要失敗」。會成為 toast 的第一行。
+ * @param prefix 事件之前的人話,例:「備份匯出失敗」。會成為 toast 的第一行。
  */
 export function reportError(prefix: string, err: unknown, opts: ReportErrorOptions): void {
   const described = describeErrorAction(err, opts)
@@ -113,35 +113,18 @@ export function reportError(prefix: string, err: unknown, opts: ReportErrorOptio
   void window.api?.logEvent?.(payload)
 }
 
-/**
- * **直接**用一個錯誤碼報錯,跳過比對。
+/*
+ * 這裡以前有一個 reportCode(code, err, opts):**直接**指定錯誤碼、跳過字串比對。
  *
- * 存在的理由:有些路徑的成因是**已知**的,不需要(也不應該)從錯誤字串去猜。
- * 最好的例子是螢幕擷取:`setDisplayMediaRequestHandler` 核准不到來源時,
- * Chromium 丟出來的也是 `NotAllowedError`,與麥克風權限被拒**同一個名稱**。
- * 讓規則比對去處理它,結果就是使用者被導去「Windows 設定 → 麥克風」,
- * 而他真正要改的是麥克風擷取授權。診斷錯了,代價是他的時間。
+ * 它唯一的產品呼叫端是螢幕擷取:「main 的 setDisplayMediaRequestHandler 核准不到
+ * 來源時丟出的也是 NotAllowedError,與麥克風權限被拒同一個名稱」—— 那條路徑與
+ * 那支 handler 一起移除了(見 permissions.ts 與 ipc.ts),於是不再有任何地方
+ * 需要它。留著一個沒有呼叫端、只剩測試在養的公開函式,比留著一個註解更糟:
+ * 下一個讀到它的人會以為產品裡真的有一條「已知成因」的錯誤路徑。
  *
- * 用法前提:**你比規則表更清楚這個錯誤是什麼**。若只是「我猜是這個」,
- * 應該用 `reportError` 讓規則去比對 —— 否則就是把臆測寫成權威,
- * 而這支專案反對的正是那件事。
+ * 要它回來的時候,連同那個真實的呼叫端一起寫回來 —— 用法前提沒有變:
+ * 「你比規則表更清楚這個錯誤是什麼」,否則就該用 reportError 讓規則去比對。
  */
-export function reportCode(
-  code: ErrorCode,
-  err: unknown,
-  opts: { event: EventName; metrics?: Record<string, number>; fields?: Record<string, string | number | boolean | null> }
-): void {
-  const info = errorCodeInfo(code)
-  const action = firstActionToToast(info.actions)
-  if (action) toast.error(info.message, action)
-  else toast.error(info.message)
-
-  const payload: Parameters<NonNullable<Window['api']>['logEvent']>[0] = { name: opts.event, code }
-  payload.message = `${info.title}: ${err instanceof Error ? `${err.name} ${err.message}` : String(err)}`
-  if (opts.metrics) payload.metrics = opts.metrics
-  if (opts.fields) payload.fields = opts.fields
-  void window.api?.logEvent?.(payload)
-}
 
 /**
  * 成功事件的輕量版。

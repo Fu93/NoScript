@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Liquid Glass Pro · 全新 UI/UX</title>
+<style>
+  :root {
+    --ink-950:#07080c; --ink-900:#0c0e14; --ink-850:#10121a; --ink-800:#161a24;
+    --ink-700:#222836; --ink-600:#333b4f; --ink-400:#838ba4; --ink-300:#a6aec6;
+    --ink-200:#ced4e4; --ink-100:#eef1fa;
+    --accent-600:#4f46e5; --accent-500:#6366f1; --accent-400:#818cf8; --accent-300:#a5b4fc;
+    --grad-energy:linear-gradient(135deg,#6366f1 0%,#4f46e5 45%,#22d3ee 100%);
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body {
+    color:var(--ink-100); letter-spacing:-0.011em; -webkit-font-smoothing:antialiased;
+    font-family:'Segoe UI Variable Display','SF Pro Display','Noto Sans TC',system-ui,sans-serif;
+    background:
+      radial-gradient(1100px 680px at 80% -14%, rgba(99,102,241,.12), transparent 60%),
+      radial-gradient(920px 620px at -10% 112%, rgba(34,211,238,.07), transparent 55%),
+      var(--ink-950);
+    display:flex; min-height:100%;
+  }
+  /* 新側欄 */
+  aside { width:240px; flex:0 0 auto; border-right:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.02); padding:24px 0; display:flex; flex-direction:column; }
+  .brand { display:flex; align-items:center; gap:12px; padding:0 20px; }
+  .brand .mark { width:36px; height:36px; border-radius:16px; display:grid; place-items:center; color:#fff; background:var(--grad-energy); box-shadow:0 10px 24px rgba(99,102,241,.4); }
+  .brand .name { font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .brand .tag { font-size:10px; color:var(--ink-400); }
+  nav { margin-top:16px; padding:0 12px; display:flex; flex-direction:column; gap:4px; }
+  .navitem { position:relative; display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:16px; font-size:14px; color:var(--ink-300); cursor:pointer; }
+  .navitem:hover { background:rgba(255,255,255,.05); color:var(--ink-100); }
+  .navitem.active { background:rgba(255,255,255,.08); color:var(--ink-100); font-weight:500; }
+  .navitem .bar { position:absolute; left:0; top:50%; transform:translateY(-50%); width:4px; height:20px; border-radius:999px; background:var(--grad-energy); opacity:0; }
+  .navitem.active .bar { opacity:1; }
+  .navitem .ico { width:18px; height:18px; color:var(--ink-400); }
+  .navitem.active .ico { color:var(--accent-300); }
+
+  main { flex:1; overflow:auto; padding:40px 32px 64px; }
+  .wrap { max-width:840px; margin:0 auto; }
+  .eyebrow { font-size:11px; font-weight:600; letter-spacing:.5px; text-transform:uppercase; color:var(--ink-400); }
+  h1 { font-size:30px; font-weight:600; letter-spacing:-.025em; margin:6px 0 0; }
+  .sub { margin:8px 0 0; max-width:600px; font-size:14px; line-height:1.6; color:var(--ink-400); }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:500; white-space:nowrap; }
+  .chip.on { border:1px solid rgba(129,140,248,.3); background:rgba(99,102,241,.1); color:var(--accent-300); }
+  .chip.off { border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); color:var(--ink-300); }
+
+  .card { border-radius:24px; border:1px solid rgba(255,255,255,.08);
+    background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 18px 48px rgba(0,0,0,.38);
+    -webkit-backdrop-filter:blur(22px) saturate(1.7); backdrop-filter:blur(22px) saturate(1.7); padding:24px; }
+  .stack { margin-top:32px; display:flex; flex-direction:column; gap:20px; }
+  .cardhead { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:500; color:var(--ink-200); }
+  .cardhead .badge { width:28px; height:28px; border-radius:12px; display:grid; place-items:center; color:#fff; background:var(--grad-energy); }
+  .row { margin-top:20px; display:flex; align-items:center; justify-content:space-between; gap:24px; }
+  .title { font-size:18px; font-weight:500; letter-spacing:-.015em; }
+  .meta { margin-top:4px; font-size:12px; color:var(--ink-400); }
+  .btn { display:inline-flex; align-items:center; gap:8px; border-radius:16px; padding:10px 16px; font-size:14px; font-weight:600; cursor:pointer; }
+  .btn-primary { color:#fff; background:var(--grad-energy); box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 8px 24px rgba(99,102,241,.4); }
+  .foot { margin-top:20px; display:flex; flex-wrap:wrap; gap:12px; border-top:1px solid rgba(255,255,255,.06); padding-top:16px; font-size:11px; color:var(--ink-400); }
+  .dot { color:var(--ink-600); }
+
+  .step { display:flex; align-items:center; gap:12px; padding:8px 0; }
+  .num { width:24px; height:24px; border-radius:999px; display:grid; place-items:center; border:1px solid var(--ink-600); color:var(--ink-400); font-size:11px; }
+  .num.done { border:none; background:rgba(45,212,167,.15); color:#2dd4a7; }
+  .steplabel { flex:1; font-size:14px; color:var(--ink-200); }
+  .steplabel.done { color:var(--ink-400); }
+  .mini { background:rgba(255,255,255,.08); border:none; color:var(--ink-200); font-size:12px; padding:8px 14px; border-radius:12px; cursor:pointer; }
+  .sectitle { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; color:var(--ink-200); margin-bottom:14px; }
+  .count { margin-left:auto; font-size:11px; color:var(--ink-400); font-weight:400; }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+      </div>
+      <div>
+        <div class="name">AI 提詞機</div>
+        <div class="tag">Prompt · Transcribe · Coach</div>
+      </div>
+    </div>
+    <nav>
+      <div class="navitem active"><span class="bar"></span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>總覽</div>
+      <div class="navitem"><span class="bar"></span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>提詞講稿</div>
+      <div class="navitem"><span class="bar"></span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12M10 3v12M14 6v9M18 9v6"/><path d="M4 21h16"/></svg>個人化校準</div>
+      <div class="navitem"><span class="bar"></span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h5l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5c.06-.3.1-.66.1-1z"/></svg>設定</div>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <div>
+          <div class="eyebrow">Workspace</div>
+          <h1>總覽</h1>
+          <p class="sub">最近編輯 2026-10-14 09:12 · 一塊深色玻璃上的 cinematic 介面，主色是電光靛藍。</p>
+        </div>
+        <span class="chip on">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          浮層顯示中
+        </span>
+      </header>
+
+      <div class="stack">
+        <section class="card">
+          <div class="cardhead">
+            <span class="badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            提詞浮層
+          </div>
+          <div class="row">
+            <div>
+              <div class="title">第三章 · 產品願景</div>
+              <div class="meta">最近編輯 2026-10-14 09:12</div>
+            </div>
+            <button class="btn btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              開始提詞
+            </button>
+          </div>
+          <div class="foot">
+            <span>浮層熱鍵 Ctrl+Alt+T</span><span class="dot">·</span>
+            <span>隱藏 Ctrl+Alt+H</span><span class="dot">·</span>
+            <span>螢幕擷取隱形 開</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="sectitle">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--ink-400)"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h11v4H3z"/></svg>
+            快速上手
+            <span class="count">1 / 3</span>
+          </div>
+          <div class="step"><span class="num done">✓</span><span class="steplabel done">建立或載入一份講稿</span></div>
+          <div class="step"><span class="num">2</span><span class="steplabel">校準視距與語速</span><button class="mini">前往校準</button></div>
+          <div class="step"><span class="num">3</span><span class="steplabel">試跑一次提詞</span><button class="mini">試跑提詞</button></div>
+        </section>
+      </div>
+
+      <p class="sub" style="margin-top:28px">
+        這一版的 UI/UX 全部重做：色彩系統（cinematic 冷黑＋電光靛藍漸層）、圓角 3xl 玻璃卡、
+        能量漸層主按鈕、玻璃側欄與 active 指示條。浮層的折射／輪廓幾何（--rim-cap 7.5%、
+        .overlay-radius 20px）刻意保留不動 —— 它被 overlayShapes 釘住並逐像素驗過。
+        完整程式碼見 <b>src/renderer/src/styles/global.css</b>、<b>App.tsx</b>、<b>pages/Dashboard.tsx</b>。
+      </p>
+    </div>
+  </main>
+</body>
+</html>

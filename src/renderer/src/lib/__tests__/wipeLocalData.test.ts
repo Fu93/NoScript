@@ -113,8 +113,9 @@ describe('wipeRendererLocalData —— 成功路徑', () => {
     // 「刪除當下真的刪掉了資料庫(而不是只清空 table)」由 judgeDatabaseDeleted 的
     // 單元測試與失敗路徑的 detail 顧。
     expect(await db.scripts.count()).toBe(0)
-    expect(await db.sessions.count()).toBe(0)
-    expect(await db.practiceRuns.count()).toBe(0)
+    // store 只剩講稿一個:會議與練習那兩個 store 隨功能整條移除之後,
+    // 不該有任何殘留的表格被留在使用者的資料庫裡。
+    expect(db.tables.map((t) => t.name)).toEqual(['scripts'])
     expect(prefs.size).toBe(0)
     expect([...cacheStore]).toEqual([])
   })
@@ -173,7 +174,7 @@ describe('刪除之後這個進程要能繼續用', () => {
     })
     expect(await db.scripts.count()).toBe(1)
     // 空的、而且存在:App 之後要靠它存東西。
-    expect(await db.sessions.count()).toBe(0)
+    expect(await db.scripts.get(1)).toBeDefined()
   })
 
   it('逐項失敗(模型快取刪不掉)時,講稿仍然存得進去', async () => {
@@ -209,10 +210,10 @@ describe('刪除之後這個進程要能繼續用', () => {
 
 describe('失敗時只說「刪不掉」是不夠的', () => {
   it('說出已經刪掉的是哪幾項(逐項失敗時前面成功的那些不會回來)', () => {
-    const message = localWipeContextMessage({ removed: ['scripts', 'sessions'], dbReopenError: null })
+    const message = localWipeContextMessage({ removed: ['scripts', 'preferences'], dbReopenError: null })
     expect(message).toContain('已經刪掉的是')
     expect(message).toContain('提詞講稿')
-    expect(message).toContain('會議紀錄與逐字稿')
+    expect(message).toContain('介面偏好')
     // 沒有接不回來的問題時,不該叫使用者重開 App。
     expect(message).not.toContain('重新啟動')
   })

@@ -1,7 +1,10 @@
 /**
- * user-journey.spec.ts — 第一次使用者完整旅程回歸測試
- * 啟動 → 空狀態引導 → 建講稿 → 開始提詞(自動播放) → 靈動島藥丸互動
- * (光暈/事件彈入縮回/穿透自動解除/no-drag 佈局) → 錄音轉錄 → 會後報告 coaching chips。
+ * user-journey.spec.ts — 第一次使用者的完整旅程回歸測試(離線提詞機)。
+ *
+ * 啟動 → 浮層空狀態 → 建講稿 → 開始提詞(自動播放) → 藥丸收合/展開 →
+ * 穿透與隱藏重設 → 校準與設定可達。另一條路徑:總覽頁載入範例稿直接開浮層。
+ *
+ * 會後報告、搶話提示與錄音轉錄已隨「面試/會議」功能移除,不再有對應步驟。
  * 執行需先 `npm run build`;測試資料隔離(AI_TP_E2E,見 playwright.config)。
  */
 import { test, expect, _electron as electron } from '@playwright/test'
@@ -38,16 +41,14 @@ async function navTo(main: Page, label: string): Promise<void> {
 }
 
 test('第一次使用者的完整流程', async () => {
-  const { app, main, overlay } = await launchApp()
   test.setTimeout(120_000)
+  const { app, main, overlay } = await launchApp()
   try {
-    // 1) 啟動:兩窗皆就緒(launchApp 已按 hash 認窗)
+    // 1) 啟動:兩窗皆就緒。浮層沒有講稿時應引導使用者去建講稿
     await overlay.waitForTimeout(600)
-
-    // 2) 空狀態:浮層應引導使用者去建講稿
     await expect(overlay.locator('text=尚未載入講稿')).toBeVisible({ timeout: 5_000 })
 
-    // 3) 建講稿(照 UI 一路點)
+    // 2) 建講稿(照 UI 一路點)
     await navTo(main, '提詞講稿')
     await main.evaluate(() => {
       const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('新講稿'))
@@ -59,24 +60,22 @@ test('第一次使用者的完整流程', async () => {
       .fill(
         Array.from({ length: 10 }, (_, i) => `第${i + 1}點,我們的產品願景是幫助每個人在重要場合自信地表達自己並且建立長期信心。`).join('\n')
       )
-    // 4) 開始提詞 → 浮層載入 + 自動播放
+
+    // 3) 開始提詞 → 浮層載入 + 自動播放
     await main.evaluate(() => {
       const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始提詞'))
       btn?.click()
     })
     // 自動播放:暫停鈕出現 = 正在播(展開模式 title 為「暫停(空白鍵)」)
-    // (診斷教訓:短講稿 0.9s 就播完轉 completed,斷言要緊跟載入,不能先等固定秒數)
+    // (診斷教訓:短講稿會很快播完轉 completed,斷言要緊跟載入,不能先等固定秒數)
     await expect(overlay.locator('[title^="暫停"]')).toHaveCount(1, { timeout: 5_000 })
 
-    // 5) 收合成藥丸:靈動島驗證
+    // 4) 收合成藥丸:靈動島驗證
     await overlay.locator('[title*="收合成藥丸"]').click()
     await overlay.waitForTimeout(1_200)
     const pill = overlay.locator('.dynamic-island-pill')
     await expect(pill).toHaveCount(1)
-    // Liquid Glass 改版後:輪廓由 CSS 的方向性 rim light 表達,
-    // 彩色呼吸光暈(--di-glow)與游標 specular 都已移除。
-    // 這裡反向錨定,確保舊的光暈層不會回來(它就是白邊的最終元凶)。
-    // lg-rim 是與 pill 同一個元素上的 class(不是子元素)
+    // 反向錨定:舊的彩色呼吸光暈與游標 specular 不得回來(它們是白邊的元凶)
     await expect(pill).toHaveClass(/lg-rim/)
     const glassState = await pill.evaluate((el) => ({
       hasDiGlowVar: el.style.getPropertyValue('--di-glow').length > 0,
@@ -84,116 +83,71 @@ test('第一次使用者的完整流程', async () => {
       hasSpecular: !!el.querySelector('.glass-specular')
     }))
     expect(glassState.hasDiGlowVar).toBe(false)
-    // 邊框已改為無邊框(輪廓不再靠線條定義),確認 0px
     expect(glassState.borderTop).toBe('0px')
     expect(glassState.hasSpecular).toBe(false)
-    // no-drag 按鈕數:panic/播放/展開 = 3(穿透鈕在展開模式)
+    // 藥丸收合態的固定控制項:播放/暫停 + 展開(穿透鈕在展開模式)。
+    // 求救/coaching 鈕已隨功能移除,收合態就這2顆 no-drag 控制項(少於2顆代表控制項被版面吃掉)。
     const noDrag = await pill.evaluate((el) => el.querySelectorAll('[style*="no-drag"]').length)
-    expect(noDrag).toBeGreaterThanOrEqual(3)
-
-    // 6) 事件升為主角:推對方問句 → 藥丸顯示「該你說話了」
-    await main.evaluate(() => window.api.pushTranscript({ text: '可以請你說明一下這個專案的背景嗎', speaker: 'them' }))
-    const ev = pill.locator('.di-event')
-    await expect(ev).toBeVisible({ timeout: 6_000 })
-    await expect(ev).toContainText('該你說話了')
-    // 事件期間狀態改用圖示表達(不再有光暈變數),確認搶話圖示已上色
-    const iconDuring = await ev.locator('svg').first()
-    await expect(iconDuring).toBeVisible()
-    const iconColor = await iconDuring.evaluate((el) => getComputedStyle(el).color)
-    expect(iconColor).not.toBe('rgb(255, 255, 255)')
-    // 事件淡出後縮回常規內容(6s 顯示 + 0.28s 退場 + 餘裕;常規內容的標題是講稿標題)
-    await expect(ev).toHaveCount(0, { timeout: 10_000 })
-    // 常規內容回來的鎖點:狀態點(只有非事件狀態才渲染)。
-    // 原本鎖的是藥丸裡的計時器(span.font-mono),但計時器已移回展開面板的工具列 ——
-    // 島上只留「狀態點 · 標題 · 下一個關鍵詞 · 三顆控制」,島的留白本身就是設計。
+    expect(noDrag).toBeGreaterThanOrEqual(2)
+    // 藥丸的狀態點:常規內容(非事件)時必須渲染
     await expect(pill.locator('[data-pill-dot]')).toBeVisible({ timeout: 3_000 })
 
-    // 7) 穿透單向門:展開 → 開穿透 → 隱藏 → 再顯示 → 穿透自動解除
+    // 5) 穿透單向門:展開 → 開穿透 → 畫面上必須有一句「怎麼出來」 → 隱藏 → 再顯示 → 已解除
     await pill.locator('[title="展開完整面板"]').click()
     await overlay.waitForTimeout(1_200)
     await overlay.locator('[title^="滑鼠穿透"]').click()
     await overlay.waitForTimeout(400)
     let st = await main.evaluate(() => window.api.getSettings())
     expect(st.overlay.clickThrough).toBe(true)
+    /**
+     * 穿透期間浮層收不到任何滑鼠事件 —— 工具列、狀態點的 title、底欄以外的每一句話
+     * 都到不了,所以底欄這一行是使用者**唯一的出口**。2026-10-16 的回報是「開下去
+     * 就卡死,只能強制結束程式」,而當時畫面上一個字都沒有。
+     *
+     * 刻意**不**斷言特定按鍵:被別的程式佔走的熱鍵不會出現在那句裡(見
+     * lib/clickThroughCopy 的 usableEscapeKeys),而衝突與否是跑這條測試的機器
+     * 的狀態,不是產品的行為。斷言的是「兩個誠實版本之一」。
+     */
+    const escape = overlay.locator('[data-click-through-bar]')
+    await expect(escape).toBeVisible({ timeout: 3_000 })
+    await expect(escape).toContainText('滑鼠穿透中')
+    await expect(escape).toContainText(/取回滑鼠|主視窗/)
+
+    // 隱藏浮層**本身就是出口**(一步):設定要跟著解除,否則下次顯示時工具列又不能點
     await main.evaluate(() => window.api.overlayHide())
     await overlay.waitForTimeout(400)
+    st = await main.evaluate(() => window.api.getSettings())
+    expect(st.overlay.clickThrough, '隱藏浮層之後設定裡仍然是穿透中').toBe(false)
+
+    // 再顯示 → 恢復可點(原設計的出口,不能回歸),而「穿透中」那一行要跟著消失
     await main.evaluate(() => window.api.overlayToggle())
     await overlay.waitForTimeout(600)
     st = await main.evaluate(() => window.api.getSettings())
     expect(st.overlay.clickThrough).toBe(false)
+    await expect(escape).toHaveCount(0)
 
-    // 8) coaching 計數累積(main 端;Record 報告的資料來源)
-    await main.evaluate(() => {
-      void window.api.pushTranscript({ text: '那我們請你說明一下這個案例的背景', speaker: 'them' })
-      void window.api.pushTranscript({ text: '這個專案主要是我負責資料管線的設計', speaker: 'me' })
-    })
-    await main.waitForTimeout(500)
-    const counts = await main.evaluate(() => window.api.coachingStats())
-    expect(counts['interrupt']).toBeGreaterThanOrEqual(1)
-    await main.evaluate(() => window.api.contextReset())
-    const after = await main.evaluate(() => window.api.coachingStats())
-    expect(Object.keys(after).length).toBe(0)
+    // 6) 校準與設定都要到得了(四個頁面裡的其中兩個,導航必須真的生效)
+    await navTo(main, '個人化校準')
+    await expect(main.locator('text=個人化校準').first()).toBeVisible({ timeout: 5_000 })
+    await navTo(main, '設定')
+    await expect(main.locator('[data-settings-section]').first()).toBeVisible({ timeout: 5_000 })
+  } finally {
+    await app.close()
+  }
+})
 
-    // 9) Record 頁輕量流程:fake mic 開始聆聽 → 停止並儲存(session 入庫 + 會後報告)
-    //    內建迷你 mock 轉錄 server(spec 進程內),讓 fake mic 音訊真的轉出段落
-    const http = await import('node:http')
-    const mockSrv = http.createServer((req, res) => {
-      let body = ''
-      req.on('data', (c) => (body += c))
-      req.on('end', () => {
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ text: '那我們請你說明一下這個案例的背景' }))
-      })
-    })
-    await new Promise<void>((r) => mockSrv.listen(0, '127.0.0.1', r))
-    const port = (mockSrv.address() as { port: number }).port
-    await navTo(main, '錄音轉錄')
-    await main.evaluate((p) => {
-      void window.api.setSettings({
-        stt: { engine: 'cloud', cloud: { baseUrl: `http://127.0.0.1:${p}/v1`, apiKey: 'x', model: 'm' } }
-      })
-      void window.api.setSettings({ overlay: { coaching: true } })
-    }, port)
-    await main.evaluate(() => {
-      const boxes = Array.from(document.querySelectorAll('input[type=checkbox]'))
-      const mic = boxes.find((b) => b.closest('label')?.textContent?.includes('麥克風')) as HTMLInputElement | undefined
-      if (mic && !mic.checked) mic.click()
-    })
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始聆聽'))
-      btn?.click()
-    })
-    await expect(main.locator('text=聆聽中')).toBeVisible({ timeout: 10_000 })
-    // fake mic 白噪連續(VAD 不切斷)→ 只有 flush 出的一段「我」;chips 驗證另以真實 IPC
-    // 推入 them→me 對話(與錄音共用的同一條 main 端 coaching 管線)來累積搶話計數
-    await main.waitForTimeout(1_000)
-    await main.evaluate(() => {
-      void window.api.pushTranscript({ text: '那我們請你說明一下這個案例的背景', speaker: 'them' })
-      void window.api.pushTranscript({ text: '這個專案主要是我負責資料管線的設計', speaker: 'me' })
-    })
-    await main.waitForTimeout(5_000)
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('停止並儲存'))
-      btn?.click()
-    })
-    // 停止後:控制列回到「開始聆聽」狀態 = 流程走完(頁面另有同文字提示,限縮到按鈕)
-    await expect(main.locator('button', { hasText: '開始聆聽' })).toBeVisible({ timeout: 10_000 })
-    // 會後報告出現且有 coaching chips(搶話:them 段後 me 段接上)
-    await expect(main.locator('text=會後報告')).toBeVisible({ timeout: 5_000 })
-    // 時長必須是實錄的幾秒鐘,不是天文數字——曾因 stop() 先歸零 startedAtRef
-    // 才讀取,每場會議的 startedAt 存成 0、時長爆表(回歸鎖)
-    const reportText = await main.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.card')).find((c) => c.textContent?.includes('會後報告'))
-      return el?.textContent ?? ''
-    })
-    const durMatch = reportText.match(/時長\s*(\d+):(\d{2})/)
-    expect(durMatch).toBeTruthy()
-    const durSec = Number(durMatch![1]) * 60 + Number(durMatch![2])
-    expect(durSec).toBeGreaterThan(0)
-    expect(durSec).toBeLessThanOrEqual(120)
-    const chips = await main.evaluate(() => document.body.textContent ?? '')
-    if (!chips.includes('搶話')) throw new Error('會後報告沒有搶話 chip: ' + chips.slice(chips.indexOf('會後報告'), chips.indexOf('會後報告') + 400))
-    mockSrv.close()
+test('總覽頁載入範例稿 → 浮層直接開始播放', async () => {
+  test.setTimeout(120_000)
+  const { app, main, overlay } = await launchApp()
+  try {
+    await overlay.waitForTimeout(600)
+    // 總覽是首頁;沒有講稿時有「載入範例講稿」這顆鈕(data-effect-id="demo-script")
+    const demo = main.locator('[data-effect-id="demo-script"]')
+    await expect(demo).toBeVisible({ timeout: 10_000 })
+    await demo.click()
+    // 範例稿是真的稿子:浮層應該出現正在播放的暫停鈕,而不是空狀態
+    await expect(overlay.locator('[title^="暫停"]')).toHaveCount(1, { timeout: 8_000 })
+    await expect(overlay.locator('text=尚未載入講稿')).toHaveCount(0)
   } finally {
     await app.close()
   }

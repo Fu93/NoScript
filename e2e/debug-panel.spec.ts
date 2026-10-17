@@ -91,7 +91,6 @@ test('沒有旗標時除錯 UI 完全不存在(正式路徑與稽核量測不受
     expect(await main.evaluate(() => window.api.debugOverlaySnapshot())).toBeNull()
     expect(await main.evaluate(() => window.api.debugOverlayInfo())).toBeNull()
     expect(await main.evaluate(() => window.api.debugOpenDevTools('main'))).toBe(false)
-    expect(await main.evaluate(() => window.api.debugEmitSignal({ kind: 'turn' }))).toBe(false)
   } finally {
     await app.close()
   }

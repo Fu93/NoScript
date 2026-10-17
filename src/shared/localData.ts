@@ -4,8 +4,8 @@
  * ── 為什麼需要這一份清單,而不是各寫各的 ──
  *
  * 「刪除所有本機資料」這個功能有三個地方必須說同一件事:
- *   1. 設定頁的說明文字(「會被刪掉:講稿、會議紀錄與逐字稿、⋯」)
- *   2. 刪不掉時的訊息(「會議紀錄與逐字稿 刪不掉:EBUSY」)
+ *   1. 設定頁的說明文字(「會被刪掉:講稿、介面偏好、⋯」)
+ *   2. 刪不掉時的訊息(「語音模型快取 刪不掉:…」)
  *   3. 兩支清除程式(main 的檔案、renderer 的瀏覽器儲存)真的去刪的東西
  *
  * 三處各自寫一份字串的清單,漂移是必然的 —— 而且漂移的方向**永遠是同一種**:
@@ -33,10 +33,6 @@
 export type LocalDataItemId =
   /** 提詞講稿(IndexedDB 的 scripts) */
   | 'scripts'
-  /** 會議紀錄與逐字稿(IndexedDB 的 sessions) */
-  | 'sessions'
-  /** 面試練習紀錄(IndexedDB 的 practiceRuns) */
-  | 'practiceRuns'
   /** localStorage:一次性提示、講稿排序等介面偏好 */
   | 'preferences'
   /** Cache Storage:Whisper 模型(145MB 起跳,重裝後第一次錄音會重新下載) */
@@ -68,7 +64,7 @@ export interface LocalDataItem {
    *
    * 為什麼需要:這一項是「不可逆」這個詞的具體內容。少了它,確認框只有
    * 「刪除之後無法復原」這句正確但空泛的話,而使用者最需要知道的是
-   * 「我錄過的 40 場會議逐字稿會不見」。
+   * 「我寫過的 40 份講稿會不見」。
    */
   consequence: string
 }
@@ -79,18 +75,6 @@ export const LOCAL_DATA_ITEMS: readonly LocalDataItem[] = [
     label: '提詞講稿',
     side: 'renderer',
     consequence: '你自己寫過的稿全部不見'
-  },
-  {
-    id: 'sessions',
-    label: '會議紀錄與逐字稿',
-    side: 'renderer',
-    consequence: '錄過的每一場會議、逐字稿與 AI 摘要全部不見'
-  },
-  {
-    id: 'practiceRuns',
-    label: '面試練習紀錄',
-    side: 'renderer',
-    consequence: '每一次練習的題目、回答與評分全部不見'
   },
   {
     id: 'preferences',
@@ -108,7 +92,7 @@ export const LOCAL_DATA_ITEMS: readonly LocalDataItem[] = [
     id: 'settings',
     label: '設定檔(settings.json)',
     side: 'main',
-    consequence: '浮層外觀、校準結果、場景與供應商設定回到預設'
+    consequence: '浮層外觀、校準結果與其他設定回到預設'
   },
   {
     id: 'apiKeys',

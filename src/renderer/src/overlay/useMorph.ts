@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpringAnimator, SPRING_PRESETS } from '../lib/spring'
 import type { AppSettings } from '@shared/types'
-import { clampPillScale, LENS_SIZE, PILL_SIZE, pillSizeOf } from '@shared/overlayShapes'
+import { clampPillScale, LENS_SIZE, PILL_SIZE, pillRadiusOf, pillSizeOf } from '@shared/overlayShapes'
 
 /** 進入藥丸/貼鏡模式前的視窗尺寸(morph 動畫的還原基準;module-level 供切頁保留) */
 const expandedSize = { current: null as { w: number; h: number } | null }
@@ -51,7 +51,8 @@ export interface UseMorphResult {
 interface Springs {
   w: SpringAnimator
   h: SpringAnimator
-  /** 0 = 圓角矩形(.overlay-radius,20px)、1 = 膠囊(高的一半) */
+  /** 0 = 面板圓角、1 = 藥丸圓角。兩者現在是同一個值(OVERLAY_RADIUS_PX),
+   *  所以形狀彈簧只負責讓 morph 的收斂判定與尺寸同時發生,視覺上不動。 */
   shape: SpringAnimator
 }
 
@@ -111,18 +112,20 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
   }, [])
 
   /**
-   * 輪廓插值:--morph-p(0 = 圓角矩形、1 = 膠囊)給 CSS 的 border-radius calc 用,
-   * --pill-r 是藥丸的設計半徑(= 目前倍率下的 PILL_BASE.h / 2)。
+   * 輪廓插值:--morph-p(0 = 面板圓角、1 = 藥丸圓角)給 CSS 的 border-radius calc 用,
+   * --pill-r 是藥丸的設計半徑(見 overlayShapes 的 pillRadiusOf)。
    *
-   * 這裡刻意用設計尺寸而不是「目前視窗高度的一半」:morph 的目標一定是藥丸尺寸,
-   * 而定義上膠囊半徑就是它的高度一半 —— 但「藥丸 → 貼鏡」的目標視窗是 640×170,
-   * 用目前高度來算會得到 85px 的圓角(整個貼鏡變成圓牌),那是錯的。
+   * 這裡刻意用**設計尺寸**而不是「目前視窗高度的一半」:morph 的目標一定是藥丸尺寸,
+   * 但「藥丸 → 貼鏡」的目標視窗是 640×170 —— 用目前高度來算會得到一個大圓角,
+   * 那是錯的。每個 morph 都從同一組數字開始,輪廓才有一致的基準。
    * 每個 morph 都從同一組數字開始,輪廓才有一致的基準。
    */
   const writeShapeVars = useCallback((p: number, pillScale: number): void => {
     const style = document.documentElement.style
     style.setProperty('--morph-p', String(p))
-    style.setProperty('--pill-r', `${pillSizeOf(pillScale).h / 2}px`)
+    // 藥丸圓角跟隨倍率(見 overlayShapes 的 pillRadiusOf):1.00× 時它等於面板半徑,
+    // 所以預設倍率下 morph 的輪廓連續;其他倍率差 3–4px,由 CSS 的 calc 插值吸收。
+    style.setProperty('--pill-r', `${pillRadiusOf(pillScale)}px`)
   }, [])
 
   // 僅卸載時停掉迴圈與彈簧(不在這裡 setState:元件已在卸載中)

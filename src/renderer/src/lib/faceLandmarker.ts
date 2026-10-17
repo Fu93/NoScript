@@ -2,12 +2,24 @@
 // 用途：量測兩瞳孔（虹膜中心）的像素距離，供校準精靈推算觀看距離
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision'
 import { APP_ASSET_MEDIAPIPE_BASE } from '@shared/appOrigin'
-
-// 虹膜中心 landmark index（478 點模型，含 refinement）
-const LEFT_IRIS_CENTER = 468 // 受測者左眼
-const RIGHT_IRIS_CENTER = 473
+import {
+  IRIS_CENTER_MODEL_LEFT,
+  IRIS_CENTER_MODEL_RIGHT,
+  createWithDelegateFallback,
+  type FaceDelegate
+} from './faceLandmarkerConfig'
+import { isFrontalMatrix } from './facePose'
+import { reportEvent } from './reportError'
 
 let landmarkerPromise: Promise<FaceLandmarker> | null = null
+
+/**
+ * 實際用來建起模型的那一個 delegate;模型還沒建起來時為 null。
+ *
+ * 為什麼要留這個值:使用者回報「校準很慢 / 很耗電 / 風扇一直轉」時,第一個要
+ * 回答的問題就是「他走的是 GPU 還是 CPU」—— 沒有這個值,那只能靠猜。
+ */
+let activeFaceDelegate: FaceDelegate | null = null
 
 /**
  * mediapipe 資源的載入來源。
@@ -41,16 +53,26 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
   if (!landmarkerPromise) {
     landmarkerPromise = (async (): Promise<FaceLandmarker> => {
       const fileset = await FilesetResolver.forVisionTasks(wasmBase())
-      return FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: modelUrl(),
-          delegate: 'GPU'
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false
-      })
+      // 先試 GPU,建不起來才退回 CPU。**不能**只寫 delegate:'GPU' 然後期待
+      // MediaPipe 自己退:官方不保證 web task 有自動退回(見
+      // docs/CALIBRATION_ACCURACY_RESEARCH.md §3),而依賴一個不存在的保證,
+      // 症狀是「部分機器上校準完全量不到」。
+      const { landmarker, delegate } = await createWithDelegateFallback(
+        fileset,
+        modelUrl(),
+        (fs, options) => FaceLandmarker.createFromOptions(fs, options)
+      )
+      activeFaceDelegate = delegate
+      if (delegate !== 'GPU') {
+        // 這**不是**失敗 —— 量測照常進行。但它是「為什麼這台機器的校準比較慢、
+        // 比較耗電」的唯一答案,而這個問題在使用者回報時只能從日誌回答:
+        // 沒有這一筆,GPU 與 CPU 兩條路徑在診斷報告裡長得一模一樣。
+        reportEvent('camera_delegate_fallback', {
+          message: `臉部模型退回 ${delegate} delegate（GPU 不可用）`,
+          fields: { delegate }
+        })
+      }
+      return landmarker
     })()
     landmarkerPromise.catch(() => {
       landmarkerPromise = null // 允許重試
@@ -59,14 +81,33 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
   return landmarkerPromise
 }
 
+/** 目前實際使用的 delegate;模型還沒建起來(或建失敗)時為 null。 */
+export function activeDelegate(): FaceDelegate | null {
+  return activeFaceDelegate
+}
+
 export interface IrisDetection {
   /** 兩虹膜中心在影像寬度上的正規化距離 [0,1] */
   normalizedIpd: number
-  /** 像素座標（供 UI 標記），座標已按影像實際解析度換算 */
+  /**
+   * 像素座標（供 UI 標記），座標已按影像實際解析度換算。
+   *
+   * `left`/`right` 是**觀看者螢幕上的**左右，不是受測者的左右 —— 預覽是鏡像的
+   * （CSS `scaleX(-1)`，canvas 也畫在 `w - x`），所以受測者的右眼（landmark 468）
+   * 在畫面上落在觀看者的左側。這個對應寫在這裡，因為它是唯一容易讀反的地方。
+   */
   left: { x: number; y: number }
   right: { x: number; y: number }
   frameWidth: number
   frameHeight: number
+  /**
+   * 這個畫格裡的頭是不是正面的(W3)。
+   *
+   * 三態,不是布林:`null` = 這台機器拿不到姿態矩陣(官方沒給 yaw/pitch 欄位,
+   * 只有一個 4×4 矩陣,而且它的 storage 順序沒有權威來源 —— 推導與理由在
+   * lib/facePose.ts 的檔頭)。呼叫端對 null 的處理是「不把關,但要留痕」。
+   */
+  frontal: boolean | null
 }
 
 /** 對 video 當前幀偵測；找不到臉回傳 null */
@@ -77,19 +118,24 @@ export function detectIris(landmarker: FaceLandmarker, video: HTMLVideoElement):
   const faces = result.faceLandmarks ?? []
   if (faces.length === 0) return null
   const lm = faces[0]
-  const a = lm[LEFT_IRIS_CENTER]
-  const b = lm[RIGHT_IRIS_CENTER]
-  if (!a || !b) return null
+  const modelRight = lm[IRIS_CENTER_MODEL_RIGHT]
+  const modelLeft = lm[IRIS_CENTER_MODEL_LEFT]
+  if (!modelRight || !modelLeft) return null
   const frameWidth = video.videoWidth
   const frameHeight = video.videoHeight
-  const dx = (a.x - b.x) * frameWidth
-  const dy = (a.y - b.y) * frameHeight
+  const dx = (modelRight.x - modelLeft.x) * frameWidth
+  const dy = (modelRight.y - modelLeft.y) * frameHeight
   const pixelIpd = Math.hypot(dx, dy)
   if (pixelIpd <= 0) return null
+  // 姿態矩陣是**每一張臉一個**(這裡 numFaces=1),少了它就只能不把關 ——
+  // 不是「當成正面」,所以這裡傳的是 null 而不是 true。
+  const poseMatrix = (result.facialTransformationMatrixes ?? [])[0]
   return {
+    frontal: isFrontalMatrix(poseMatrix?.data),
     normalizedIpd: pixelIpd / frameWidth,
-    left: { x: a.x * frameWidth, y: a.y * frameHeight },
-    right: { x: b.x * frameWidth, y: b.y * frameHeight },
+    // 受測者右眼(468)在鏡像畫面上是觀看者的左邊 → 這裡的 left/right 已是觀看者座標。
+    left: { x: modelRight.x * frameWidth, y: modelRight.y * frameHeight },
+    right: { x: modelLeft.x * frameWidth, y: modelLeft.y * frameHeight },
     frameWidth,
     frameHeight
   }

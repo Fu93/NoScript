@@ -26,9 +26,9 @@ describe('nav 註冊橋', () => {
     const calls: NavPage[] = []
     const off = registerNavigator((p) => void calls.push(p))
     try {
-      navigateTo('record')
+      navigateTo('calibration')
       navigateTo('settings')
-      expect(calls).toEqual(['record', 'settings'])
+      expect(calls).toEqual(['calibration', 'settings'])
     } finally {
       off()
     }
@@ -111,7 +111,7 @@ describe('nav 導航結果(可行動 toast 依賴它)', () => {
       return false
     })
     try {
-      await expect(navigateTo('record')).resolves.toBe(false)
+      await expect(navigateTo('calibration')).resolves.toBe(false)
     } finally {
       off()
     }
@@ -121,7 +121,7 @@ describe('nav 導航結果(可行動 toast 依賴它)', () => {
     const calls: NavPage[] = []
     const off = registerNavigator((p) => void calls.push(p))
     try {
-      await expect(navigateTo('record')).resolves.toBe(true)
+      await expect(navigateTo('calibration')).resolves.toBe(true)
     } finally {
       off()
     }

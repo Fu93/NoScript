@@ -13,8 +13,8 @@ import type { EventName } from '@shared/observability'
  *        `ended` / 主進程的 `powerMonitor`),而第四種**沒有**:它唯一的訊號是
  *        `navigator.mediaDevices` 的 `devicechange`,而那條監聽在全專案是零命中。
  *   它們的共同形狀是這個 repo 記載過最多次的失敗模式:**看起來在工作** ——
- *   指示燈亮著、畫面寫著「錄音中」、UI 完全正常,而一個字都不會再進來。
- *   使用者要到會議結束、看到空白的逐字稿才會發現。
+ *   指示燈亮著、畫面寫著「錄影中」、UI 完全正常,而一個字都不會再進來。
+ *   使用者要到自己停下來、看到整段沒東西才發現。
  *
  * ── 為什麼是純函式 ──
  *   與 `shared/appUrl.ts`、`main/permissions.ts` 的 `decidePermission` 同一個

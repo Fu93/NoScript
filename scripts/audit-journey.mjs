@@ -89,7 +89,6 @@ const READ_CLICKABLE = () => {
 
 const READ_TEXT = () => (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ').trim()
 
-/** 依名稱點一個可點元素;回傳有沒有點到。 */
 /**
  * 依名稱點一個可點元素;回傳有沒有點到。
  *
@@ -108,7 +107,10 @@ async function clickByText(main, fragment) {
       // 驗「真的刪掉沒有」的一顆。
       const list = [...document.querySelectorAll('button, a[href]')]
       const hit = list.find((b) => {
-        const txt = (b.textContent || '').replace(/s+/g, ' ').trim()
+        // \s 的斜線原本漏了:`/s+/g` 比對的是「一個以上的字母 s」,會把講稿
+        // 標題裡的 s 壓成空白。中文片段比對時看不出來,而那正是它活了這麼久
+        // 的原因 —— 一條只在那種情況才會錯的規則。
+        const txt = (b.textContent || '').replace(/\s+/g, ' ').trim()
         const ti = b.getAttribute('title') || ''
         const al = b.getAttribute('aria-label') || ''
         return txt.includes(f) || ti.includes(f) || al.includes(f)
@@ -127,9 +129,9 @@ async function clickByText(main, fragment) {
  * IndexedDB(lib/db.ts 的 Dexie),不走 IPC —— 所以直接開同一個資料庫就是
  * 最接近事實的證據。
  *
- * 抽成模組層級(原本是 stepAfterMeeting 裡的區域函式)是因為
- * stepFirstOverlayEver 也要用它;兩份實作漂移的症狀是「一邊說有建、
- * 一邊說沒建」,而那種分歧最難查。
+ * 它放在模組層級而不是某一步的區域函式:第 4 步(空狀態 → 用範例稿看到浮層)
+ * 與第 6 步(核心動作)都要用它。同一個問題有兩份實作時,漂移的症狀是
+ * 「一邊說有建、一邊說沒建」,而那種分歧最難查 —— 所以那兩步都呼叫這一份。
  */
 async function countScripts(main) {
   return main.evaluate(async () => {
@@ -179,7 +181,7 @@ async function stepFirstSight(main) {
 }
 
 /**
- * 3. 想看浮層,但還沒有講稿。
+ * 2. 想看浮層,但還沒有講稿。
  *
  * 這是這支工具存在的理由。卡片寫著浮層「隱藏中」,使用者讀到的訊息是
  * 「有個東西是關的」—— 而卡片上如果沒有開關,他就永遠打不開。
@@ -211,7 +213,7 @@ async function stepSeeOverlayWithoutScript(main) {
 }
 
 /**
- * 3.5 第一次看到浮層:空狀態有沒有把使用者帶到**成品**?
+ * 4. 第一次看到浮層:空狀態有沒有把使用者帶到**成品**?
  *
  * 為什麼要新增這一則(2026-10-03):
  *   步驟 2 原本就會把「無講稿時顯示浮層的按鈕:(無)」寫進 notes —— 而
@@ -243,7 +245,10 @@ async function stepFirstOverlayEver(app, main) {
       label,
       '空狀態裡沒有「用範例稿試提詞」(或它名稱變了)—— 浮層需要一份有內容的講稿才出現,' +
         '所以「只想看看浮層長什麼樣」的人必須先自己想出一段稿子才看得到這個產品的' +
-        '門面。這與 preflight / onboarding 檔頭寫的「不擋路」設計直接衝突'
+        '門面。這與產品一直守著的「不擋只想看看浮層長什麼樣的人」那條原則直接衝突'
+        // (原本這裡指名 lib/preflight.ts 與 lib/onboarding.ts 的檔頭,而那兩個
+        //  模組已經隨前置檢查與上手步驟一起移除 —— 註解指向不存在的檔案時,
+        //  下一個讀的人會以為是自己找不到。)
     )
     return
   }
@@ -298,7 +303,7 @@ async function stepFirstOverlayEver(app, main) {
   await sleep(700)
 }
 
-/** 4. 零資料的講稿頁。問:我知道下一步該做什麼嗎? */
+/** 3. 零資料的講稿頁。問:我知道下一步該做什麼嗎? */
 async function stepEmptyScripts(main) {
   await nav(main, 'scripts')
   const text = await main.evaluate(READ_TEXT)
@@ -322,123 +327,6 @@ async function stepEmptyScripts(main) {
   await shoot(main, '03-講稿列表空狀態')
 }
 
-/**
- * 7. 錄完一場會議之後。
- *
- * 這是這個產品最大的流程斷點,也是我最想確認的一條:這是**提詞機**,
- * 但錄音產出的是**會議紀錄**。使用者開完會拿到逐字稿,最自然的下一步是
- * 「把這段變成我下次要用的講稿」—— 而程式裡沒有任何一條路做得到。
- * 唯一的下游動作是「匯出 .md 到磁碟」,那是給人看的,不是給這個 App 用的。
- */
-async function stepAfterMeeting(main) {
-
-  await nav(main, 'record')
-  // 播一場會議進去,展開看使用者有什麼選擇
-  const seeded = await main.evaluate(async () => {
-    const req = indexedDB.open('ai-teleprompter')
-    const db = await new Promise((res, rej) => {
-      req.onsuccess = () => res(req.result)
-      req.onerror = () => rej(req.error)
-    })
-    const tx = db.transaction('sessions', 'readwrite')
-    const store = tx.objectStore('sessions')
-    const now = Date.now()
-    store.add({
-      title: '產品週會',
-      startedAt: now - 1800_000,
-      endedAt: now,
-      segments: [
-        { start: 0, speaker: 'them', text: '今天先聊一下上個季度的進度。' },
-        { start: 12, speaker: 'me', text: '我們完成了三個功能，下個季度要開始做效能。' }
-      ],
-      report: {
-        durationSec: 1800,
-        mySec: 900,
-        theirSec: 900,
-        talkRatio: 0.5,
-        myUnits: 1200,
-        myCpm: 190,
-        turnCount: 12,
-        avgMyTurnSec: 75,
-        longestMyTurnSec: 240,
-        gapCount: 2,
-        gapTotalSec: 14,
-        theirQuestionCount: 3,
-        steadiness: 70,
-        suggestions: [],
-        generatedAt: now
-      }
-    })
-    await new Promise((res) => (tx.oncomplete = res))
-    return true
-  })
-  if (!seeded) {
-    report.unreached('after-meeting', '無法播種會議紀錄(IndexedDB 不可寫)')
-    return
-  }
-  await nav(main, 'dashboard')
-  await nav(main, 'record')
-  await sleep(700)
-
-  // 展開第一場,看使用者實際能按什麼
-  await main
-    .evaluate(() => {
-      const card = document.querySelector('main .card')
-      const btn = card?.querySelector('button')
-      btn?.click()
-    })
-    .catch(() => {})
-  await sleep(700)
-
-  const clicks = (await main.evaluate(READ_CLICKABLE)).map((c) => c.name)
-  report.note('展開會議後的可點元素', clicks.join(' | '))
-
-  // 核心斷言:能不能把逐字稿變成講稿?
-  const canMakeScript = clicks.some((n) => /變成講稿|存成講稿|加入講稿|建立講稿|轉為講稿|拿去提詞/.test(n))
-  const canExport = clicks.some((n) => /匯出/.test(n))
-  report.note('逐字稿可轉為講稿（按鈕存在）', canMakeScript)
-  report.note('逐字稿可匯出檔案', canExport)
-
-  // **這一整段是因為負向驗證失敗才寫的。**
-  // 原本這裡只比對「有沒有一顆文字叫做存成講稿的按鈕」,於是把它的
-  // onClick 指向空函式之後 —— 按鈕還在、文字還對,但按下去什麼都不發生 ——
-  // 量測回報 0 筆問題。**按鈕存在不等於路徑存在**,這是和使用者視角
-  // 最相關的一種假綠燈:畫面上看起來功能都有。
-  // 所以真的點下去,再去 IndexedDB 確認 scripts 真的多了一筆。
-  let actuallyWorks = false
-  if (canMakeScript) {
-  /** scripts 這個 store 現在有幾筆 —— 用來證明「按下去真的有生效」(實作在 countScripts)。 */
-  const scriptCount = () => countScripts(main)
-
-    const before = await scriptCount()
-
-    await clickByText(main, '存成講稿')
-    await sleep(1200)
-    const after = await scriptCount()
-    actuallyWorks = after > before
-    report.note('按下後講稿數 before→after', before + ' → ' + after)
-    report.note('逐字稿可轉為講稿（真的按下）', actuallyWorks)
-  }
-
-  if (canMakeScript && !actuallyWorks) {
-    report.add(
-      'journey-broken-flow',
-      '錄完一場會議',
-      '「存成講稿」按鈕存在,但按下去沒有真的產生講稿' +
-        '(IndexedDB 的 scripts 數量沒有變化)—— 使用者會以為存好了,然後找不到它'
-    )
-  } else if (!canMakeScript && canExport) {
-    report.add(
-      'journey-broken-flow',
-      '錄完一場會議',
-      '會議紀錄只能「匯出 .md 到磁碟」,不能變成一份講稿。' +
-        '這個 App 的主功能是提詞,但錄音產出的逐字稿無法回到提詞流程 —— ' +
-        '使用者得自己複製貼上到講稿頁,這一步沒有任何 UI 指引'
-    )
-  }
-  await shoot(main, '04-錄完會議後有什麼選擇')
-}
-
 /** 5. 匯入既有講稿之後,使用者還需要設定什麼? */
 async function stepAfterImport(main) {
   const text = await main.evaluate(READ_TEXT)
@@ -452,9 +340,8 @@ async function stepAfterImport(main) {
 /**
  * 6. 核心動作逐條驗證:每個按鈕都要真的產生效用。
  *
- * 這一則是上一則(「按鈕存在不等於路徑存在」)推廣到其餘動作。
- * 上一輪只驗「逐字稿 → 講稿」一條,理由是那條是唯一被量到的斷路 ——
- * 但「只驗一條」本身就是一個假設,盤點之後發現它站不住:
+ * 這一則把「按鈕存在不等於路徑存在」推廣到其餘的動作。
+ * 「只挑一條路徑來驗」本身就是一個假設,盤點之後發現它站不住:
  *   - **開始提詞**(整個產品的主功能):有 6 個測試會點它,但沒有一個比對
  *     浮層收到的內容。visual.spec.ts 驗的是 hasFilter / hasRefractClass ——
  *     全是外觀。**浮層拿不到內容時,使用者會對著一片空白講整場會議。**
@@ -466,28 +353,15 @@ async function stepAfterImport(main) {
  * 而上一輪量到的正是「UI 在假裝成功」。
  */
 async function stepCoreActions(app, main) {
-  const countScripts = async () =>
-    main.evaluate(async () => {
-      const req = indexedDB.open('ai-teleprompter')
-      const db = await new Promise((res, rej) => {
-        req.onsuccess = () => res(req.result)
-        req.onerror = () => rej(req.error)
-      })
-      const tx = db.transaction('scripts', 'readonly')
-      return new Promise((res) => {
-        const r = tx.objectStore('scripts').count()
-        r.onsuccess = () => res(r.result)
-        r.onerror = () => res(-1)
-      })
-    })
-
+  // 講稿數一律用模組層級的 countScripts(見它的註解):這一則原本自己又寫了一份
+  // 一模一樣的實作,而「同一個問題兩份實作」正是最難查的那種漂移。
   await nav(main, 'scripts')
   await sleep(700)
 
-  const beforeNew = await countScripts()
+  const beforeNew = await countScripts(main)
   const clickedNew = await clickByText(main, '新講稿')
   await sleep(1100)
-  const afterNew = await countScripts()
+  const afterNew = await countScripts(main)
   report.note('新講稿 scripts before→after', beforeNew + ' → ' + afterNew)
   if (!clickedNew) {
     report.unreached('core/new-script', '找不到「新講稿」按鈕')
@@ -545,7 +419,7 @@ async function stepCoreActions(app, main) {
 
   await nav(main, 'scripts')
   await sleep(800)
-  const beforeDel = await countScripts()
+  const beforeDel = await countScripts(main)
   const clickedDel = await clickByText(main, '刪除這份講稿')
   await sleep(800)
   const dialogUp = clickedDel
@@ -568,7 +442,7 @@ async function stepCoreActions(app, main) {
   } else {
     await clickByText(main, '刪除講稿')
     await sleep(1100)
-    const afterDel = await countScripts()
+    const afterDel = await countScripts(main)
     report.note('刪除講稿 scripts before→after', beforeDel + ' → ' + afterDel)
     if (afterDel >= beforeDel) {
       report.add(
@@ -600,10 +474,8 @@ async function main_() {
   await stepSeeOverlayWithoutScript(main)
   console.log('步驟 3：講稿列表空狀態…')
   await stepEmptyScripts(main)
-  console.log('步驟 3.5：空狀態 → 用範例稿看到浮層…')
+  console.log('步驟 4：空狀態 → 用範例稿看到浮層…')
   await stepFirstOverlayEver(app, main)
-  console.log('步驟 4：錄完一場會議之後…')
-  await stepAfterMeeting(main)
   console.log('步驟 5：匯入既有講稿之後…')
   await stepAfterImport(main)
   console.log('步驟 6：核心動作逐條驗證…')

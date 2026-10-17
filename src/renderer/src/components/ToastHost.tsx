@@ -10,15 +10,23 @@ import { navigateTo } from '../lib/nav'
  * ToastHost — 全域 toast 堆疊(POLISH_RESEARCH P2-15)
  *
  * 規格:400ms ease 入場、4s 自動消失、hover 暫停、堆疊 scale 0.05 遞減。
- * 掛載於 App 根層(主視窗);浮層有自己的 RescueCard 體系,不共用。
+ * 掛載於 App 根層(主視窗);浮層有自己的提示體系,不共用。
  */
 
 const TICK_MS = 250
 
+/*
+ * 三種通知的三種色。
+ *
+ * error 用 bad、success 用 ok —— 這兩個是「結果」。
+ * info 刻意**不上色**:它不是訊號,是資訊(「已建立範例講稿」「已放棄這段錄影」),
+ * 而這個系統的彩色只留給真的在發生的事(tally = 正在錄/正在播)。把資訊也染色
+ * 會讓紅色與綠色失去它們唯一的意義。
+ */
 const KIND_META: Record<ToastKind, { icon: typeof Info; className: string }> = {
-  error: { icon: AlertCircle, className: 'text-rose-450' },
-  success: { icon: CheckCircle2, className: 'text-emerald-400' },
-  info: { icon: Info, className: 'text-accent-300' }
+  error: { icon: AlertCircle, className: 'text-bad-500' },
+  success: { icon: CheckCircle2, className: 'text-ok-600' },
+  info: { icon: Info, className: 'text-ink-400' }
 }
 
 /**
@@ -41,7 +49,7 @@ function runAction(action: ToastAction, onDone: () => void): void {
         // 只有**真的換頁**才收起:被未存變更守衛攔下(使用者選「留在此頁」)時,
         // 這張卡片是這個錯誤唯一的下一步 —— 讓它先消失,使用者修完手上的事
         // 就再也回不到建議的那一步。同頁點擊算「已到達」(人已在目的地)。
-        // 帯上區塊:訊息本來就在講「設定 → AI 助理」哪一區(見 ToastAction.section)
+        // 帯上區塊:訊息本來就在講「設定 → 語音辨識」哪一區(見 ToastAction.section)
         void navigateTo(action.page, action.section).then((ok) => {
           if (ok) onDone()
         })
@@ -90,7 +98,7 @@ export function ToastHost(): JSX.Element | null {
   return (
     <div
       // z-[90] 而不是 z-50:必須高於 ConfirmDialog 的 z-[80]。
-      // 那個確認對話框的遮罩是 bg-black/55 的滿版 fixed 元素,任何在它「開著的時候」
+      // 那個確認對話框的遮罩是一個滿版 fixed 的半透明黑幕(bg-black/45),任何在它「開著的時候」
       // 發出的 toast(尤其是停留 12 秒的錯誤提示)都會被壓到陰影裡 —— 而「錯誤不能被
       // 錯過」正是把錯誤 toast 拉長停留的理由,被自己家的對話框蓋掉就白留了。
       // toastHostZClass 與 confirmDialogZClass 的關係由 toast-layering.test.ts 釘住。
@@ -115,7 +123,7 @@ export function ToastHost(): JSX.Element | null {
             // 若之後改成「toast 永久停駐」或「壓住的是使用者正在操作的東西」,
             // 這個宣告就該拿掉,而不是靠它把問題藏起來。
             data-overlay-card="1"
-            className="toast-item glass pointer-events-auto flex w-[380px] max-w-[86vw] items-start gap-2.5 rounded-xl px-3.5 py-2.5"
+            className="toast-item glass pointer-events-auto flex w-[380px] max-w-[86vw] items-start gap-2.5 rounded-[14px] px-3.5 py-2.5"
             style={{ transform: `scale(${1 - i * 0.05})` }}
             onMouseEnter={() => setPaused(t.id, true)}
             onMouseLeave={() => setPaused(t.id, false)}
@@ -127,10 +135,10 @@ export function ToastHost(): JSX.Element | null {
                 <button
                   type="button"
                   // 穩定身分:可及名稱含使用者可見的按鈕文字,而 action 的標籤
-                  // 會隨錯誤碼改變(例如「前往設定」vs「下載 Ollama」)。
+                  // 會隨錯誤碼改變(例如「前往設定」vs「查看教學」)。
                   // 效果稽核需要穩定的 key,否則它每一輪都會變成未登記的新控制項。
                   data-effect-id="toast-action"
-                  className="-mx-1.5 mt-1.5 flex h-7 items-center gap-1.5 rounded-lg px-1.5 text-[11px] text-accent-300 transition-colors hover:bg-white/10 hover:text-accent-200"
+                  className="-mx-1.5 mt-1.5 flex h-7 items-center gap-1.5 rounded-lg px-1.5 text-[11px] text-ink-300 transition-colors hover:bg-ink-800 hover:text-ink-100"
                   onClick={() => runAction(t.action!, () => dismiss(t.id))}
                 >
                   <Settings2 size={12} />
@@ -143,7 +151,7 @@ export function ToastHost(): JSX.Element | null {
               // (稽核的 small-tap-target 在每一個 toast 狀態都報到它)。
               // 圖示維持 13px 不變,只把命中區放大 —— 放大的視覺影響用 -mr 吸收,
               // 否則 toast 會整個變寬 11px,那是在改一個不是問題的版面。
-              className="-mr-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-white/10 hover:text-white"
+              className="-mr-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
               onClick={() => dismiss(t.id)}
               title="關閉"
               aria-label="關閉通知"

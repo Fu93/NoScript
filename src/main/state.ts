@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, type Tray } from 'electron'
 import { IPC, type AppSettings } from '@shared/types'
 import type { OverlayShowPayload } from '@shared/api'
 import { loadSettings } from './settings'
@@ -15,7 +15,14 @@ const state = {
   settings: null as unknown as AppSettings,
   mainWindow: null as BrowserWindow | null,
   overlayWindow: null as BrowserWindow | null,
-  /** 最近一次 OverlayShow/OverlaySync 的內容;panic 無語音上下文時退用講稿結尾 */
+  /**
+   * 系統匣圖示。null = 沒有(還沒建立,或建立失敗 —— 見 tray.ts 的 createTray)。
+   *
+   * 為什麼放在這裡而不是 tray.ts 的模組變數:它是 App 層級的資源(與兩個視窗同類),
+   * 而且「有沒有匣出口」是診斷與測試都想知道的事。單一擁有者仍然是 tray.ts。
+   */
+  tray: null as Tray | null,
+  /** 最近一次 OverlayShow/OverlaySync 的內容;浮層要重建或重新顯示時直接用這一塊 */
   lastOverlayPayload: { title: undefined, content: undefined } as OverlayShowPayload,
   /**
    * renderer 宣告的「現在關掉會丢東西」訊息(未存講稿 / 錄音中)。
@@ -26,10 +33,10 @@ const state = {
   /**
    * renderer 上報的「現在正在錄音」事實。
    *
-   * 與 closeBlocker 分開的理由見 IPC.AppSetRecording 的註解。退出前存檔
-   * (quitGuard)只看這一個布林:逐字稿只存在 renderer 的 React state 裡,
-   * 而 App 退出流程(before-quit)會繞過 close 守衛,於是 OS 關機或自動更新
-   * 可以在錄音中把整場會議靜默清空。
+   * 與 closeBlocker 分開的理由見 IPC.AppSetRecording 的註解。退出前的沖刷
+   * (quitGuard)會讀這一個布林:錄影是分片寫到磁碟的,而收尾(關檔、讓下一個
+   * 啟動能撿起來)只有 renderer 做得完 —— 而 App 退出流程(before-quit)會繞過
+   * close 守衛,於是 OS 關機或自動更新可以在一段錄影收尾前就靜默退出。
    */
   isRecording: false,
   /**

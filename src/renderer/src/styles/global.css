@@ -1,584 +1,839 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-ink-950: #0a0c11;
-  --color-ink-900: #10131a;
-  --color-ink-850: #14171f;
-  --color-ink-800: #1a1e29;
-  --color-ink-700: #262c3d;
-  --color-ink-600: #3a4256;
-  /* ink-400 是全站次要文字色(85 處),沿用舊值時在 ink-800/850/900 三種底色上
-     只有 3.6~4.3:1,全部低於 WCAG AA 一般文字的 4.5:1。往白推 12% 後
-     最深底色(ink-800)有 4.55:1,其餘只會更高,色溫幾乎不變。 */
-  --color-ink-400: #7d869d;
-  --color-ink-300: #9aa3ba;
-  --color-ink-200: #c4cadb;
-  --color-ink-100: #e9ecf5;
-  --color-accent-600: #5457e6;
-  --color-accent-500: #6d6af8;
-  --color-accent-400: #8f8cfa;
-  --color-accent-300: #b3b1fd;
-  --color-mint-500: #2dd4a7;
-  --color-amber-450: #f5b04d;
-  --color-rose-450: #f56a8a;
+/* ═══════════════════════════════════════════════════════════════════════
+   書房 × 攝影棚 — AI 提詞機的設計系統(單一來源)
 
-  --font-sans: 'Segoe UI Variable Display', 'SF Pro Display', 'Segoe UI', 'Noto Sans TC Variable',
+   這個 App 有兩個房間,而它們的材料不同:
+
+     書房(主視窗:總覽 / 講稿 / 校準 / 設定 / 報告)
+       = 紙。冷調紙白、黑墨字、細線分隔、短圓角。你在這裡寫稿、看報告、調設定。
+     攝影棚(浮層 / 藥丸 / 貼鏡:你對著鏡頭說話的地方)
+       = 黑。純黑、純白字、低調輪廓。它必須蓋在任何桌面與簡報上,所以只能是黑。
+
+   兩條鐵律:
+
+   1. 顏色是訊號,不是裝飾。全系統唯一的彩色是 on-air(tally 紅),而且只出現在
+      「這一刻真的在錄 / 在播 / 在跟讀」。選取、焦點、主按鈕一律是墨與紙 ——
+      所以當畫面出現紅色,那一定代表某件事正在發生。
+
+   2. ink-* 的**角色**沿用舊版(100 = 主要文字、300/400 = 次要、800 = 邊線、
+      900/950 = 面),值全部換成紙面。這樣全站既有的 text-ink-* 一次到位。
+      棚內(黑底)用獨立的 studio-* 那一組 —— 深底上的次要文字不能拿紙面的
+      次要色,那會直接看不見。所有棚內覆寫集中在檔尾的 `.studio`。
+
+      `.studio` 是**作用域**,不是「浮層視窗」的同義詞:主視窗裡也有棚內表面
+      (個人化校準的攝影機格),它們以前拿不到這一組覆寫 —— 於是深底上的
+      .btn-primary 是「近黑底配紙白字」,一顆**看不見的按鈕**(1.04:1)。
+
+   紙面上的每一個 text-ink-* 都在 WCAG AA 4.5:1 以上(domAudit 的 low-contrast
+   規則逐元素量得到)。最淺的一個是 ink-600,而它要過的**不只有紙面**:
+   domAudit 是往上找第一個不透明底色,所以同樣一行字擱在頁面上(ink-950)
+   與擱在凹陷面(ink-800)上會拿到不同的比值 —— 取嚴的那一個(ink-950,5.2:1)。
+
+   ## 邊線與凹陷面是**兩個角色**,不是同一個 token 的兩種用法
+
+   這一條是被自己做出來的缺陷寫下來的:原版只有 ink-800 一個 token,同時當
+   邊線也當凹陷面。結果是這整套設計的結構 —— 平塗面板 + 1px 細線 —— 用
+   #e8e8e2 去畫,而它對頁面(#f5f5f1)只有 **1.19:1**、對面板(#fbfbf9)
+   只有 **1.24:1**。
+
+   那不是「其實看得到」的灰:1px 的 1.19:1 線在真實螢幕上、在偏亮的辦公室裡、
+   在低視力眼中等於沒有線。而這份設計把 **card 的邊界、輸入框的框、分段控制
+   的外框、按鈕的輪廓全部交给了它** —— 所以「扁平」不是被畫出來的,是塌掉的:
+   面板與頁面融合成同一片。
+
+   為什麼看不到的稽核沒抓到:domAudit 的第 1 條只量**文字**對比(WCAG AA),
+   而邊界屬於 WCAG 1.4.11「非文字對比」—— 兩者是不同的規則。所以規則 12
+   (low-ui-contrast)在這次修正一起加上,門檻 3:1:同一個缺陷不會再無聲地
+   回來第二次。
+
+   現在的分工(兩組房間各一對):
+     · --color-rule          = 畫面的邊線(邊界/框/細線)
+     · --color-ink-800       = 凹陷面與填充(軌道、hover 底、骨架),**不是邊線**
+     · --color-studio-rule   = 棚內的邊線
+     · --color-studio-700    = 棚內的凹陷面與懸停底,**不是邊線**
+
+   rgb 值由量測決定,不是美感偏好:邊線必須在它可能落到的**每一個**面上都過
+   3:1,而 #82827a 是同時滿足這一組的最淺值(對頁面 3.5:1、對面板 3.7:1、
+   對白面 3.9:1、對凹陷面 3.1:1)。棚內同理:--color-studio-rule 對
+   studio-800/900/950 都在 3.4:1 以上。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* ── 紙面(書房)── 值反轉:舊的 ink-100 是最亮的字,現在是最黑的字 */
+  --color-ink-950: #f5f5f1; /* 頁面底色 */
+  --color-ink-900: #fbfbf9; /* 抬起的面板 */
+  --color-ink-850: #ffffff; /* 最亮的面板 / 懸浮卡 */
+  --color-ink-800: #e8e8e2; /* 凹陷面 / 填充(**不是邊線**,見檔頭) */
+  --color-ink-700: #deded6; /* 控制項軌道 */
+  --color-rule: #82827a; /* 邊線:對 ink-950/900/850 都 ≥3:1(domAudit 規則 12) */
+  --color-ink-600: #616675; /* 最淡的文字(對頁面 5.2:1、對面板 5.5:1) */
+  --color-ink-500: #5c6172; /* 安靜文字(對頁面 5.6:1) */
+  --color-ink-400: #525767; /* 次要文字(6.4:1) */
+  --color-ink-300: #3d4252; /* 強次要文字(8.9:1) */
+  --color-ink-200: #2e313b;
+  --color-ink-100: #12131a; /* 主要文字(16.8:1) */
+
+  /* ── 棚內(浮層/藥丸)── 只有黑底用的到,不要在紙面上用 */
+  --color-studio-950: #08080a;
+  --color-studio-900: #0e0e11;
+  --color-studio-800: #17171b;
+  --color-studio-700: #24242a; /* 棚內填充 / 懸停面(**不是邊線**) */
+  --color-studio-rule: #6a6a75; /* 棚內邊線:對 studio-800/900/950 都 ≥3:1 */
+  --color-studio-600: #3a3a42;
+  --color-studio-500: #5a5a64;
+  --color-studio-400: #8a8a96;
+  --color-studio-300: #b4b4be;
+  --color-studio-100: #f2f2f5;
+
+  /* ── 唯一的彩色:on-air ── */
+  --color-tally-600: #c01f16;
+  --color-tally-500: #e4291f;
+  --color-tally-100: #fdecea;
+
+  /* ── 語意色(結果 / 驗證),刻意低飽和,不與 on-air 搶 ── */
+  --color-ok-600: #1c6b48;
+  --color-ok-500: #26855b;
+  --color-ok-100: #e7f4ed;
+  --color-warn-600: #8a5a12;
+  --color-warn-500: #a86e18;
+  --color-warn-100: #fbf1df;
+  --color-bad-600: #a8231a;
+  --color-bad-500: #c0392b;
+  --color-bad-100: #fbeceb;
+
+  /*
+   * 語意色的**深底版本**(-300 階)。
+   *
+   * 為什麼同一種意義要兩組:紅、綠、橙在紙面(亮底)與棚內(黑底)需要的亮度
+   * 相反 —— 紙上的 -500/-600 階在**黑底上只有 3.6–4.4:1**,而棚內的消息
+   * (跟讀失敗、擷取保護警告)恰好全部長在黑底上。這不是美學偏好,是量出來的:
+   * domAudit 逐元素算比值,而文本細的紅字在黑底上就是讀不到。
+   * -300 階在黑底上都是 8.6:1 以上,拿來當**深底上的文字**。
+   * 反過來說,-300 階在紙面上一律不合格(太亮),不要用在書房裡。
+   */
+  --color-ok-300: #57c99a;
+  --color-warn-300: #e0a44e;
+  --color-bad-300: #ff8a7e;
+
+  /* ── 舊名相容 ──────────────────────────────────────────────
+     這幾個 token 是舊系統留下的名字(rose-450 / amber-450 / emerald-* /
+     mint-500 / accent-*),全站還有兩百多處在用。它們的**角色**保留、值換成
+     上面那組語意色與墨色,所以既有呼叫端不必一次改完就是對的顏色。
+     新程式碼請用 ok-* / warn-* / bad-* / tally-* 與 ink-*。 */
+  --color-accent-600: #000000;
+  --color-accent-500: #12131a;
+  --color-accent-400: #2e313b;
+  --color-accent-300: #3d4252;
+  --color-rose-450: #c0392b;
+  --color-rose-300: #a8231a;
+  --color-rose-400: #c0392b;
+  --color-amber-450: #8a5a12;
+  --color-emerald-500: #26855b;
+  --color-emerald-400: #1c6b48;
+  --color-emerald-300: #1c6b48;
+  --color-mint-500: #26855b;
+
+  /* 舊版的「招牌漸層」已移除:漸層是上一個識別的一部分,而新的系統用平塗。
+     這個變數留著是為了讓還沒換掉的 inline style 直接變成墨色,而不是消失。 */
+  --grad-energy: #12131a;
+
+  --font-sans: 'Noto Sans TC Variable', 'Segoe UI Variable Display', 'SF Pro Display', 'Segoe UI',
     'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
 
-  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* ── Motion token(Primer/Polaris/Fluent 慣例)── */
-  --dur-fast: 100ms;
-  --dur-base: 200ms;
-  --dur-overlay: 300ms;
-  --ease-hover: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* ── 動效 ──
+     這一版把動效收斂到「回答使用者的動作」:開對話框、跳 toast、狀態改變。
+     沒有進場動畫、沒有 hover 的位移、沒有呼吸光暈。 */
   --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
-  --ease-exit: cubic-bezier(0.9, 0.1, 1, 0.2);
-  /* Island morph:展開有彈(ζ≈0.8)、收合臨界阻尼(ζ=1.0) */
+  --dur-fast: 100ms;
+  --dur-base: 160ms;
   --ease-morph-open: cubic-bezier(0.3, 1.25, 0.35, 1);
   --ease-morph-close: cubic-bezier(0.3, 0.7, 0.25, 1);
+
+  /* 圓角:三階。面板 14 / 控制項 8 / 標記 6。
+     浮層的三個形態共用同一個面板圓角(見檔尾的 .overlay-radius),所以 morph
+     不再需要插值。那個 14px 由 overlayShapes.test.ts 釘著 = OVERLAY_RADIUS_PX ——
+     這裡刻意**不**再放一個 --overlay-radius token:兩份常數一定會漂移,而 CSS
+     又讀不到 TS,所以「單一來源」只能由那條測試兌現。 */
 }
 
-/* 鍵盤導航 focus ring:內縮 2px 亮環(Primer 慣例,緊湊 UI 不被裁切) */
-:focus-visible {
-  outline: 2px solid var(--color-accent-300);
-  outline-offset: -1px;
-  border-radius: 4px;
-}
+/* ═══ 基礎層 ══════════════════════════════════════════════════════════════════
+   這一層(紙面底色、字色、捲軸、焦點圈)必須和元件規則分開 —— 而且是同一個
+   理由的另一半。
 
-/* 按壓回饋:小按鈕統一 scale 0.97(Emil Kowalski / Raycast 慣例)。
-   排除滿版寬度的區塊按鈕(sidebar 項目、設定開關列):那些一縮就整排
-   文字和開關一起位移,是「整個版面在跳」而不是「按鈕被壓下去」。 */
-button:not(:disabled):not(.w-full):active {
-  transform: scale(0.97);
-}
+   尾巴那一段 `.studio` 覆寫是**元件層**:它要把紙面的預設換成棚內的黑。而
+   「未分層的樣式一律勝過分層的樣式」對它也成立 —— 只要這些 reset 留在層外,
+   `body { color: ink-100 }` 就會反過來蓋掉 `.studio body { color: studio-100 }`,
+   不管選擇器具體度多少。
 
-/* reduced-motion:動效全折為 1ms */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+   症狀不是「深色主題有點怪」,是一個量得出來的事實:浮層裡**繼承** body 字色的
+   文字(貼鏡模式的上一句/下一句,那兩行刻意不指定顏色)拿到的是紙面的墨
+   #12131a,擱在 studio-950 的黑玻璃上 = **1.06:1**。domAudit 的 low-contrast
+   規則抓到它,而截圖上它就是兩行看不見的字。
+
+   分層之後的順序是 theme < base < components < utilities:
+     · base(reset)          < components(.studio 覆寫)→ 棚內主題回來了
+     · components(.input…)  < utilities(pl-8 / w-24 / text-xs)→ 程式碼寫的算數
+   兩件事同時成立,靠的就是「這兩塊各自在自己的層裡」。
+   ═══════════════════════════════════════════════════════════════════════ */
+@layer base {
+  /* ── 焦點:紙上一圈墨,棚內一圈白。焦點可見性是功能,不是裝飾 ── */
+  :focus-visible {
+    outline: 2px solid var(--color-ink-100);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* reduced-motion:動效全折為 1ms */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* 桌面:平的紙。沒有環境光暈、沒有徑向漸層 —— 紙就是紙。
+     backgroundColor 必須是不透明的:domAudit 的對比規則是往上找第一個不透明底色,
+     沒有它會退回預設的深色,於是整頁的深色字都會被誤報成低對比。 */
+  body {
+    margin: 0;
+    background-color: var(--color-ink-950);
+    color: var(--color-ink-100);
+    font-family: var(--font-sans);
+    letter-spacing: -0.008em;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: rgba(18, 19, 26, 0.16);
+  }
+
+  /* 捲軸:細、低調 */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(18, 19, 26, 0.2);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(18, 19, 26, 0.34);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
   }
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
+/* ═══ 面板 ══════════════════════════════════════════════════════════════
+   一塊面 = 一個單位。舊版是三階玻璃 + 柔影 + 24px 圓角;新版是一張紙卡:
+   平塗、1px 細線、14px 圓角、沒有陰影。
 
-body {
-  margin: 0;
-  background:
-    radial-gradient(1200px 700px at 78% -12%, rgba(109, 106, 248, 0.09), transparent 60%),
-    radial-gradient(900px 600px at -8% 108%, rgba(45, 212, 167, 0.05), transparent 55%),
-    var(--color-ink-950);
-  color: var(--color-ink-100);
-  font-family: var(--font-sans);
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-}
+   為什麼不留陰影:陰影在同一個平面上堆疊時,唯一的作用是假造深度感 ——
+   而這一頁的結構(標題 > 區塊 > 控制 > 說明)已經由字級與細線說清楚了。
+   需要「浮起來」的只有真的浮在別的視窗上的東西:toast 與對話框(見 .glass)。 */
+/* ═══ 元件 ══════════════════════════════════════════════════════════════
+   從這裡開始的每一條規則都在 `@layer components` 裡 —— 這不是風格問題，
+   而是「程式碼寫的到底算不算」的問題。
 
-::selection {
-  background: rgba(109, 106, 248, 0.35);
-}
+   Tailwind v4 的 `@import 'tailwindcss'` 宣告了
+   `@layer theme, base, components, utilities`，而**未分層的樣式一律勝過分層的
+   樣式**（不管選擇器具體度多少）。元件規則只要留在層外，同一個元素上的 utility
+   就會被靜默蓋掉：className 裡寫了什麼都不算，而畫面上只看得出「哪裡怪怪的」。
 
-/* 捲軸:細、低調 */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+   實測到的三個症狀（全部是在真實視窗裡量出來的）：
 
-/* ── Liquid Glass 材質 ──────────────────────────────────────
-   改版思路:先前的玻璃是「半透明方塊 + 白邊框 + 白色高光」堆出來的,
-   每一層都在不同輪次造成過視覺 bug(白邊調查前後花了三輪)。
-   Liquid Glass 的做法相反:輪廓不是畫一條線,而是讓材質自己的邊緣
-   因為折射與受光而自然變亮。所以這裡取消所有 border 與 inset 高光,
-   改由 .lg-rim 提供方向性輪廓光(見下)。 */
+     · `input pl-8`：padding-left 宣告 32px、實得 12px → 放大鏡圖示壓在搜尋框的
+       「搜」字上 **10px**（看得出來的重疊）
+     · `input w-24`：寬度宣告 96px、實得 **384.6px** → 校準頁的瞳距欄變成整條，
+       右邊的說明被擠成多行（`w-28` 同理：112 → 345.9px）
+     · 所有 `btn-*` / `.input` 上的 `text-xs`：字級宣告 12px、實得 **14px**
 
-/* 底色:比純黑亮一點、通透一點,這是 Liquid Glass 的「玻璃感」來源。
-   仍然維持暗色 —— 提詞器必須在任意桌布上可讀,純透射不可行。 */
-.glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.03));
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.42);
-}
+   放進 components 之後：utility 勝出（程式碼寫的終於是畫面實際的樣子），而
+   `.studio .input` 這種兩層選擇器仍然蓋得過單一 utility —— 深色主題不受影響。
 
-.glass-overlay {
-  background: rgba(12, 14, 20, 0.62);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-}
+   **所以不要把這裡的規則搬出 layer**。要斷言「utility 有沒有生效」的成本很高
+   （需要真實計算樣式），但斷言「規則還在 layer 裡」很便宜：
+   nonTextContrast.test.ts 同時守著這一條。
+   ═══════════════════════════════════════════════════════════════════════ */
+@layer components {
+  .card,
+  .panel {
+    border-radius: 14px;
+    background: var(--color-ink-900);
+    border: 1px solid var(--color-rule);
+    box-shadow: none;
+  }
 
-/* 藥丸:材質收斂。
-   - 底色比面板再暗一點(Mac 的島在黑底上才有對比),保留玻璃語意但降低「方塊感」。
-   - **底色是平的**。這是量測之後的結論,不是偷懶:頂部那條
-     `linear-gradient(rgba(255,255,255,.06) → transparent 42%)` 的受光漸層,
-     在深色桌布上會把直邊的 0-5px 帶抬到 lift 2.3(內部只有 11)——
-     一條橫貫 272px 的亮線,而 272px 是寬度的 85%。眼睛沿著它走,
-     於是膠囊讀成「有白邊的圓角長方形」。
-     受光效果改為整個由 .lg-rim::after 負責,那裡可以被限制在兩端的弧上。
-   - 陰影從 0 18px 50px 收到 0 10px 30px:48px 高的膠囊配得上的是「有點厚度」,
-     不是「浮在半空的暗方塊」—— 陰影太大正是它讀成一片面板的原因之一。 */
-.glass-pill {
-  background: rgba(8, 10, 16, 0.78);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-}
+  /* 真的漂在頁面上方(對話框 / toast)才給它抬起感:白面 + 一圈大陰影 */
+  .glass {
+    background: var(--color-ink-850);
+    border: 1px solid var(--color-rule);
+    box-shadow:
+      0 1px 2px rgba(18, 19, 26, 0.06),
+      0 16px 48px rgba(18, 19, 26, 0.14);
+  }
 
-/* ── 方向性輪廓光(Liquid Glass 的靈魂)──
-   真實靈動島的邊緣亮度來自材質彎曲處的受光,不是畫上去的一條線:
-   上緣接近光源所以亮、下緣背光所以暗。這裡用一層 inset 遮罩模擬,
-   上下兩半分別給不同強度的白色,並且**四周都有暗環把邊界壓回去**。
+  /* ── 標記 / 狀態小牌 ── */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    border: 1px solid var(--color-rule);
+    background: var(--color-ink-900);
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-ink-400);
+    white-space: nowrap;
+  }
+  /* 正在播 / 正在錄:全系統唯一允許上色的標記。
+     邊線**不透明**:它的底色(tally-100)和頁面的亮度幾乎一樣(1.04:1),所以
+     「這是一顆牌子」這件事完全靠那圈紅 —— 35% 的紅在粉底上只有 1.68:1,牌子
+     的形狀是看不到的。不透明的 tally-500 對底色 3.97:1、對頁面 4.14:1。 */
+  .chip-live {
+    border-color: var(--color-tally-500);
+    background: var(--color-tally-100);
+    color: var(--color-tally-600);
+  }
 
-   三輪白邊調查換來的鐵律:亮度峰值絕對不能落在最外圈像素。
-   先前的光暈與 specular 都是因為峰值在邊界上,整圈被視窗裁掉後
-   變成一圈亮邊。這裡的參數是內縮式的(inset 正值 = 由內往外),
-   且最外 1px 由暗環接手,逐像素驗證標準為「邊緣/內部 ≤ 1.0」。 */
-.lg-rim {
-  position: relative;
-}
-.lg-rim::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow:
-    /* 暗環:壓住最外 2px。純白桌布下量測時發現藥丸左右兩端(膠囊曲率最大處)
-       會被折射把外側的白色擠進來。折射幾何改成 SDF 之後(見 glassRefraction.ts)
-       外洩大幅降低,所以暗環從 2px/0.72 收窄到 1.5px/0.6 —— 它的職責是壓住
-       最外圈像素,不是畫一圈框;框太寬會讓輪廓讀成「圓角長方形」。*/
-    inset 0 0 0 1.5px rgba(4, 6, 11, 0.6),
-    /* 下緣輪廓:背光,只有很弱的一點 */
-    inset 0 -1.5px 2px -1px rgba(255, 255, 255, 0.08),
-    /* 上緣輪廓:受光。負 spread 把峰值推離邊界 1px 再糊開 */
-    inset 0 1.5px 3px -1px rgba(255, 255, 255, 0.16);
-}
+  /* ── 按鈕 ──
+     主要動作 = 實心墨。這是編輯排版的老規矩:紙上最重的東西就是黑。
+     次要 = 細線框。第三級 = 純文字。
+     全部 8px 圓角、沒有位移、沒有發光。 */
+  .btn,
+  .btn-primary,
+  .btn-ghost,
+  .btn-outline,
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium
+      transition-colors duration-150 cursor-pointer select-none disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-ink-100);
+    color: var(--color-ink-950);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #000;
+  }
+  .btn-primary:active:not(:disabled) {
+    background: #000;
+  }
+  .btn-danger {
+    background: var(--color-bad-500);
+    color: #fff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--color-bad-600);
+  }
+  .btn-ghost {
+    @apply text-ink-400;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-ink-800);
+    color: var(--color-ink-100);
+  }
+  .btn-outline {
+    border: 1px solid var(--color-rule);
+    background: var(--color-ink-850);
+    color: var(--color-ink-300);
+  }
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--color-ink-600);
+    color: var(--color-ink-100);
+  }
 
-/* ── 藥丸專用:rim 只畫在兩端的弧上,上下直邊不畫 ──
-   為什麼需要:
-     6.67:1 的膠囊,上下兩條邊各有 272px(寬度的 85%)是完全直的。真實的
-     Liquid Glass 之所以讀成膠囊,是因為 rim 的強度跟著**曲率**走 ——
-     彎得厲害的兩端受光,長直邊幾乎不反光。而上面那段 rim 對整圈一視同仁,
-     結果是那 85% 的直邊成了整個形狀上最長、對比最高的特徵。
-     實測:深色桌布下直邊 0-5px 帶的最大值是內部的 2.87 倍(32 vs 11),
-     而展開/貼鏡同一段 CSS 只有 1.57(22 vs 14)—— 差異純粹來自藥丸底色
-     更不透明,讓 rim 的相對亮度被放大。
+  /* ── 表單 ── */
+  .input {
+    @apply w-full rounded-lg border px-3 py-2 text-sm outline-none transition-colors duration-150
+      placeholder:text-ink-600;
+    border-color: var(--color-rule);
+    background: var(--color-ink-850);
+    color: var(--color-ink-100);
+  }
+  .input:focus {
+    border-color: var(--color-ink-300);
+    box-shadow: 0 0 0 3px rgba(18, 19, 26, 0.08);
+  }
 
-   為什麼用遮罩而不是改 rim 的參數:
-     rim 是 box-shadow,它的形狀由 border-radius 決定,沒有辦法只作用在弧上。
-     而整個形狀唯一能「指定範圍」的工具就是遮罩。遮罩套在 ::after 上,
-     只影響它自己的box-shadow(暗環 + 輪廓光一起消失),不影響底色與內容。
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-ink-400;
+  }
 
-   --rim-cap = 半徑 / 寬度。1.00× 時精確是 0.5 × 48 / 320 = 7.5%。
-   其他倍率不是精確的 7.5%(這點是被測試抓出來的,原先的註解寫錯了):
-   pillSizeOf 會把高度 Math.round 到整數,所以
-     0.8×  → 19 / 256 = 7.42%;1.00× → 24 / 320 = 7.50%;1.3× → 31 / 416 = 7.45%。
-   差最多 0.08%(0.2px),而羽化帶本身是 2.5% 的寬度(8~10px)——大一個數量級。
-   所以正確的不變式是「cap 落在羽化帶內」,不是「cap 等於 7.5%」。
-   overlayShapes.test.ts 釘住的是前者。
-   遮罩範圍剛好等於兩個半圓端的水平投影(x < h/2 全落在弧內),所以弧上的
-   rim 完整保留。overlayShapes.test.ts 有一條測試釘住這個百分比與幾何常數
-   的關係 —— 它是寫死的百分比,漂移時會安靜地讓 rim 蓋錯範圍。 */
-.dynamic-island-pill.lg-rim::after {
-  --rim-cap: 7.5%;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    #000 0,
-    #000 calc(var(--rim-cap) - 2.5%),
-    transparent var(--rim-cap),
-    transparent calc(100% - var(--rim-cap)),
-    #000 calc(100% - var(--rim-cap) + 2.5%),
-    #000 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    #000 0,
-    #000 calc(var(--rim-cap) - 2.5%),
-    transparent var(--rim-cap),
-    transparent calc(100% - var(--rim-cap)),
-    #000 calc(100% - var(--rim-cap) + 2.5%),
-    #000 100%
-  );
-}
+  /* 區塊標籤(設定頁的區塊標題、卡片裡的群組標題)。
+     舊版是 11px/全大寫/加字距的 eyebrow —— 那是生成頁面最常見的裝飾之一:
+     它不承載任何資訊,只重複下面那行字。現在它是正常的句子大小寫中文標籤。 */
+  .eyebrow {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--color-ink-200);
+  }
 
-/* ── 展開/貼鏡的輪廓:20px + squircle ──
-   為什麼從 16px(rounded-2xl)加大:
-     展開 720×260、貼鏡 640×170 的面板,16px 是「一般應用視窗」的圓角;
-     畫在同一個浮層上,它和藥丸(h/2 的全圓端)的視覺語彙是斷開的 ——
-     這就是「為什麼展開後是有邊角的長方形」的另一半答案(另一半是 rim,
-     已用 --rim-cap 修掉)。20px 讓面板在比例上更接近島的連續輪廓,
-     但不到「圓牌」的程度 —— 貼鏡只有 170px 高,半徑再大就開始吃正文。
-   為什麼配 -electron-corner-smoothing:
-     真實靈動島的輪廓是「連續曲率」(squircle),不是圓弧接直線。
-     這條規則是 Electron 37+ 的實驗性 CSS(Chromium 內建,無需 polyfill),
-     60% 約對應 iOS 的連續圓角;在不支援的引擎上是未知屬性,靜默忽略、
-     退回普通圓角 —— 降級零成本。
-   為什麼不用 utility class:半徑與 smoothing 要一起換,定義在同一處
-     (.overlay-radius),morph 的插值公式(.is-shape-morphing)與折射半徑
-     (useGlassRefraction)才有一個可引用的單一來源。 */
-.overlay-radius {
-  border-radius: 20px;
-  -electron-corner-smoothing: 60%;
-}
+  /* ── 分段控制 ── */
+  .segmented {
+    @apply inline-flex items-center gap-0.5 rounded-lg p-0.5;
+    background: var(--color-ink-850);
+    border: 1px solid var(--color-rule);
+  }
+  .segmented-item {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium
+      transition-colors duration-150 cursor-pointer select-none;
+    color: var(--color-ink-400);
+    /* 命中區下限 28px(domAudit 的 MIN_TAP_PX)。寫在這裡而不是靠 py 換算:
+       同一個 class 在浮層裡用的是更小的字級(text-[10px]),而「字小 → 控制項
+       跟著矮下去」正是這個下限要防的事 —— 文字大小不該決定按不按得到。 */
+    min-height: 28px;
+  }
+  .segmented-item:hover {
+    color: var(--color-ink-100);
+  }
+  /* 選取 = 反白的一塊墨。它在紙面上是最明確的「現在是這個」。 */
+  .segmented-item.active {
+    background: var(--color-ink-100);
+    color: var(--color-ink-950);
+  }
 
-/* ── Liquid Glass 真折射(P2-13)──
-   Chromium 支援 SVG filter 作為 backdrop-filter(非規格行為);
-   不支援的引擎自動退回上一行的一般 blur 玻璃 — @supports 即降級,零 JS 偵測。
-   filter url 由 glassRefraction.ensureGlassFilter() 注入(位移圖隨視窗尺寸重建)。 */
-@supports (backdrop-filter: url(#x)) {
-  .glass-refract {
-    /* blur 已折進 filter(feGaussianBlur),這裡只掛折射 */
-    -webkit-backdrop-filter: url(#liquid-glass-f);
-    backdrop-filter: url(#liquid-glass-f);
+  /* ── 滑桿 ──
+     元素高度是「命中帶」不是「軌道高度」(28px/4px,domAudit 的 thin-slider 與
+     MIN_TAP_PX 都量這兩個數字)。軌道 4px 以下會被判成瞄不準。 */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 28px;
+    background: transparent;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-ink-700);
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-ink-100);
+    border: 2px solid var(--color-ink-850);
+    box-shadow: 0 1px 3px rgba(18, 19, 26, 0.35);
+    transition:
+      transform 0.15s var(--ease-enter),
+      box-shadow 0.15s var(--ease-enter);
+  }
+  input[type='range']:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px rgba(18, 19, 26, 0.22);
+  }
+  input[type='range']::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+  }
+
+  /* 提詞內文的閱讀投影:只在黑底上用(浮層正文壓在任何桌面上都要讀得到) */
+  .reading-shadow {
+    text-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.85),
+      0 0 8px rgba(0, 0, 0, 0.5);
+  }
+
+  /* ── 動效:只回答使用者的動作 ─────────────────────────────────────────
+     對話框/卡片開啟、toast 進場、狀態改變。沒有「每張卡都淡入上滑」那一組。 */
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .anim-rise {
+    animation: rise-in 0.18s var(--ease-enter) both;
+  }
+
+  @keyframes di-content-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .di-content-in {
+    animation: di-content-in 160ms var(--ease-enter) both;
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(var(--toast-scale, 1));
+    }
+  }
+  .toast-item {
+    animation: toast-in 0.2s var(--ease-enter) both;
+    transition:
+      transform var(--dur-base) var(--ease-enter),
+      opacity var(--dur-base) var(--ease-enter);
+  }
+  .toast-item:hover {
+    transform: scale(calc(var(--toast-scale, 1) * 1.015)) !important;
+  }
+
+  @keyframes shimmer-slide {
+    from {
+      background-position: -200% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--color-ink-800) 25%,
+      var(--color-ink-700) 50%,
+      var(--color-ink-800) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer-slide 1.4s ease-in-out infinite;
+    border-radius: 6px;
+  }
+
+  .tracking-small {
+    letter-spacing: 0.2px;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     攝影棚(浮層 / 藥丸 / 貼鏡)
+
+     材質與幾何。以下三件事被測試釘住,改動前先看 pin:
+       · `.overlay-radius` 的 14px 與 --color-* 的關係 → overlayShapes.test.ts
+       · `.glass-pill` 的背景色 → 同上(藥丸底色必須是平的,受光只能來自 rim)
+       · 藥丸是一個「cue plate」而不是膠囊:半徑 14(= 高度 48 的 29%),
+         不是高度的一半。它與展開面板、貼鏡共用同一個圓角 —— 三個形態在 morph
+         時輪廓是連續的,不需要插值。
+     ═══════════════════════════════════════════════════════════════════════ */
+
+  .glass-overlay {
+    background: rgba(10, 10, 12, 0.72);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    backdrop-filter: blur(20px) saturate(1.4);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  }
+
+  /* 藥丸:底色是平的(受光只能來自 .lg-rim),否則上下直邊會被一條頂部高光框住 */
+  .glass-pill {
+    background: rgba(8, 8, 10, 0.82);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    backdrop-filter: blur(20px) saturate(1.4);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  /* ── 方向性輪廓光 ──
+     鐵律:亮度峰值絕對不能落在最外圈像素。所以最外一圈是**暗環**,亮的那兩條
+     是往內縮 1.5–3px 的內光。這條規則由 scripts/audit-glass-edge.mjs 逐像素量。 */
+  .lg-rim {
+    position: relative;
+  }
+  .lg-rim::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow:
+      inset 0 0 0 1.5px rgba(4, 4, 6, 0.6),
+      inset 0 -1.5px 2px -1px rgba(255, 255, 255, 0.08),
+      inset 0 1.5px 3px -1px rgba(255, 255, 255, 0.16);
+  }
+
+  /* ── 牌子的 rim:只有外圈暗環 + 一條幾乎看不見的頂光 ──
+     為什麼與面板不同(而這是量出來的、不是美感偏好):320×48 的牌子上下兩條直邊
+     佔了整個輪廓的 92%,在上面畫亮度就是一條**假的白邊** —— 深色桌布下實測
+     上邊 lift 1.87×(內部 9 級 → 高光帶 17 級)。
+
+     舊版用 --rim-cap 遮罩（只在兩端的弧上畫 rim、直邊不畫）解決同一件事 ——
+     但那個遮罩的前提是「兩端是半圓」,也就是膠囊。牌子沒有半圓可畫,所以改成
+     把頂光壓到門檻以下:面板的 0.16 在這裡用 0.04,而下方的內光整個移除
+     (它在灰桌布上只剩 1.07 的餘裕,而那餘裕不值得保留)。
+
+     scripts/audit-glass-edge.mjs 逐像素量這件事:最外 2px 必須比 70/255 暗,
+     且最外 6px 的峰值 < 內部的 1.25 倍。 */
+  .dynamic-island-pill.lg-rim::after {
+    box-shadow:
+      inset 0 0 0 1.5px rgba(4, 4, 6, 0.62),
+      inset 0 1px 2px -1px rgba(255, 255, 255, 0.04);
+  }
+
+  /* 三個形態共用同一個圓角。CSS 沒辦法讀 TS 常數,所以這裡的 14px 由
+     overlayShapes.test.ts 釘著 = OVERLAY_RADIUS_PX。 */
+  .overlay-radius {
+    border-radius: 14px;
+    -electron-corner-smoothing: 40%;
+  }
+
+  /* morph 逐幀由 useMorph 寫入 --morph-p / --pill-r。--pill-r 是藥丸的圓角,
+     而它與面板**共用同一個常數**(見 overlayShapes 的 pillRadiusOf):牌子變大
+     不等於變圓,所以三個形態在任何倍率下的圓角都是 14px。這裡的 calc 因此
+     簡化成一條恆等式 —— 它留著是為了「圓角只有一個來源」這件事在 CSS 上也看
+     得出來,而不是散成兩個寫死的數字。 */
+  .is-shape-morphing {
+    border-radius: calc(14px + (var(--pill-r, 14px) - 14px) * var(--morph-p, 0));
+  }
+
+  /* ── 真折射:Chromium SVG backdrop-filter;不支援時 @supports 自動降級 ── */
+  @supports (backdrop-filter: url(#x)) {
+    .glass-refract {
+      -webkit-backdrop-filter: url(#liquid-glass-f);
+      backdrop-filter: url(#liquid-glass-f);
+    }
+  }
+
+  /* ── 藥丸內容的事件動畫(狀態改變才播,不是進場就播)── */
+  @keyframes di-pop-in {
+    0% {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes di-fade-out {
+    0% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+  }
+  @keyframes di-voice {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  /* 藥丸 root:只負責材質與形狀,不播動畫(內容入場交給 .di-content-in) */
+  .dynamic-island-pill {
+    position: relative;
+  }
+
+  .di-event {
+    animation: di-pop-in 200ms var(--ease-morph-open) both;
+  }
+  .di-event-leaving {
+    animation: di-fade-out 180ms ease-in both forwards;
+  }
+
+  .di-voice-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+  .di-voice-bars > i {
+    display: block;
+    width: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    height: 100%;
+    transform-origin: bottom;
+    animation: di-voice 0.9s ease-in-out infinite;
+  }
+  .di-voice-bars > i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .di-voice-bars > i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  /* ═══ 棚內 scope ═════════════════════════════════════════════════════════
+     `.studio` 由 main.tsx 在**第一次繪製之前**依 windowRole 標上(浮層視窗)。
+     所有「同一個元件在兩個房間裡」的差異都集中在這裡 —— 元件不必知道自己
+     在哪個房間,也就不會有兩份會漂移的樣式。
+     ═══════════════════════════════════════════════════════════════════════ */
+
+  .studio body {
+    /* 浮層是一個 **transparent** 視窗:body 必須透明,視覺全部由表面
+       (.glass-overlay / .glass-pill)提供。OverlayApp 掛載後會再寫一次 inline
+       transparent —— 但那一行之前的**第一帧**是照 CSS 畫的,若這裡填深色,
+       置頂的透明視窗會先閃一塊不透明的底。所以在 CSS 就直接透明,
+       JS 那一行只是重述,而不是修正。 */
+    background-color: transparent;
+    color: var(--color-studio-100);
+  }
+
+  .studio ::selection {
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .studio ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    background-clip: content-box;
+  }
+  .studio ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.34);
+    background-clip: content-box;
+  }
+
+  .studio :focus-visible {
+    outline-color: var(--color-studio-100);
+  }
+
+  .studio .card,
+  .studio .panel {
+    background: var(--color-studio-800);
+    border-color: var(--color-studio-rule);
+  }
+
+  .studio .glass {
+    background: var(--color-studio-800);
+    border-color: var(--color-studio-rule);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  }
+
+  .studio .chip {
+    background: var(--color-studio-800);
+    border-color: var(--color-studio-rule);
+    color: var(--color-studio-300);
+  }
+
+  .studio .input {
+    background: var(--color-studio-900);
+    border-color: var(--color-studio-rule);
+    color: var(--color-studio-100);
+  }
+  .studio .input:focus {
+    border-color: var(--color-studio-400);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+  }
+
+  /* 棚內的主要動作是反過來的一塊白 —— 黑底上最重的東西是白。 */
+  .studio .btn-primary {
+    background: var(--color-studio-100);
+    color: var(--color-studio-950);
+  }
+  .studio .btn-primary:hover:not(:disabled),
+  .studio .btn-primary:active:not(:disabled) {
+    background: #fff;
+  }
+  .studio .btn-ghost {
+    color: var(--color-studio-300);
+  }
+  .studio .btn-ghost:hover:not(:disabled) {
+    background: var(--color-studio-700);
+    color: var(--color-studio-100);
+  }
+  .studio .btn-outline {
+    background: var(--color-studio-800);
+    border-color: var(--color-studio-rule);
+    color: var(--color-studio-300);
+  }
+  .studio .btn-outline:hover:not(:disabled) {
+    border-color: var(--color-studio-400);
+    color: var(--color-studio-100);
+  }
+
+  .studio .label,
+  .studio .eyebrow {
+    color: var(--color-studio-300);
+  }
+
+  .studio .segmented {
+    background: var(--color-studio-900);
+    border-color: var(--color-studio-rule);
+  }
+  .studio .segmented-item {
+    color: var(--color-studio-300);
+  }
+  .studio .segmented-item:hover {
+    color: var(--color-studio-100);
+  }
+  .studio .segmented-item.active {
+    background: var(--color-studio-100);
+    color: var(--color-studio-950);
+  }
+
+  .studio input[type='range']::-webkit-slider-runnable-track {
+    background: var(--color-studio-600);
+  }
+  .studio input[type='range']::-webkit-slider-thumb {
+    background: var(--color-studio-100);
+    border-color: var(--color-studio-900);
+  }
+  .studio input[type='range']:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25);
+  }
+
+  .studio .shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.06) 25%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0.06) 75%
+    );
+    background-size: 200% 100%;
+  }
+
+  /* ═══ 減少透明(無障礙)═══════════════════════════════════════════════════
+     系統要求「減少透明」時,把玻璃與模糊全關,換成可靠、可讀的實心面。
+     純 CSS、零 JS;不支援的引擎視為一般玻璃,零成本降級。 */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-overlay,
+    .glass-pill,
+    .glass-refract,
+    .input,
+    .segmented,
+    .btn-outline {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    .card,
+    .panel,
+    .glass {
+      background: var(--color-ink-850) !important;
+    }
+    .glass-overlay,
+    .glass-pill {
+      background: rgba(8, 8, 10, 0.98) !important;
+    }
+    .lg-rim::after {
+      box-shadow: inset 0 0 0 1.5px rgba(4, 4, 6, 0.6) !important;
+    }
   }
 }
-/* 隨游標 specular 高光層已移除:見 useGlassRefraction.ts 的說明。 */
-.glass-specular {
-  position: relative;
-}
-
-/* ── 共用元件 ── */
-.btn,
-.btn-primary,
-.btn-ghost,
-.btn-outline,
-.btn-danger {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium
-    transition-all duration-200 cursor-pointer select-none disabled:opacity-40 disabled:cursor-not-allowed;
-}
-.btn-primary {
-  background: linear-gradient(180deg, var(--color-accent-500), var(--color-accent-600));
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 4px 14px rgba(109, 106, 248, 0.35);
-}
-.btn-primary:hover {
-  filter: brightness(1.08);
-}
-/* 破壞性動作的確認鍵。原生 window.confirm 沒有任何方式表達「這個按下去就沒了」,
-   這是換成 App 內對話框的理由之一。 */
-.btn-danger {
-  background: linear-gradient(180deg, var(--color-rose-450), #d8486a);
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 4px 14px rgba(245, 106, 138, 0.32);
-}
-.btn-danger:hover {
-  filter: brightness(1.08);
-}
-.btn-ghost {
-  @apply text-ink-300 hover:bg-white/[0.08] hover:text-ink-100;
-}
-.btn-outline {
-  @apply border border-white/[0.12] bg-white/4 text-ink-200 hover:border-white/[0.18] hover:bg-white/[0.08];
-}
-
-.card {
-  @apply rounded-2xl;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.022));
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.2),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.06),
-    0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 10px 32px rgba(0, 0, 0, 0.32);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
-}
-
-.input {
-  @apply w-full rounded-xl border border-white/[0.12] bg-white/5 px-3 py-2 text-sm text-ink-100
-    outline-none placeholder:text-ink-400 transition-colors duration-200;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.24);
-}
-.input:focus {
-  border-color: rgba(143, 140, 250, 0.6);
-  background: rgba(109, 106, 248, 0.08);
-  box-shadow: 0 0 0 3px rgba(109, 106, 248, 0.18);
-}
-
-.label {
-  @apply mb-1.5 block text-xs font-medium text-ink-300;
-}
-
-/* ── iOS 分段控件(Segmented Control)── */
-.segmented {
-  @apply inline-flex items-center gap-0.5 rounded-[10px] p-0.5;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.segmented-item {
-  /* py-2 而非 py-1.5:分段控件的項目原本只有 25px 高,低於 28px 的點擊目標下限。
-     浮層工具列用的是 icon-only 版本(沒有文字),加高後外觀變化不明顯但好點。*/
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium
-    text-ink-300 transition-all duration-200 cursor-pointer select-none;
-}
-.segmented-item:hover {
-  color: var(--color-ink-100);
-}
-.segmented-item.active {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-/* ── iOS 滑桿 ── */
-/* 元素高度是「命中帶」不是「軌道高度」。原本直接把 height 設成 4px,
-   軌道跟命中區綁在一起,結果滑塊畫成 18px 卻只有中間 4px 點得到 ——
-   使用者看得到滑塊露出的上下半部,按下去卻沒反應,會以為是壞掉。
-   軌道改畫在 ::-webkit-slider-runnable-track 上,元素本身留命中帶。
-
-   22px → 28px(第四輪 P2-2):22px 修的是「只有中間 4px 點得到」那個極端,
-   但仍低於本專案自己在 ToastHost、總覽「查看全部」、錄音勾選都用過的 28px
-   下限 —— 同一條標準對按鈕有效、對滑桿失效,規則不一致本身就是訊號。
-   量測:改之前設定頁六個滑桿都是 654×22。
-
-   為什麼在這裡改而不是在 SettingsPage 加 class:這條 height 是**全域**的
-   `input[type='range']`,元素特異度(0,1,1)高於 Tailwind 的 `.h-7`(0,1,0),
-   所以在 JSX 上加 h-7 不會生效 —— 實測加完仍是 22px。命中帶是這條規則的
-   原始設計意圖,改它才是改對地方。軌道高度(4px)不變,所以視覺完全不變。 */
-input[type='range'] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 28px;
-  background: transparent;
-  outline: none;
-  cursor: pointer;
-}
-input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
-}
-input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  border: none;
-  box-shadow:
-    0 1px 4px rgba(0, 0, 0, 0.45),
-    0 0 0 0.5px rgba(0, 0, 0, 0.1);
-  transition:
-    transform 0.15s var(--ease-spring),
-    box-shadow 0.15s var(--ease-spring);
-}
-/* 鍵盤焦點:input[type='range'] 的選擇器特異度比全域 :focus-visible 高,
-   原本的 outline:none 會把它蓋掉,滑塊是設定頁主要控制項,
-   沒有焦點外框等於不能用鍵盤調。焦點環畫在滑塊上,跟著拇指走。 */
-input[type='range']:focus-visible::-webkit-slider-thumb {
-  box-shadow:
-    0 1px 4px rgba(0, 0, 0, 0.45),
-    0 0 0 0.5px rgba(0, 0, 0, 0.1),
-    0 0 0 4px rgba(143, 140, 250, 0.5);
-}
-input[type='range']::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-}
-input[type='range']:active::-webkit-slider-thumb {
-  transform: scale(1.05);
-}
-
-h1,
-h2 {
-  letter-spacing: -0.025em;
-}
-
-/* 浮層內文閱讀性投影(軟陰影配方,比硬描邊自然) */
-.reading-shadow {
-  text-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.85),
-    0 0 8px rgba(0, 0, 0, 0.5);
-}
-
-/* ── 動效:可中斷 spring(CSS transition 天然支援重定目標)── */
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-.anim-rise {
-  animation: rise-in 0.35s var(--ease-spring) both;
-}
-
-/* Island 內容 morph:新內容從 0.96 放大進場。
-
-   這條規則換過一次形狀,教訓值得留在原地:舊版是「delay 120ms + fill both、從 1.04
-   縮回」而且掛在**藥丸 root** 上 —— `both` 讓動畫在 delay 期間就套用 from(scale 1.04,
-   opacity 0),所以 morph 的前 120ms 整顆膠囊是空白的:視窗已經縮到 320×48,內容還沒
-   出現。使用者看到的就是那個「閃一下、東西才冒出來」。
-   修法兩件事:(1) 動畫掛在**內容層**而不是材質層(材質永遠不動畫、永遠可見),
-   (2) 零延遲(舊內容在切換那一帧已卸載,沒有「新舊同時可見」的問題),
-   並把 from 的縮放從 1.04 改成 0.96(由小放大比由大縮回更像「內容被島吸進去」)。
-   reduced-motion 時全域已折為 1ms。 */
-@keyframes di-content-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.di-content-in {
-  animation: di-content-in 200ms var(--ease-morph-open) both;
-}
-
-/* eyebrow label(11px/600/uppercase/+0.5px)—— 區塊小標題 */
-.eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--color-ink-400);
-}
-
-/* tracking 分級:11-12px 小字微正字距(HIG:小字提高辨識度) */
-.tracking-small {
-  letter-spacing: 0.4px;
-}
-
-/* ── Toast(P2-15):400ms ease 入場、退場下滑淡出 ── */
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(var(--toast-scale, 1));
-  }
-}
-.toast-item {
-  animation: toast-in 0.4s cubic-bezier(0.25, 0.1, 0.25, 1) both;
-  transition: transform var(--dur-base) var(--ease-hover), opacity var(--dur-base) var(--ease-hover);
-}
-.toast-item:hover {
-  transform: scale(calc(var(--toast-scale, 1) * 1.02)) !important;
-}
-
-@keyframes shimmer-slide {
-  from {
-    background-position: -200% 0;
-  }
-  to {
-    background-position: 200% 0;
-  }
-}
-/* 骨架 shimmer:只給「首 token 前」的等待,內容到達即移除 */
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.06) 25%,
-    rgba(255, 255, 255, 0.16) 50%,
-    rgba(255, 255, 255, 0.06) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer-slide 1.4s ease-in-out infinite;
-  border-radius: 6px;
-}
-
-/* ── 靈動島藥丸:事件彈入淡出 ─────────────────────
- * 狀態光暈(::before 呼吸動畫 + --di-glow)已移除。
- * 真正的 iOS 靈動島沒有彩色光暈環,狀態靠內容裡的小圖示與小圓點表達。
- * 而那層光暈是本專案白邊問題的最終元凶:inset 光暈的亮度峰值就落在形狀
- * 最外圈,而藥丸就是視窗本身,超出部分被裁掉後只剩一圈貼邊亮線。
- * 拆掉之後狀態資訊沒有損失(圖示更清楚),而整類邊緣問題直接從源頭消失。 */
-/* 事件彈入:過衝從 1.08 收到 1.02。1.08 是「誇張的彈跳」,在 4s 就換一次內容的
-   小島上會讀成廉價的卡通感;靈動島的彈性來自**尺寸**的彈簧,不是內容的縮放。 */
-@keyframes di-pop-in {
-  0% { transform: scale(0.94); opacity: 0; }
-  60% { transform: scale(1.02); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes di-fade-out {
-  0% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(0.92); opacity: 0; }
-}
-
-@keyframes di-voice {
-  0%, 100% { transform: scaleY(0.3); }
-  50% { transform: scaleY(1); }
-}
-
-/* 藥丸 root:**只**負責材質與形狀,不播任何動畫。
-   先前這裡掛著 `di-pop-in`(整顆膠囊 0.6→1.08→1 的彈入)與 content-morph-in ——
-   前者讓「材質」跟著縮放(島收合時應該只有形狀變化,材質是連續的),
-   後者是那個 120ms 黑洞。兩者都已移除;內容的入場交給 .di-content-in。 */
-.dynamic-island-pill {
-  position: relative;
-}
-
-/* 輪廓半徑插值:切換藥丸/展開/貼鏡時,兩邊是**不同的元素**(React 直接換掉整個子樹),
-   所以「進入的那一邊」必須自己從對方形態的半徑起步,否則 morph 的頭一帧就是
-   半徑瞬間跳一格(20 → 24 / 24 → 20),看起來像兩個形狀疊了一下。
-    --morph-p:0 = 圓角矩形、1 = 膠囊(由 useMorph 的形狀彈簧逐幀寫入)
-    --pill-r:藥丸的設計半徑(∅ = PILL_SIZE.h / 2)
-   未套用這個 class 時,藥丸用 rounded-full(真正的 h/2 膠囊)、展開/貼鏡用
-   .overlay-radius(20px);定案後 --morph-p 剛好是 0/1,與那兩個值完全一致,
-   所以不會有跳動。平滑度(-electron-corner-smoothing)不參與插值:
-   它不可動畫(見 Electron 文件 Formal reference),morph 的兩端各自是
-   「膠囊=無平滑」與「面板=60%」就夠了,中途用普通圓弧過渡眼睛追不到。 */
-.is-shape-morphing {
-  border-radius: calc(20px + (var(--pill-r, 24px) - 20px) * var(--morph-p, 0));
-}
-
-/* 事件視窗:靈動島的內容交換——事件以大字升為主角,4s 後縮回 */
-.di-event {
-  animation: di-pop-in 300ms var(--ease-morph-open, cubic-bezier(0.34, 1.4, 0.64, 1)) both;
-}
-.di-event-leaving {
-  animation: di-fade-out 260ms ease-in both forwards;
-}
-
-/* 跟讀中的聲音反應:三根小柱子,隨輸入音量起伏 */
-.di-voice-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 12px;
-}
-.di-voice-bars > i {
-  display: block;
-  width: 3px;
-  border-radius: 2px;
-  background: currentColor;
-  height: 100%;
-  transform-origin: bottom;
-  animation: di-voice 0.9s ease-in-out infinite;
-}
-.di-voice-bars > i:nth-child(2) { animation-delay: 0.15s; }
-.di-voice-bars > i:nth-child(3) { animation-delay: 0.3s; }

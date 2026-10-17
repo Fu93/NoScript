@@ -8,8 +8,8 @@
  *   而持久化正是這支測試的全部重點。所以這裡刻意不設 AI_TP_E2E，改用
  *   固定的 --user-data-dir，並在前後清乾淨。
  *
- * 它抓到過一個真缺陷（已修）：兩個 API Key 欄位是 onChange 更新本地 state、
- * **onBlur 才存檔**，而同一頁其他 14 個欄位都是 onChange 立刻存。
+ * 它抓到過一個真缺陷（已修）：雲端辨識的 API Key 欄位是 onChange 更新本地 state、
+ * **onBlur 才存檔**，而同一頁其他欄位都是 onChange 立刻存。
  * 使用者「打完金鑰 → 直接關視窗」時那個 blur 事件不一定發生，於是輸入的
  * 金鑰整個遺失、**沒有任何提示**，下次打開看到空白欄位只會以為自己記錯。
  * 負向驗證：還原成 onBlur-only 時本測試讀回 null。
@@ -70,6 +70,23 @@ async function gotoSettings(main: Page): Promise<void> {
   await main.waitForTimeout(1500)
 }
 
+/**
+ * 切到「雲端 API」那一支。
+ *
+ * 為什麼是它:雲端辨識的 Base URL 與 API Key 是**同一區**裡唯一的兩個輸入欄,
+ * 而它們必須一起活過一次重啟 —— 一個普通欄位(onChange 立刻存)與一個金鑰
+ * (走 secure store)各驗一次,這條測試的價值才完整。
+ */
+async function switchToCloud(main: Page): Promise<void> {
+  await main.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find((x) =>
+      x.textContent?.includes('雲端 API')
+    )
+    b?.click()
+  })
+  await main.waitForTimeout(900)
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(() => rmSync(UD, { recursive: true, force: true }))
@@ -77,53 +94,27 @@ test.afterAll(() => rmSync(UD, { recursive: true, force: true }))
 
 test('改設定 → 關掉 App → 重開，值還在（普通欄位與 API Key 都要在）', async () => {
   test.setTimeout(120_000)
-  const OLLAMA = 'http://localhost:9999'
+  const BASE_URL = 'https://api.groq.com/openai/v1'
   const KEY = 'sk-persistence-regression-1'
 
   // ── 第一次啟動:改兩個值 ──
   {
     const { app, main } = await boot()
     await gotoSettings(main)
+    await switchToCloud(main)
 
-    // API Key:先切到 OpenAI 相容分支（欄位只在這個分支渲染）
-    await main.evaluate(() => {
-      const b = [...document.querySelectorAll('button')].find((x) =>
-        x.textContent?.includes('OpenAI 相容')
-      )
-      b?.click()
-    })
-    await main.waitForTimeout(900)
-
-    // 普通欄位:onChange 立刻存（原本就正確，這裡當對照組）。
-    // **順序有意義**:切到 OpenAI 分支之後 Ollama 欄位就不渲染了,
-    // 所以它必須在切換之後填 —— 我第一版把它寫在前面,結果重開後讀到預設值,
-    // 差點誤判成「普通欄位也存不住」。那是測試的錯:單獨量過,
-    // 填完 getSettings 立刻讀回就是新值。
-    await main.evaluate(() => {
-      const b = [...document.querySelectorAll('button')].find((x) =>
-        x.textContent?.includes('Ollama（本地免費）')
-      )
-      b?.click()
-    })
-    await main.waitForTimeout(900)
-    const ollama = main.locator('input[aria-label="Ollama 位址"]').first()
-    await ollama.waitFor({ state: 'visible', timeout: 15_000 })
-    await ollama.click()
-    await ollama.fill(OLLAMA)
+    // 普通欄位:onChange 立刻存（原本就正確，這裡當對照組）
+    const baseUrl = main.locator('input[data-effect-id="stt-base-url"]').first()
+    await baseUrl.waitFor({ state: 'visible', timeout: 15_000 })
+    await baseUrl.click()
+    await baseUrl.fill(BASE_URL)
     await main.waitForTimeout(800)
 
-    // 再切回 OpenAI 才能填金鑰 —— 兩個分支互斥,這是產品設計不是 bug
-    await main.evaluate(() => {
-      const b = [...document.querySelectorAll('button')].find((x) =>
-        x.textContent?.includes('OpenAI 相容')
-      )
-      b?.click()
-    })
-    await main.waitForTimeout(900)
+    // 金鑰:這一條就是回歸本身 —— **逐字輸入,不點任何東西**,
+    // 模擬使用者打完就去關視窗
     const key = main.locator('input[aria-label="API Key"]').first()
     await key.waitFor({ state: 'visible', timeout: 15_000 })
     await key.click()
-    // **逐字輸入,不點任何東西** —— 模擬使用者打完就去關視窗
     await key.type(KEY, { delay: 15 })
     await main.waitForTimeout(1300) // 等 debounce(600ms)
 
@@ -139,34 +130,36 @@ test('改設定 → 關掉 App → 重開，值還在（普通欄位與 API Key 
     await gotoSettings(main)
 
     // **用 IPC 讀,不從 DOM 讀。**
-    // 「Ollama 位址」欄位只在 provider==='ollama' 分支渲染,而這條測試最後
-    // 停在 openai 分支(為了填金鑰)—— 從 DOM 讀會拿到空值,看起來像
-    // 「沒存住」。我第一版就這樣誤判成普通欄位也存不住,差點多修一個
-    // 根本不存在的 bug。**證據要取自資料層,不是畫面。**
-    const ollama = await main.evaluate(async () => {
+    // 「雲端」那一支的欄位只有在 engine==='cloud' 時才渲染,而從 DOM 讀還要
+    // 先確定那一支有沒有展開 —— 讀不到會與「沒存到」混在一起,分不出是哪一種。
+    // **證據要取自資料層,不是畫面。**
+    const persisted = await main.evaluate(async () => {
       const st = await window.api.getSettings()
-      return st.ai?.ollama?.baseUrl
+      return { engine: st.stt.engine, baseUrl: st.stt.cloud.baseUrl }
     })
-    expect(ollama, '普通欄位必須跨啟動保留').toBe(OLLAMA)
+    expect(persisted.engine, '選了哪一個引擎必須跨啟動保留').toBe('cloud')
+    expect(persisted.baseUrl, '普通欄位必須跨啟動保留').toBe(BASE_URL)
 
-    // 直接問 IPC,不繞 DOM:DOM 層可能因為分支沒展開而看不到欄位,
-    // 那會讓「讀不到」和「沒存到」混在一起,分不出是哪一種。
+    // 直接問 IPC,不繞 DOM:金鑰的真實來源是 safeStorage(keys.enc),
+    // settings 裡的明文欄位只是遷移期的備援。
     const keys = await main.evaluate(async () => (await window.api.keysGet?.()) ?? null)
     expect(keys, 'API Key 必須跨啟動保留（打完直接關視窗也算）').not.toBeNull()
-    expect(keys?.apiKey).toBe(KEY)
+    expect(keys?.sttApiKey).toBe(KEY)
 
     await app.close()
   }
 })
 
-test('切換 AI 供應商也會跨啟動保留', async () => {
+test('切回本地引擎也會跨啟動保留', async () => {
   test.setTimeout(120_000)
   {
     const { app, main } = await boot()
     await gotoSettings(main)
+    await switchToCloud(main)
+    // 再切回本地:驗的是「最後一次選擇」留下來,而不是只有某一邊寫得進去
     await main.evaluate(() => {
       const b = [...document.querySelectorAll('button')].find((x) =>
-        x.textContent?.includes('Ollama（本地免費）')
+        x.textContent?.includes('本地 Whisper')
       )
       b?.click()
     })
@@ -177,12 +170,8 @@ test('切換 AI 供應商也會跨啟動保留', async () => {
   {
     const { app, main } = await boot()
     await gotoSettings(main)
-    // Ollama 分支渲染時,「API Key」欄位不應該存在 —— 用它當切換成功的證據
-    const provider = await main.evaluate(async () => {
-      const s = await window.api.getSettings()
-      return s.ai?.provider
-    })
-    expect(provider, 'provider 必須跨啟動保留').toBe('ollama')
+    const engine = await main.evaluate(async () => (await window.api.getSettings()).stt.engine)
+    expect(engine, 'engine 必須跨啟動保留').toBe('local')
     await app.close()
   }
 })

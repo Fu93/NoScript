@@ -13,11 +13,14 @@
  */
 import type { Page } from 'playwright'
 
-/** 備份探針回報的各類資料筆數。 */
+/**
+ * 備份探針回報的筆數。
+ *
+ * 只有講稿一個數字:會議紀錄與練習紀錄那兩個陣列隨功能整條移除,
+ * 而 backups 的 counts 也跟著收成一個欄位(見 renderer 的 lib/backup.ts)。
+ */
 export interface BackupCounts {
   scripts: number
-  sessions: number
-  practiceRuns: number
 }
 
 /** 稽核橋接的回應。result 由各探針自行定義,這裡用泛型帶過去。 */

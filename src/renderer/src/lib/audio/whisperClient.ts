@@ -15,7 +15,8 @@ export interface WhisperDownloadProgress {
  * `bytes` 是**下載前的空間估算**用的(與 `label` 裡那個「~145MB」同一個數字,
  * 只是標籤是給人看的、這個是給程式判斷的)。它刻意不是精確值:同一個模型在
  * WebGPU 與 wasm 上抓的是不同檔案(fp32 encoder + q4 decoder vs q8),
- * 所以空間判斷用一個係數去吸收這個不確定性(見 modelDownloadSpace.ts)。
+ * 所以空間判斷只能用一個係數去吸收這個不確定性(那個係數現在不在這裡:
+ * 下載前的空間檢查隨錄音頁一起移除,目前的診斷只靠錯誤字串)。
  */
 export const WHISPER_MODELS = {
   tiny: { id: 'onnx-community/whisper-tiny', label: 'tiny（最快，~75MB）', bytes: 75 * 1024 * 1024 },

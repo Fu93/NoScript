@@ -47,15 +47,6 @@ const dirty: AppSettings = {
       model: 'whisper-large-v3'
     }
   },
-  ai: {
-    ...DEFAULT_SETTINGS.ai,
-    provider: 'openai-compatible',
-    openaiCompatible: {
-      baseUrl: 'https://ai.example.com/v1/tenant-9999?key=leaked',
-      apiKey: 'sk-another-secret',
-      model: 'gpt-4o-mini'
-    }
-  },
   personal: {
     profile: {
       calibratedAt: 1,
@@ -292,16 +283,14 @@ describe('settingsSummary', () => {
   it('報告裡的端點只有主機名,不帶路徑與 query', () => {
     const s = settingsSummary(dirty)
     expect(s.stt_endpoint).toBe('api.example.com')
-    expect(s.ai_endpoint).toBe('ai.example.com')
     expect(JSON.stringify(s)).not.toContain('tenant-9999')
     expect(JSON.stringify(s)).not.toContain('sk-secret-token')
   })
 
   it('金鑰只以「有沒有填」的形式出現,不是值', () => {
     const s = settingsSummary(dirty)
-    // 布林,不是 'true' 字串:這兩個欄位名含 key,契約要求它們只放布林或數字
+    // 布林,不是 'true' 字串:這個欄位名含 key,契約要求它只放布林或數字
     expect(s.stt_key_set).toBe(true)
-    expect(s.ai_key_set).toBe(true)
   })
 
   it('個人校準只記「有沒有校準過」,不記眼距等生理事實', () => {
@@ -313,8 +302,8 @@ describe('settingsSummary', () => {
   })
 
   it('名稱落在敏感命名裡的欄位,值只能是布林或數字', () => {
-    // 這是這個測試存在的理由:寫出來時有三個欄位名含 key(`stt_key_set`、
-    // `ai_key_set`、`hotkey_conflict_count`),而它們正是**刻意**要暴露的:
+    // 這是這個測試存在的理由:寫出來時有兩個欄位名含 key(`stt_key_set`、
+    // `hotkey_conflict_count`),而它們正是**刻意**要暴露的:
     // 「他填了金鑰沒有」是診斷問題一的第一個問題。
     //
     // 所以規則不是「欄位名敏感就整個遮掉」(那會把這三個欄位變成無用的空字串,
@@ -336,7 +325,7 @@ describe('settingsSummary', () => {
     // 與「我們不知道他填了沒有」之間無法分辨 —— 那正是最貴的一種空白。
     const filled = settingsSummary(dirty)
     expect(filled.stt_key_set).toBe(true)
-    expect(settingsSummary(DEFAULT_SETTINGS).ai_key_set).toBe(false)
+    expect(settingsSummary(DEFAULT_SETTINGS).stt_key_set).toBe(false)
   })
 
   it('未使用雲端時端點欄位寫「未使用」,不留空字串', () => {
@@ -406,7 +395,7 @@ describe('recordEvent 的 metrics 管道', () => {
     // 反向斷斷言。metrics 不經過 redactEventFields,所以這裡的守門人
     // 就是「只留有限數字」這一條。
     recordEvent({
-      name: 'ai_request_failed',
+      name: 'transcribe_failed',
       metrics: { ms: 120, secret: 'sk-do-not-log-me' as unknown as number, nan: Number.NaN }
     })
     const text = JSON.stringify(last().metrics)
@@ -416,7 +405,7 @@ describe('recordEvent 的 metrics 管道', () => {
   })
 
   it('NaN 與 Infinity 都不算指標(它們會讓 JSON 變成 null,報告裡出現 "ms": null)', () => {
-    recordEvent({ name: 'coaching_fired', metrics: { a: Number.NaN, b: Number.POSITIVE_INFINITY } })
+    recordEvent({ name: 'transcribe_failed', metrics: { a: Number.NaN, b: Number.POSITIVE_INFINITY } })
     expect(last().metrics).toBeUndefined()
   })
 
@@ -466,8 +455,8 @@ describe('recordEvent 的 message 管道', () => {
   it('供應商原文裡的金鑰不進記憶體、也不進報告文字', () => {
     const key = 'sk-proj-SUPERSECRETKEYVALUE123456'
     recordEvent({
-      name: 'ai_request_failed',
-      message: `AI 摘要失敗: Error API 回應 401: Incorrect API key provided: ${key}`
+      name: 'transcribe_failed',
+      message: `雲端辨識失敗: Error API 回應 401: Incorrect API key provided: ${key}`
     })
     // 報告是從記憶體組的,所以記憶體那一份必須已經是乾淨的。
     expect(JSON.stringify(recentEvents())).not.toContain('SUPERSECRETKEYVALUE')
@@ -475,7 +464,7 @@ describe('recordEvent 的 message 管道', () => {
     expect(text).not.toContain(key)
     expect(text).not.toContain('SUPERSECRETKEYVALUE')
     // 但事件本身還在 —— 遮蔽不能把診斷訊息一併消掉(那會比洩漏更難察覺)
-    expect(text).toContain('ai_request_failed')
+    expect(text).toContain('transcribe_failed')
     expect(text).toContain('401')
   })
 
@@ -544,11 +533,11 @@ describe('buildIssueUrl', () => {
   })
 
   it('平台與錯誤碼統計在裡面(不然回報等於空的)', () => {
-    recordEvent({ name: 'ai_request_failed', code: 'E_NETWORK_AI_API' })
+    recordEvent({ name: 'transcribe_failed', code: 'E_NETWORK_CLOUD_STT' })
     recordEvent({ name: 'transcribe_failed', code: 'E_MIC_PERMISSION_DENIED' })
     const body = new URL(issueUrlOf()).searchParams.get('body') ?? ''
     expect(body).toContain('平台')
-    expect(body).toContain('E_NETWORK_AI_API')
+    expect(body).toContain('E_NETWORK_CLOUD_STT')
     expect(body).toContain('E_MIC_PERMISSION_DENIED')
     // 使用者要填的那一欄必須存在且看得懂
     expect(body).toContain('我遇到的事')
@@ -563,19 +552,17 @@ describe('buildIssueUrl', () => {
       'E_MIC_PERMISSION_DENIED',
       'E_MIC_BUSY',
       'E_NETWORK_CLOUD_STT',
-      'E_NETWORK_AI_API',
-      'E_NETWORK_OLLAMA',
       'E_NETWORK_GENERIC',
       'E_AUTH_INVALID_KEY',
-      'E_MODEL_MISSING',
+      'E_MODEL_DOWNLOAD_FAILED',
+      'E_MODEL_DISK_FULL',
       'E_CAMERA_NOT_FOUND',
       'E_CAMERA_PERMISSION_DENIED',
       'E_CAMERA_BUSY',
-      'E_SYSTEM_AUDIO_UNAVAILABLE',
       'E_UNKNOWN'
     ] as const
     // 每個碼各記一次(不同 code 不會被 rate limit 吸收)
-    for (const code of codes) recordEvent({ name: 'ai_request_failed', code })
+    for (const code of codes) recordEvent({ name: 'transcribe_failed', code })
     expect(buildDiagnosticsReport(DEFAULT_SETTINGS).errorCounts.length).toBeGreaterThan(8)
     const url = buildIssueUrl(buildDiagnosticsReport(DEFAULT_SETTINGS))
     expect(url.length).toBeLessThanOrEqual(ISSUE_URL_BUDGET)
@@ -587,9 +574,9 @@ describe('buildIssueUrl', () => {
     // 反向斷言。message 是唯一一條有供應商原文的通道 ——
     // 而 URL 會經過系統瀏覽器與 GitHub 的伺服器,比複製在剪貼簿更難收回。
     recordEvent({
-      name: 'ai_request_failed',
-      code: 'E_NETWORK_AI_API',
-      message: 'AI 摘要失敗: Error 401 Incorrect API key provided: sk-LEAK-NEVER-URL'
+      name: 'transcribe_failed',
+      code: 'E_NETWORK_CLOUD_STT',
+      message: '雲端辨識失敗: Error 401 Incorrect API key provided: sk-LEAK-NEVER-URL'
     })
     const url = buildIssueUrl(buildDiagnosticsReport(DEFAULT_SETTINGS))
     expect(url).not.toContain('LEAK-NEVER-URL')

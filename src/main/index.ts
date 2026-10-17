@@ -13,13 +13,13 @@ import {
 import { installPermissionHandlers } from './permissions'
 import { registerHotkeys, registerIpc } from './ipc'
 import { consumeSettingsLoadFallback, flushSettingsSave, saveSettings } from './settings'
-import { syncCoachingTimer } from './liveCoaching'
 import { initLogging, logMain } from './logging'
 import { recordEvent } from './events'
 import { DEBUG } from './debug'
 import { initUpdater } from './updater'
 import { createQuitGuard } from './quitGuard'
-import { migrateLegacyKeys } from './ai/aiProvider'
+import { createTray, destroyTray } from './tray'
+import { migrateLegacyKeys } from './secureKeys'
 import { registerAppAssetProtocol, registerAppAssetScheme } from './appProtocol'
 import { resolveE2EIsolation } from './e2eIsolation'
 
@@ -27,7 +27,7 @@ import { resolveE2EIsolation } from './e2eIsolation'
 registerAppAssetScheme()
 
 // e2e 隔離:測試進程以 AI_TP_E2E=1 啟動時,把 userData(以及錄影子系統用的
-// temp / videos)一起重導到暫存目錄,測試建立的講稿/會議/設定/錄影檔不會汙染
+// temp / videos)一起重導到暫存目錄,測試建立的講稿/設定/錄影檔不會汙染
 // 真實使用者資料(真實發生過:測試講稿出現在使用者 Dashboard)。
 // 必須在 initState()(讀 settings.json)之前執行。
 //
@@ -106,19 +106,25 @@ if (!gotLock) {
     installPermissionHandlers(isAppOwnedUrl)
     createMainWindow()
     createOverlayWindow()
+    /**
+     * 系統匣圖示。
+     *
+     * 時機是刻意的:它要在兩個視窗都建好之後(選單讀得到 overlayWindow 的可見性),
+     * 而建立失敗只降級、不拋出 —— 匣圖示是穿透的**最後一道出口**,但它在這一步還不是
+     * 任何功能的必要條件(見 tray.ts 的 createTray)。
+     */
+    createTray()
     // 執行中拔螢幕 / 改解析度 / 切鏡射模式會讓浮層座標失效而靜默消失。
     // createOverlayWindow 的防護只涵蓋「上次座標」,這裡補上執行中的。
     screen.on('display-removed', ensureOverlayOnScreen)
     screen.on('display-metrics-changed', ensureOverlayOnScreen)
     /**
-     * 睡眠/待機回來。刻意只做**通知**,不做自動修復:自動重開擷取要動到錄音
-     * 頁的狀態機(逐字稿、segmenter、session id),而先能說出來的那一步,
-     * 價值已經等於「使用者知道要按停止再按開始」。
+     * 睡眠/待機回來。刻意只做**通知**,不做自動修復:自動重開擷取要動到
+     * renderer 自己的狀態機(跟讀的音訊管線、錄影的 MediaRecorder),
+     * 而先能說出來的那一步,價值已經等於「使用者知道要重新開始」。
      */
     powerMonitor.on('resume', notifySystemResumed)
-    registerHotkeys()
-    syncCoachingTimer()
-    initUpdater()
+    registerHotkeys()    initUpdater()
     /**
      * `startup_main_ready` —— 這個事件名在 shared/observability.ts 裡早已宣告,
      * 但一直到這裡都沒有任何呼叫端。
@@ -152,16 +158,16 @@ if (!gotLock) {
    * 使用者會看到「關機被一個程式的確認框卡住」。自動更新的 quitAndInstall
    * 同理。
    *
-   * 但「繞過守衛」不等於「可以什麼都不管就退」:逐字稿只存在 renderer 的
-   * React state 裡,而 `autoInstallOnAppQuit = true` 意味著自動更新下載完
-   * 就會退出安裝 —— 使用者正在錄音時,整場會議會在這裡**靜默消失**。
-   * 所以錄音中先把已有的逐字稿存進 IndexedDB 一次,再真的退出。
+   * 但「繞過守衛」不等於「可以什麼都不管就退」:錄影的收尾在 renderer 手上
+   * (分片寫在磁碟上,要關檔與補索引),而 `autoInstallOnAppQuit = true`
+   * 意味著自動更新下載完就會退出安裝 —— 使用者正在錄影時,那一整段會在這裡
+   * **靜默留在磁碟上而沒有收尾**。所以錄影中先讓 renderer 收尾一次,再真的退出。
    * 守衛本身的邏輯(逾時、第二次放行、失敗不阻擋)在 quitGuard.ts 裡,可單元測試。
    */
   const quitGuard = createQuitGuard({
     isRecording: () => state.isRecording,
     // 守衛站著 = renderer 手上還有會消失的東西(pending 自動存檔、錄影收尾)。
-    // 沒有這一條,「改完講稿 1 秒內關機」會靜默吃掉那段字 —— 逐字稿與設定
+    // 沒有這一條,「改完講稿 1 秒內關機」會靜默吃掉那段字 —— 錄影與設定
     // 都有退出沖刷,唯獨講稿沒有(第十一輪,見 docs/UX_FINDINGS.md 之十二)。
     hasPendingWrites: () => state.closeBlocker != null,
     flush: async () => {
@@ -171,8 +177,8 @@ if (!gotLock) {
       // 並且會 await 回傳的 promise —— 所以「存好了才退出」是成立的。
       //
       // **兩個鉤子都要叫**(第十一輪):
-      //   __aiTpFlushRecording —— React state 裡的逐字稿,以及錄影的收尾
-      //     (錄影頁不會打開 isRecording,原本這條在錄影退出時根本走不到);
+      //   __aiTpFlushRecording —— 錄影的收尾(關檔、寫出可預覽的檔案)。
+      //     它掛在講稿頁的錄影流程上,而不是「錄音頁」;
       //   __aiTpFlushPending —— closeGuard 的沖刷登記表(pending 講稿自動存檔)。
       // allSettled 而不是 all:兩邊互不相干,不能因為一邊失敗就放棄另一邊的
       // 收尾;等兩邊都結束再統一回報 —— 任一邊 reject 就 reject,quitGuard
@@ -203,6 +209,9 @@ if (!gotLock) {
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
+    // 匣圖示必須顯式收掉:留著的話使用者關掉 App 之後工作列上多一個點不動的幽靈圖示
+    // (理由與差別見 tray.ts 的 destroyTray)。
+    destroyTray()
     // 節流落盤的 pending 寫入必須在這裡沖刷:will-quit 之後 JS 事件循環就停,
     // 500ms timer 會連同進程消失 —— 實測(第十輪探針 P1)改一筆設定立刻退出,
     // 重開後那筆是不見的。flushSettingsSave 同步、失敗只留痕,不擋退出。

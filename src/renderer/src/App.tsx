@@ -1,19 +1,10 @@
 import type { JSX } from "react"
 import { useEffect, useRef, useState } from 'react'
-import {
-  AudioLines,
-  GraduationCap,
-  LayoutDashboard,
-  Ruler,
-  ScrollText,
-  Settings as SettingsIcon
-} from 'lucide-react'
+import { LayoutDashboard, Ruler, ScrollText, Settings as SettingsIcon } from 'lucide-react'
 import { cn } from './lib/utils'
 import { useSettings } from './lib/store'
 import Dashboard from './pages/Dashboard'
 import Scripts from './pages/Scripts'
-import Record from './pages/Record'
-import Practice from './pages/Practice'
 import SettingsPage from './pages/SettingsPage'
 import Calibration from './pages/Calibration'
 import OverlayApp from './overlay/OverlayApp'
@@ -33,13 +24,11 @@ import {
   watchHotkeyConflicts
 } from './lib/hotkeys'
 
-type PageId = 'dashboard' | 'scripts' | 'record' | 'practice' | 'calibration' | 'settings'
+type PageId = 'dashboard' | 'scripts' | 'calibration' | 'settings'
 
 const NAV: Array<{ id: PageId; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'dashboard', label: '總覽', icon: LayoutDashboard },
   { id: 'scripts', label: '提詞講稿', icon: ScrollText },
-  { id: 'record', label: '錄音轉錄', icon: AudioLines },
-  { id: 'practice', label: '面試練習', icon: GraduationCap },
   { id: 'calibration', label: '個人化校準', icon: Ruler },
   { id: 'settings', label: '設定', icon: SettingsIcon }
 ]
@@ -93,8 +82,8 @@ function SidebarHotkeyHint({
     if (!loaded) void load()
   }, [loaded, load])
   return (
-    <div className="space-y-2 border-t border-ink-800 px-5 py-3 text-[11px] text-ink-400">
-      <div className={toggleBroken ? 'text-rose-400' : undefined} data-hotkey-conflict={toggleBroken ? '1' : undefined}>
+    <div className="space-y-2 border-t border-rule px-5 py-3 text-[11px] text-ink-400">
+      <div className={toggleBroken ? 'text-bad-600' : undefined} data-hotkey-conflict={toggleBroken ? '1' : undefined}>
         {toggleKey
           ? toggleBroken
             ? `${toggleKey.replaceAll('Control', 'Ctrl')} 註冊失敗 —— 按了沒反應`
@@ -111,7 +100,7 @@ function SidebarHotkeyHint({
           data-effect-id="hotkey-conflict"
           // 同上:側欄在每一頁都存在,但這顆鈕只有一顆
           data-effect-scope="hotkeys"
-          className="w-full cursor-pointer rounded-md border border-rose-450/40 bg-rose-450/15 px-2 py-1 text-left text-[10px] text-rose-300 transition-colors hover:bg-rose-450/25"
+          className="w-full cursor-pointer rounded-md border border-bad-500/40 bg-bad-100 px-2 py-1 text-left text-[10px] text-bad-600 transition-colors hover:bg-bad-500/15"
           // 帶上區塊 id:這顆鈕寫著「到設定頁修改」,而快速鍵是九個區塊的第六個。
           // 只把人送到設定頁頂端,等於把「找」的工作丟回給一個已經在受苦的使用者。
           onClick={() => onNavigate('settings', 'hotkeys')}
@@ -131,7 +120,7 @@ function SidebarHotkeyHint({
           data-effect-id="update-reentry"
           // 與橫幅兩顆鈕同一個 scope:它們是「同一件事的同一組控制項」
           data-effect-scope="update"
-          className="w-full cursor-pointer rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-left text-[10px] text-emerald-300 transition-colors hover:bg-emerald-500/25"
+          className="w-full cursor-pointer rounded-md border border-ok-500/40 bg-ok-100 px-2 py-1 text-left text-[10px] text-ok-600 transition-colors hover:bg-ok-500/15"
           onClick={() => void window.api.relaunchApp()}
           title={`已下載更新 v${info.version},重新啟動後安裝(你在橫幅上按過「稍後」)`}
         >
@@ -143,7 +132,7 @@ function SidebarHotkeyHint({
       {debugReady && (
         <button
           onClick={() => useDebug.getState().togglePanel()}
-          className="w-full cursor-pointer rounded-md border border-accent-400/40 bg-accent-500/15 px-2 py-1 text-[10px] text-accent-300 transition-colors hover:bg-accent-500/25"
+          className="w-full cursor-pointer rounded-md border border-rule bg-ink-850 px-2 py-1 text-[10px] text-ink-400 transition-colors hover:border-ink-600 hover:text-ink-100"
         >
           除錯面板 · Ctrl+Shift+D
         </button>
@@ -178,7 +167,7 @@ function UpdateBanner(): JSX.Element | null {
       // 跨頁面的同一個元件:沒有它,這兩顆鈕會在六個頁面上各被算成一顆
       // (見 effect-inventory 的 scopeOf —— 與側欄 nav 同一個理由)
       data-effect-scope="update"
-      className="flex items-center gap-3 border-b border-emerald-500/30 bg-emerald-500/10 px-5 py-2.5 text-sm text-emerald-300"
+      className="flex items-center gap-3 border-b border-ok-500/30 bg-ok-100 px-5 py-2.5 text-sm text-ok-600"
     >
       <span className="flex-1">已下載更新 v{info.version},重新啟動後安裝。</span>
       <button
@@ -198,14 +187,15 @@ function UpdateBanner(): JSX.Element | null {
 function MainApp(): JSX.Element {
   const [page, setPage] = useState<PageId>(() => {
     const h = window.location.hash.replace('#/', '')
-    const valid: PageId[] = ['dashboard', 'scripts', 'record', 'practice', 'calibration', 'settings']
+    const valid: PageId[] = ['dashboard', 'scripts', 'calibration', 'settings']
     return (valid.includes(h as PageId) ? h : 'dashboard') as PageId
   })
   // 講稿編輯中有未存變更:側欄切頁前要攔下來確認
   const [scriptsDirty, setScriptsDirty] = useState(false)
-  // 錄音/練習進行中:頁面主動上報的離開守衛訊息(與 scriptsDirty 同一模式,
-  // 但訊息由頁面給 —— 「正在錄音」與「練習進行中」要講的話不同)。
-  // 沒有它,錄音中點側欄會把整場會議靜默丟掉:頁面 unmount 只收音源不寫 DB。
+  // 錄影進行中:頁面主動上報的離開守衛訊息(與 scriptsDirty 同一模式,
+  // 但訊息由頁面給 —— 「正在錄影」要講的話與「有未存變更」不同)。
+  // 沒有它,錄影中點側欄會讓 unmount 直接停掉錄影:使用者只是想切個頁面,
+  // 卻丟掉整段影片。
   const [leaveGuard, setLeaveGuard] = useState<string | null>(null)
   /** 到設定頁時要順便捲到哪一區(見 SettingsFocus)—— 沒有它就只是進設定頁 */
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>(null)
@@ -227,8 +217,8 @@ function MainApp(): JSX.Element {
     // 回 true:人已經在目的地,呼叫端(可行動錯誤的 toast)可以照常收尾。
     //
     // 例外:帶著區塊的同頁導航**不是** no-op。設定頁上的卡片寫著「去設定頁」
-    // (PreflightCard 的 goto 項),而快速鍵/語音辨識/ AI 助理各在九個區塊的不同
-    // 位置 —— 直接 return 就是一個按了完全沒反應的鈕,而使用者看到的是「這顆
+    // (PreflightCard 的 goto 項),而快速鍵與語音辨識各在七個區塊的不同位置
+    // —— 直接 return 就是一個按了完全沒反應的鈕,而使用者看到的是「這顆
     // 按鈕壞了」。這裡只補上焦點,不碰 dirty 旗標(守衛語意不变)。
     if (target === page) {
       if (target === 'settings' && section) setSettingsFocus({ id: section, at: Date.now() })
@@ -295,7 +285,7 @@ function MainApp(): JSX.Element {
   navigateRef.current = navigate
   useEffect(
     // 區塊要一起傳下去:錯誤 toast 的「前往設定」在訊息裡寫著哪一區
-    // (「檢查設定 → AI 助理的 Base URL」),只送到頁首就會把「找」的工作
+    // (「檢查設定 → 語音辨識的 Base URL」),只送到頁首就會把「找」的工作
     // 原封不動還給一個已經在受苦的使用者(同側欄熱鍵衝突鈕那一條)。
     () => registerNavigator((p, section) => void navigateRef.current(p, section)),
     []
@@ -312,7 +302,7 @@ function MainApp(): JSX.Element {
     () =>
       registerAuditControl('app.navigate', (arg) => {
         const id = String(arg) as PageId
-        const valid: PageId[] = ['dashboard', 'scripts', 'record', 'practice', 'calibration', 'settings']
+        const valid: PageId[] = ['dashboard', 'scripts', 'calibration', 'settings']
         if (!valid.includes(id)) return false
         // 稽核的導航不指定區塊,而且要把上一次的待套用焦點清掉 ——
         // 留著的話,下次稽核 (或使用者) 一進設定頁就會被拉到某一區,
@@ -330,18 +320,16 @@ function MainApp(): JSX.Element {
         // 錄影中也有離頁守衛(訊息由頁面上報):沒有它,錄影中點側欄會讓
         // unmount 直接停掉錄影並丟出存檔對話框 —— 使用者只是想切個頁面
         return <Scripts onDirtyChange={setScriptsDirty} onGuardChange={setLeaveGuard} />
-      case 'record':
-        return <Record onGuardChange={setLeaveGuard} />
-      case 'practice':
-        return <Practice onGuardChange={setLeaveGuard} />
       case 'calibration':
         return <Calibration onDone={() => setPage('settings')} />
       case 'settings':
         return <SettingsPage onNavigate={(p, section) => void navigate(p, section)} focusSection={settingsFocus} />
       default:
-        // 區塊要一路傳到 Dashboard:總覽頁的準備度摘要列寫著某一項的症狀,
-        // 按下去就該落到那一區(少了這一段,下面三層的區塊全都是死碼,
-        // 而畫面上只表現為「按了到設定頁,但停在頁首」)。
+        // 區塊要一路傳到 Dashboard:總覽頁有幾顆把使用者送去設定頁某一區的入口
+        // (例如「前往校準」與熱鍵衝突提示),按下去就該落到那一區 —— 設定頁是
+        // 七個區塊疊成的長捲動頁,只到頁首等於把「找」的工作又丟回給使用者。
+        // 少了這一段,下面三層的區塊全都是死碼,而畫面上只表現為
+        // 「按了到設定頁,但停在頁首」。
         return <Dashboard onNavigate={(p, section) => void navigate(p, section)} />
     }
   }
@@ -350,34 +338,38 @@ function MainApp(): JSX.Element {
     <div className="flex h-full flex-col">
       <UpdateBanner />
       <div className="flex min-h-0 flex-1">
-      <aside className="flex w-52 shrink-0 flex-col border-r border-ink-800 bg-ink-900">
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 text-white">
-            <ScrollText size={17} />
+      <aside className="flex w-60 shrink-0 flex-col border-r border-rule bg-ink-900">
+        <div className="flex items-center gap-3 px-5 py-6">
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-100 text-ink-950"
+          >
+            <ScrollText size={18} />
           </div>
           <div>
-            <div className="text-sm font-semibold">AI 提詞機</div>
-            <div className="text-[10px] text-ink-400">Prompt · Transcribe · Coach</div>
+            <div className="text-sm font-semibold tracking-tight">AI 提詞機</div>
+            <div className="text-[11px] text-ink-500">提詞、跟讀與錄影</div>
           </div>
         </div>
-        {/*
-          data-effect-scope="nav":側栏是**跨頁面的同一個元件**。
-          沒有這個屬性的話,同一顆「總覽」會在六個頁面上各被算成一顆控制項 ——
-          效果稽核的覆蓋率會冒出 42 筆「沒登記」的假問題,而真正的缺口在裡面被洗掉。
-        */}
+        {/* data-effect-scope="nav":側欄是跨頁面的同一個元件(效果稽核覆蓋率) */}
         <nav data-effect-scope="nav" className="mt-2 flex-1 space-y-1 px-3">
           {NAV.map((item) => (
             <button
               key={item.id}
               onClick={() => void navigate(item.id)}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer',
+                'group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer',
                 page === item.id
                   ? 'bg-ink-800 font-medium text-ink-100'
-                  : 'text-ink-300 hover:bg-ink-850 hover:text-ink-100'
+                  : 'text-ink-400 hover:bg-ink-800 hover:text-ink-100'
               )}
             >
-              <item.icon size={16} className={page === item.id ? 'text-accent-400' : ''} />
+              <span
+                className={cn(
+                  'absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-ink-100 transition-opacity',
+                  page === item.id ? 'opacity-100' : 'opacity-0'
+                )}
+              />
+              <item.icon size={17} className={cn(page === item.id ? 'text-ink-100' : 'text-ink-500 group-hover:text-ink-200')} />
               {item.label}
             </button>
           ))}

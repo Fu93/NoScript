@@ -68,9 +68,12 @@ export function ConfirmHost(): JSX.Element | null {
       // 沒有它, domAudit 的 text-covered 會把遮罩底下的側欄、編輯器、工具列
       // 全部報成缺陷 —— 而「對話框蓋住背景」正是模態的定義。
       // 一個必然的覆蓋若永遠留在報告裡,只會訓練人忽略報告(同一個道理見
-      // 浮層救援卡的 data-overlay-card)。真正要查的是「沒有對話框時誰蓋住了文字」。
+      // toast 的 data-overlay-card)。真正要查的是「沒有對話框時誰蓋住了文字」。
       data-modal-backdrop="1"
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-6"
+      // 遮罩用「黑 + 不透明度」而不是墨色 token:模態的遮幕是一層中性帷幕,
+      // 它不屬於紙面或棚內任何一邊的顏色(而且這條契約由 toast-layering.test.ts
+      // 釘著:「滿版 + bg-black/N」就是 toast 必須疊在它上面的理由)。
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 p-6"
       // 點背景 = 取消(與 Esc 一致);點對話框內部不關閉
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) settle(false)
@@ -83,12 +86,12 @@ export function ConfirmHost(): JSX.Element | null {
         aria-labelledby="confirm-title"
         aria-describedby={current.body ? 'confirm-body' : undefined}
         onKeyDown={onKeyDown}
-        className="glass anim-rise w-full max-w-[420px] rounded-2xl border border-white/12 p-5 shadow-2xl"
+        className="glass anim-rise w-full max-w-[420px] rounded-[14px] border border-rule p-5"
       >
         <div className="flex items-start gap-3">
           {danger && (
-            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-450/15">
-              <AlertTriangle size={16} className="text-rose-450" />
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bad-100">
+              <AlertTriangle size={16} className="text-bad-500" />
             </div>
           )}
           <div className="min-w-0 flex-1">

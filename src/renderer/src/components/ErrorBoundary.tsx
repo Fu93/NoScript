@@ -19,7 +19,7 @@
  *     的時序會走樣;而這個邊界的存在本身就是「出錯時怎麼辦」,不需要被 dev 模式演一次。
  *
  * 「你會失去什麼」是量出來的,不是猜的:
- *   崩潰當下 `peekCloseBlocker()` 還讀得到 App 手上有什麼(正在錄音 / 講稿沒存),
+ *   崩潰當下 `peekCloseBlocker()` 還讀得到 App 手上有什麼(正在錄影 / 講稿沒存),
  *   所以必須在 componentDidCatch 裡**同步**取快照存進 state。
  *   為什麼不能事後去問:崩潰時 useCloseGuard 的 effect cleanup 會跟著跑,而
  *   cleanup 的動作正是把它清成 null —— 實測走 IPC 讀回來必定是空的(見
@@ -123,17 +123,17 @@ function CrashScreen({ crash, testId, onReload }: { crash: CrashInfo; testId?: s
   }
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-[#0b0d13] p-6" data-testid={testId ?? 'crash-screen'}>
-      <div className="glass w-full max-w-[520px] rounded-2xl border border-white/12 p-6 shadow-2xl">
+    <div className="flex h-screen w-screen items-center justify-center bg-ink-950 p-6" data-testid={testId ?? 'crash-screen'}>
+      <div className="glass w-full max-w-[520px] rounded-[14px] border border-rule p-6">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-450/15">
-            <AlertOctagon size={18} className="text-rose-450" />
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-100">
+            <AlertOctagon size={18} className="text-bad-500" />
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-sm font-semibold text-ink-100">畫面出了問題</h1>
             {/* 誠實優先：不能確認就說不能確認，不能用「沒有東西會遺失」來讓人放心。 */}
             {lost ? (
-              <p className="mt-2 rounded-lg border border-rose-450/30 bg-rose-450/10 px-3 py-2 text-xs leading-relaxed text-ink-100">
+              <p className="mt-2 rounded-lg border border-bad-500/30 bg-bad-100 px-3 py-2 text-xs leading-relaxed text-ink-100">
                 重新載入會失去：<span className="font-semibold">{crash.atRisk}</span>
                 <span className="mt-1 block text-ink-300">
                   這是程式在崩潰當下自己記錄的，不是猜的。已存進資料庫的內容不受影響。
@@ -157,7 +157,7 @@ function CrashScreen({ crash, testId, onReload }: { crash: CrashInfo; testId?: s
           <div
             role="alertdialog"
             aria-label="確認重新載入"
-            className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2.5"
+            className="mt-4 rounded-lg border border-warn-500/30 bg-warn-100 px-3 py-2.5"
           >
             <div className="text-xs leading-relaxed text-ink-100">確定要重新載入嗎？畫面上還沒存的內容會沒有了。</div>
             <div className="mt-2.5 flex justify-end gap-2">
@@ -173,7 +173,7 @@ function CrashScreen({ crash, testId, onReload }: { crash: CrashInfo; testId?: s
 
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button className="btn-outline text-xs" onClick={() => void copy()}>
-            {copied ? <Check size={13} className="mr-1.5 text-emerald-400" /> : <Copy size={13} className="mr-1.5" />}
+            {copied ? <Check size={13} className="mr-1.5 text-ok-600" /> : <Copy size={13} className="mr-1.5" />}
             {copied ? '已複製' : '複製錯誤詳細資料'}
           </button>
           <button

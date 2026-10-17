@@ -5,10 +5,10 @@
  * 輸出:docs/audit/deep/*.png、docs/audit/deep/report.json
  *
  * audit-ui.mjs 的盲點(這支就是來補的):
- *   1. 只看六頁的「預設/空白」狀態 —— Record 的會後報告、Practice 的進行中、
- *      Calibration 的 step 1/2 從來沒被渲染過。
+ *   1. 只看各頁的「預設/空白」狀態 —— 例如 Calibration 的 step 1/2 從來沒被
+ *      渲染過(step 0 的前進鍵要有相機或手動距離才會出現,稽核環境兩者都沒有)。
  *   2. 只有 1180x780 一個尺寸 —— 視窗 minWidth/minHeight 是 960/640,
- *      使用者可以縮到比這更小,而側欄是固定 w-52(208px),內容會被擠壓。
+ *      使用者可以縮到比這更小,而側欄是固定 w-60(240px),內容會被擠壓。
  *   3. 完全不看浮層 —— 辨識主視窗靠的是 <aside>,浮層沒有 <aside>,
  *      所以藥丸/展開/貼鏡三形態從未被檢查過。
  *
@@ -44,6 +44,9 @@ import {
   EXPANDED_MIN,
   LENS_MIN,
   LENS_SIZE,
+  // 底欄的門檻(65px):底下那一段比的是「底欄與工具列的矩形」,而這裡用它
+  // 判斷「40px 這個下限裡它本來就放不下」—— 不從這個檔再抄一次數字。
+  OVERLAY_STATUS_BAR_MIN_H,
   PILL_MIN,
   PILL_SCALE_MAX,
   PILL_SCALE_MIN,
@@ -135,74 +138,22 @@ const SHAPE_CONTRACT = {
 }
 
 // ── 播種資料 ──
-// 用真實形狀的假資料,量測才有意義:報告的數字要非零,摘要要有內容量,
-// 逐字稿要有多段。這裡刻意放「极端值」(0 秒、極長文字、超長標題),
-// 因為版面 bug 通常只在極端內容下才現形。
+// 用真實形狀的假資料,量測才有意義:報告的數字要非零、內容量要夠。
+// 這裡刻意放「極端值」(空標題、空內容、超長標題),因為版面 bug 通常只在
+// 極端內容下才現形。
+//
+// **只有 scripts 一個 store**。db.ts 的 Dexie version(2) 把 sessions 與
+// practiceRuns 刪掉了(錄音轉錄與面試練習已從產品移除),所以這裡若還去開
+// 那兩個 store,整筆交易會當場 abort(NotFoundError)—— 而症狀是「播種完全
+// 沒發生」,後面每一個狀態都會跟著失敗,看起來像十幾個缺陷。
 const now = Date.now()
 const HOUR = 3600_000
-const SEG = (speaker, text, start, end) => ({ speaker, text, start, end })
 
 const SEED = {
   scripts: [
     { title: '產品發表會致詞', content: '各位好,今天要跟大家介紹我們最新的產品。\n'.repeat(40), tags: ['致詞'], createdAt: now - 5 * HOUR, updatedAt: now - 2 * HOUR, lastUsedAt: now - HOUR },
     { title: '這個標題刻意做得很長很長很長很長很長很長很長用來測試列表欄位會不會被截斷', content: '短稿', createdAt: now - 9 * HOUR, updatedAt: now - 9 * HOUR },
     { title: '', content: '', createdAt: now - 10 * HOUR, updatedAt: now - 10 * HOUR }
-  ],
-  sessions: [
-    {
-      title: '',
-      startedAt: now - 2 * HOUR,
-      endedAt: now - 2 * HOUR + 5400,
-      segments: [
-        SEG('me', '我先說明一下目前的進度', 0, 12),
-        SEG('them', '那個我想問一下排程是怎麼安排的', 12.5, 40),
-        SEG('me', '排程的部分我們分成三個階段', 40, 95)
-      ],
-      summary: {
-        abstract: '本次會議討論了產品排程的三階段規劃,並確認了驗收標準與後續負責人。',
-        keyPoints: ['排程分三階段', '驗收標準已確認', '下週二前完成第一階段', '資源需求待評估'],
-        todos: ['完成第一階段排程表', '通知相關團隊', '預約測試環境', '更新文件', '安排回顧會議'],
-        followUps: ['下週二檢查進度', '資源問題找Ops 確認', '驗收標準簽核'],
-        generatedAt: now - 2 * HOUR,
-        model: 'ollama/llama3'
-      },
-      report: {
-        durationSec: 5400, mySec: 1800, theirSec: 2400, talkRatio: 0.43,
-        myUnits: 3200, myCpm: 107, turnCount: 14, avgMyTurnSec: 128,
-        longestMyTurnSec: 400, gapCount: 6, gapTotalSec: 92, theirQuestionCount: 5,
-        steadiness: 72,
-        suggestions: [
-          { kind: 'talk-ratio', text: '你講的比例偏低,可以在對方停頓時補充', severity: 'warn' },
-          { kind: 'dead-air', text: '有 6 次超過 5 秒的冷場', severity: 'info' }
-        ],
-        coachingCounts: { interrupt: 2, filler: 5, tooFast: 1 },
-        generatedAt: now - 2 * HOUR
-      }
-    },
-    {
-      title: '極短會議(時長 0 秒,測試除零)',
-      startedAt: now - 5 * HOUR,
-      endedAt: now - 5 * HOUR,
-      segments: [],
-      report: {
-        durationSec: 0, mySec: 0, theirSec: 0, talkRatio: 0,
-        myUnits: 0, myCpm: 0, turnCount: 0, avgMyTurnSec: 0,
-        longestMyTurnSec: 0, gapCount: 0, gapTotalSec: 0, theirQuestionCount: 0,
-        steadiness: 0, suggestions: [], generatedAt: now - 5 * HOUR
-      }
-    }
-  ],
-  practiceRuns: [
-    {
-      position: '後端工程師', type: '技術面試',
-      questions: ['請介紹一個你做過最有挑戰的專案', '你怎麼處理線上事故'],
-      answers: [
-        { question: '請介紹一個你做過最有挑戰的專案', answerTranscript: '我做過一個即時訊息系統的擴充', durationSec: 95, feedback: { score: 78, content: '有具體案例', structure: 'STAR 結構完整', delivery: '語速偏快' } },
-        { question: '你怎麼處理線上事故', answerTranscript: '先止血', durationSec: 40 }
-      ],
-      createdAt: now - 3 * HOUR,
-      overallFeedback: '整體表現不錯,建議多給具體數字。'
-    }
   ]
 }
 
@@ -211,13 +162,19 @@ async function seedIndexedDb(page) {
   await page.evaluate(
     (seed) =>
       new Promise((resolve, reject) => {
-        // 踩到的坑:db.ts 寫的是 Dexie 的 version(1),但原生 IndexedDB 開出來
-        // 是 version 10 —— Dexie 內部把版本號乘以 10 當 IDB 版本。
-        // 照著寫 version 1 會直接吃 VersionError(DB 已存在且版本較高)。
-        const req = indexedDB.open('ai-teleprompter', 10)
+        // 踩到的坑:db.ts 宣告的是 Dexie 的 version(2),但原生 IndexedDB 開出來
+        // 是 version 20 —— Dexie 內部把版本號乘以 10 當 IDB 版本。
+        // 照著寫 version 2 會直接吃 VersionError(DB 已存在且版本較高);
+        // 寫成舊版的 10 則是反過來:應用早就把這個庫升到 20 了,腳本卻想用較低
+        // 的版本開啟。兩種寫法都是「量測端自己撞壞了」,而它們的症狀一模一樣。
+        //
+        // 只有 scripts 一個 store:db.ts 的 v2 用 `sessions: null` /
+        // `practiceRuns: null` 明確把它們刪掉(Dexie 的刪除語意),所以那兩個
+        // 名字現在不存在 —— 在交易裡提到它們會讓整筆交易 abort。
+        const req = indexedDB.open('ai-teleprompter', 20)
         req.onupgradeneeded = () => {
           const db = req.result
-          for (const name of ['scripts', 'sessions', 'practiceRuns']) {
+          for (const name of ['scripts']) {
             if (!db.objectStoreNames.contains(name)) {
               db.createObjectStore(name, { keyPath: 'id', autoIncrement: true })
             }
@@ -226,7 +183,7 @@ async function seedIndexedDb(page) {
         req.onerror = () => reject(req.error)
         req.onsuccess = () => {
           const db = req.result
-          const names = ['scripts', 'sessions', 'practiceRuns']
+          const names = ['scripts']
           const tx = db.transaction(names, 'readwrite')
           for (const n of names) {
             const store = tx.objectStore(n)
@@ -339,8 +296,8 @@ async function main() {
   await sleep(1500)
 
   const BASE_PAGES = [
-    ['dashboard', '總覽'], ['scripts', '提詞講稿'], ['record', '錄音轉錄'],
-    ['practice', '面試練習'], ['calibration', '個人化校準'], ['settings', '設定']
+    ['dashboard', '總覽'], ['scripts', '提詞講稿'],
+    ['calibration', '個人化校準'], ['settings', '設定']
   ]
 
   for (const [vpName, vp] of VIEWPORTS) {
@@ -350,7 +307,7 @@ async function main() {
     const vpTag = `${vpName}`
     const seenHashes = new Map()
 
-    // 六頁的「有資料」狀態
+    // 四頁的「有資料」狀態
     for (const [id, label] of BASE_PAGES) {
       const state = `${vpTag}/${id}`
       if (!(await force(main, state, 'app.navigate', id))) continue
@@ -372,20 +329,6 @@ async function main() {
 
     // ── 深狀態 ──
     // 每一個都要與它的「上一個狀態」比對:沒變代表強制沒生效。
-    // Record 展開列 -> 摘要/報告(報告數字在極端資料下的排版)
-    {
-      const state = `${vpTag}/record-expanded`
-      if (await force(main, state, 'app.navigate', 'record')) {
-        await sleep(900)
-        const before = fileHash(join(OUT, `${vpName}-record.png`))
-        if (await force(main, state, 'record.expandSession', 0)) {
-          await sleep(900)
-          const { hash } = await auditShot(main, state, `${vpName}-record-expanded`)
-          if (report.expectStateChange(state, before, hash)) report.measured(state)
-          await drainRejections(state)
-        }
-      }
-    }
 
     // Scripts 選「刻意做得很長」的標題那一篇 -> 列表截斷與編輯器
     // (索引 0 會被自動選取,選 0 等於沒換狀態;1 才有意義)
@@ -459,6 +402,13 @@ async function main() {
       // 踩過的坑:第一版改用 window.api.settingsSet,但 preload 根本沒導出這個
       // 函式,三元運算 fallback 成 null,三個形態其實都停在同一個畫面,
       // 座標一模一樣還以為是三個不同的問題。
+      //
+      // 先把視窗擺回預設展開尺寸:形態切換鈕(貼鏡/收合)只在 full 級的工具列上
+      // —— <400px 的 bar 級刻意只留說話要用的那幾顆(見 shared/overlayShapes.ts
+      // 的 toolbarTierOf)。前一個 expanded 階梯會把視窗留在 280×40,那時按鈕
+      // 不在畫面上是**正確的**,不是缺陷;假的失敗會讓這一格看起來像壞掉。
+      await main.evaluate(() => window.api.overlaySetSize(720, 260)).catch(() => {})
+      await sleep(700)
       const switched = await overlay
         .evaluate((t) => {
           const b = Array.from(document.querySelectorAll('button')).find((x) =>
@@ -560,11 +510,14 @@ async function main() {
         }
       }
 
-      // 藥丸必須是「真膠囊」:border-radius = 高的一半。
-      // 這不是美學偏好 —— 只要半徑小於高的一半,320×48 的輪廓就從橢圓端變成
-      // 圓角長方形,而「看起來像有白邊的長方形」正是這輪要修掉的東西。
+      // 藥丸必須是「cue plate」:border-radius = OVERLAY_RADIUS_PX × 倍率(1.00× 時 14px),
+      // 而不是 h/2 的膠囊。
+      // 方向是反的(舊版是「不可以小於 h/2」):半徑 = h/2 會讓它讀成 iOS 動態島
+      // 那顆別人的膠囊,而 9999px 被引擎夾到 h/2 之後,直邊上會浮出一條假的白邊
+      // ——「看起來像有白邊的長方形」正是舊版被換掉的原因。這一條守的是它不會
+      // 悄悄變回膠囊。
       if (id === 'pill') {
-        const state = 'overlay/pill@capsule'
+        const state = 'overlay/pill@cue-plate'
         await main.evaluate(() => window.api.overlaySetSize(PILL_SIZE.w, PILL_SIZE.h)).catch(() => {})
         await sleep(700)
         const geo = await overlay.evaluate(() => {
@@ -580,14 +533,13 @@ async function main() {
         report.note('overlay.pill.geometry', geo ? `${Math.round(geo.w)}x${Math.round(geo.h)} radius=${geo.radius}px` : '(未知)')
         if (!geo) {
           report.unreached(state, '找不到藥丸元素')
-        } else if (geo.radius < geo.h / 2 - 1) {
-          // 注意:用「大於等於」而不是「等於」—— rounded-full 的規格是 9999px,
-          // 由引擎在繪製時夾到高的一半,所以 computedStyle 讀不到 24px。
-          // 反過來說:只要半徑 < 高的一半,就一定是一個看得出來的圓角長方形。
+        } else if (geo.radius >= geo.h / 2 - 1) {
+          // 反過來了(見上方註解):現在 h/2 才是缺陷。
+          // 半徑由 pillRadiusOf 依倍率給(1.00× → 14px),而 320×48 的高一半是 24。
           report.add(
-            'overlay-pill-not-capsule',
+            'overlay-pill-is-capsule',
             state,
-            `border-radius ${geo.radius}px < 高的一半 ${geo.h / 2}px —— 輪廓會讀成圓角長方形而不是橢圓端`
+            `border-radius ${geo.radius}px ≥ 高的一半 ${geo.h / 2}px —— 藥丸又變回膠囊了(cue plate 應該是 OVERLAY_RADIUS_PX × 倍率)`
           )
         } else {
           report.measured(`${state}(${Math.round(geo.w)}x${Math.round(geo.h)},radius ${geo.radius}px)`)
@@ -965,16 +917,14 @@ async function main() {
     }
 
     /**
-     * 暫態覆蓋層:turn-yield / coaching / panic。
+     * 這裡原本有一組暫態覆蓋層的狀態(turn-yield 提示條 / 即時教練提示 / Panic
+     * 救援卡),靠 `debug:emit-signal` 把訊號發進浮層量它們疊版的樣子。
      *
-     * 這三個從來沒有被量測過。它們沒有按鈕可以「到達」—— 只能等真實事件發生,
-     * 而稽核環境不會有人講話。debug:emit-signal 走的是與真實事件完全相同的廣播
-     * 通道與 payload 形狀(AUDIT 模式下放行,見 src/main/ipc.ts 的說明)。
-     *
-     * 刻意選「發了再拍」而不是等前一個退場:三者在畫面上本來就會疊(提示條在底部、
-     * 救援卡從頂部下來),而「疊在一起時誰蓋住誰」正是使用者真正會遇到的狀態。
+     * 整條即時教練、「該你說話了」與 Panic 救援都已經從產品移除,
+     * `window.api.debugEmitSignal` 也跟著沒有註冊者 —— 那一段現在只會得到三個
+     * state-unreached(訊號被拒絕),而那些紅燈講的是「這支腳本還在驅動一個
+     * 不存在的東西」,不是產品壞了。
      */
-    const emit = (args) => main.evaluate((a) => window.api.debugEmitSignal(a), args).catch(() => false)
     const clickOverlayButton = (include, exclude) =>
       overlay
         .evaluate(
@@ -991,7 +941,7 @@ async function main() {
         )
         .catch(() => false)
 
-    // 回到展開形態並固定在 720x260:提示條與救援卡都需要高度才看得出疊版。
+    // 回到展開形態並固定在 720x260:底欄(說明列)需要高度才看得出它與工具列的關係。
     // 離開貼鏡要先按「退出貼鏡模式」—— 貼鏡的工具列上沒有任何寫著「展開」的按鈕,
     // 只按展開會静默失敗,後面的狀態就全部量在貼鏡模式裡(而且檔名還寫著 expanded)。
     await clickOverlayButton('退出貼鏡模式')
@@ -1083,240 +1033,146 @@ async function main() {
       await sleep(700)
     }
 
-    let prevShot = 'overlay-expanded-720x260.png'
-    for (const [name, args] of [
-      ['turn', { kind: 'turn', text: 'peer_silence' }],
-      ['coaching', { kind: 'coaching', coachingKind: 'fast', text: '（稽核）語速偏快' }],
-      ['panic', { kind: 'panic', text: '（稽核）先回應問題核心,再補一個具體例子' }]
-    ]) {
-      const state = `overlay/expanded@transient-${name}`
-      const before = fileHash(join(OUT, prevShot))
-      if (!(await emit(args))) {
-        report.unreached(state, 'debug:emit-signal 被拒絕(DEBUG 與 AUDIT 都沒開)')
-        continue
-      }
-      // 2600ms 是必要的:useCoaching 有 2s 保險防抖(連續事件會被丟掉),
-      // 而文案若間隔太短,量到的會是「上一個狀態 + 沒出現的這個狀態」,
-      // 然後被記成 state-unreached —— 一個假缺陷,比沒量更糟。
-      await sleep(2600)
-      const { hash } = await auditShot(overlay, state, `overlay-expanded-transient-${name}`)
-      if (report.expectStateChange(state, before, hash)) report.measured(state)
-      prevShot = `overlay-expanded-transient-${name}.png`
-      await drainRejections(state)
-    }
-
-    // 救援卡是 z-30 的不透明卡,留著會蓋住後面每一個狀態 —— 先把資源收掉
-    await overlay.locator('.glass-pill button[title="關閉"]').first().click().catch(() => {})
-    await sleep(800)
-
     /**
-     * 瞬時節奏讀數(P4)的**持續型**狀態。
+     * 底部狀態條(工具列說明列 / 跟讀狀態條)的**持續型**狀態。
      *
-     * 為什麼需要這一格:讀數 chip 只在「真的有人在說話」時出現,而上面 45 個
-     * 狀態裡沒有任何一個會說話 —— 也就是說這個新 UI 在發布閘門裡是隱形的,
-     * 而它是一個每 2 秒更新、使用者會照著調整語速的東西。
+     * 這一格以前量的是瞬時節奏讀數 chip(P4)。那個 chip 已經從浮層移除:
+     * `[data-pace]` 不再渲染,shared/overlayShapes.ts 的 `paceReadoutFits`
+     * 在產品裡已經沒有呼叫端。而被它擭住的那條線仍然成立,且對象還在 ——
+     * **底欄是持續型的**(跟讀中、或說明列被焦點叫出來之後就一直留著),
+     * 而展開形態的下限(EXPANDED_MIN.h = 40px)比它需要的 65px 還小:拖到最小
+     * 又在跟讀時,它會蓋住工具列左側那幾顆圖示鈕 —— 而它們沒有文字,
+     * 所以 domAudit 的文字遮擋規則看不到。讀數的移除不是這一格的結束,
+     * 而是它換了對象。
      *
-     * 為什麼不用稽核橋強制(不像 coachingHint):讀數是一個**算出來的數字**,
-     * 用橋塞一個假值進去等於不驗估計器,只驗「div 畫不畫得出來」。所以這裡
-     * 推真的逐字稿走真 IPC(與 e2e/overlay-pace.spec.ts 同一條路徑),驗的是
-     * 「它出現在畫面上時,domAudit 的規則怎麼說」。
+     * 三個量測全部是矩形對矩形的物理不變量(不拿 App 自己的門檻來比 ——
+     * 那等於問它「你自己覺得對嗎」,門檻調小就會跟著通過):
+     *   1. 底欄出現時**不與工具列重疊**;
+     *   2. 放得下的高度(260/130/100)它必須**在** —— 防的是「把兩個元素都
+     *      收起來」這種把缺陷藏起來的解法;
+     *   3. 放不下的高度(40)它必須**讓位**,而拉回來之後必須**回來** ——
+     *      「讓位」與「壞掉」的差別只在這一側看得出來(舊版的 overlay-pace-lost
+     *      就是這一條:收起之後再也不出現,而畫面上沒有東西會說它去哪了)。
      *
-     * 段落間隔與字數是算過的,不是挑的:
-     *   每段 9 個 CJK 單位、間隔 1500ms(≤ CONTINUATION_GAP_MS)→ 第 2 段
-     *   開始窗內就有 18 單位 / 3000ms 發聲 = **360 字/分**。360 在 300 基準的
-     *   ±10% 帶外(所以畫面真的有顏色可量),但低於 fast 規則的 1.3×(390)
-     *   —— 讀數不會順手把教練提示叫出來,這一格的截圖裡只有讀數本身。
+     * 底部狀態條是**焦點驅動**的:說明列同時吃 mouseover 與 focus(事件委派在
+     * [data-toolbar-shell] 上),所以入口是「把焦點放到工具列的一顆鈕上」——
+     * 那也正是使用者按過任何一顆鈕之後的樣子。用焦點而不是游標:焦點不會
+     * 因為滑鼠抖一下就跑掉,量測期間它必須是穩定的。
      */
     {
-      const state = 'overlay/expanded@pace'
-      // 讀數掛在「即時教練」開關下(與提示條同一個);先確定它是開的。
-      await main.evaluate(() => window.api.setSettings({ overlay: { coaching: true } })).catch(() => {})
-      // 先清掉前一格可能留下的語音上下文:窗是 10 秒,「別的狀態離得夠遠」
-      // 不該是這一格能不能過的隱性前提。
-      await main.evaluate(() => window.api.contextReset()).catch(() => {})
-      await sleep(500)
-      // 提示鈕先出場,而且要在讀數出現**之前**量它的位置(見下面的穩定性斷言)。
-      // 用稽核橋而不是真的教練訊號:這一格驗的是**版面**,不是教練規則 ——
-      // 橋的提示是持續的(不像真訊號 8 秒淡出),兩次量測之間不會自己消失。
-      await force(overlay, state, 'overlay.coachingHint', { kind: 'filler', message: '稽核:讀數與提示的相對位置' })
-      await sleep(700)
-      const pillRect = async () =>
-        overlay
-          .evaluate(() => {
-            const el = document.querySelector('[data-effect-id="coaching-mute"]')
-            if (!el) return null
-            const r = el.getBoundingClientRect()
-            return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height) }
-          })
-          .catch(() => null)
-      const pillBefore = await pillRect()
-      if (!pillBefore) report.unreached(state, '稽核橋沒有讓提示鈕出現 —— 「讀數出現時提示鈕會不會移動」量不到')
-      await overlay.screenshot({ path: join(OUT, 'overlay-expanded-pace-before.png') }).catch(() => {})
-      const before = fileHash(join(OUT, 'overlay-expanded-pace-before.png'))
+      const state = 'overlay/expanded@statusbar'
+      const before = fileHash(join(OUT, 'overlay-expanded-720x260.png'))
 
-      const SEG = '這是一段測試逐字稿' // 9 個 CJK 單位(見上面那組算過的數字)
-      let pushed = true
-      for (let i = 0; i < 3; i++) {
-        pushed = await main
-          .evaluate((t) => window.api.pushTranscript({ text: t, speaker: 'me' }), SEG)
-          .catch(() => false)
-        if (!pushed) break
-        await sleep(1500)
-      }
-
-      const chip = overlay.locator('[data-pace="1"]')
-      const chipCount = await chip.count().catch(() => 0)
-      if (!pushed) {
-        report.unreached(state, 'pushTranscript 被拒絕 —— 讀數的來源管道不通')
-      } else if (chipCount === 0) {
-        report.unreached(state, '推了 3 段真逐字稿(間隔 1.5s)之後浮層仍沒有讀數 chip')
+      // 入口:把焦點放到工具列上的一顆鈕 → 說明列出現(它有 120ms 的顯示延遲)。
+      await overlay.locator('[data-overlay-toolbar="1"] [data-tooltip-label]').first().focus().catch(() => {})
+      await sleep(600)
+      const legendCount = await overlay.locator('[data-toolbar-legend="1"]').count().catch(() => 0)
+      if (legendCount === 0) {
+        report.unreached(state, '把焦點放到工具列上之後,底部說明列仍沒有出現')
       } else {
-        /**
-         * 讀數出現時,**可點擊的提示鈕不得移動**。
-         *
-         * 為什麼這是一條斷言而不是一句設計理念:提示鈕點下去會把那一種提示
-         * 靜默到本場結束 —— 它是使用者正在瞄準的目標,而讀數每 2 秒心跳、
-         * 隨開口與停頓出現/消失。兩者疊在同一個底部堆疊裡時,誰吸收位移
-         * 是有代價的:讀數會動沒關係(它不可互動),提示鈕動了就是點不到。
-         */
-        if (pillBefore) {
-          const pillAfter = await pillRect()
-          if (!pillAfter) {
-            report.unreached(state, '讀數出現後提示鈕不見了(持續型提示不該淡出)—— 位移量不到')
-          } else {
-            const dx = Math.abs(pillAfter.left - pillBefore.left)
-            const dy = Math.abs(pillAfter.top - pillBefore.top)
-            if (dx > 1 || dy > 1) {
-              report.add(
-                'overlay-pace-shifts-hint',
-                state,
-                `讀數出現時提示鈕移動了 ${dx}x${dy}px(${pillBefore.top},${pillBefore.left} → ${pillAfter.top},${pillAfter.left})—— 使用者正在瞄準的點擊目標跑掉了`
-              )
-            } else {
-              report.note('overlay.pace.hintStability', `提示鈕不動(${pillAfter.top},${pillAfter.left} ${pillAfter.w}x${pillAfter.h})`)
-            }
-          }
-        }
-        // 讀數與提示條不同:它不會自己退場(靠 2 秒心跳活著),所以「整個在
-        // 視窗內」是它能不能被讀到的**唯一**保證 —— 貼出去不是漂亮的問題,
-        // 是使用者永遠看不到自己偏快。
-        const box = await chip.first().boundingBox().catch(() => null)
-        const vp = await overlay.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })).catch(() => null)
-        if (!box || !vp) {
-          report.unreached(state, '讀數 chip 在 DOM 裡但量不到幾何(或視窗尺寸)')
-        } else if (box.x < 0 || box.y < 0 || box.x + box.width > vp.w || box.y + box.height > vp.h) {
-          report.add(
-            'overlay-pace-outside-window',
-            state,
-            `讀數 chip ${Math.round(box.width)}x${Math.round(box.height)} @ ${Math.round(box.x)},${Math.round(box.y)} 超出 ${vp.w}x${vp.h} 的視窗`
-          )
-        } else {
-          const verdict = await chip.first().getAttribute('data-pace-verdict').catch(() => null)
-          report.note(
-            'overlay.pace.geometry',
-            `chip ${Math.round(box.width)}x${Math.round(box.height)} @ ${Math.round(box.x)},${Math.round(box.y)} · verdict=${verdict} · 視窗 ${vp.w}x${vp.h}`
-          )
-        }
-        const { hash } = await auditShot(overlay, state, 'overlay-expanded-pace')
+        const { hash } = await auditShot(overlay, state, 'overlay-expanded-statusbar')
         if (report.expectStateChange(state, before, hash)) report.measured(state)
 
         /**
-         * 高度不足時的不變量:**讀數與工具列不得重疊**。
+         * 高度不足時的不變量:**底欄與工具列不得重疊**。
          *
-         * 為什麼量矩形而不是比門檻:拿 PACE_READOUT_MIN_H 來比,等於問 App
-         * 「你自己覺得對嗎」—— 門檻調小就會一起通過。這裡量的是兩塊矩形本身,
-         * 重疊就是重疊(工具列是提詞機的出口,不能被一個不會退場的讀數蓋住)。
+         * 為什麼量矩形而不是比門檻:拿 OVERLAY_STATUS_BAR_MIN_H 來比,等於問
+         * App「你自己覺得對嗎」—— 門檻調小就會一起通過。這裡量的是兩塊矩形
+         * 本身,重疊就是重疊(工具列是提詞機的出口,不能被一條不會退場的
+         * 底欄蓋住)。
          *
          * 拖到 EXPANDED_MIN(280x40)是使用者真的做得到的事:40 就是下限。
-         * 這一條同時驗兩個方向:40px 時讀數必須收起、而且還原高度之後必須
-         * 回來(否則「收起」就變成「壞掉」—— 讀數從此不再出現,而畫面上
+         * 這一條同時驗兩個方向:40px 時底欄必須讓位、而且還原高度之後必須
+         * 回來(否則「讓位」就變成「壞掉」—— 底欄從此不再出現,而畫面上
          * 沒有任何東西會說它去哪了)。
          */
         const toolbarGeo = async () =>
           overlay
             .evaluate(() => {
-              const chip2 = document.querySelector('[data-pace="1"]')
+              const legend = document.querySelector('[data-toolbar-legend="1"]')
               const bar = document.querySelector('[data-overlay-toolbar="1"]')
-              if (!bar) return { bar: false, chip: !!chip2, overlapPx: 0, winH: window.innerHeight }
+              if (!bar) return { bar: false, legend: !!legend, overlapPx: 0, winH: window.innerHeight }
               const b = bar.getBoundingClientRect()
-              if (!chip2) return { bar: true, chip: false, overlapPx: 0, winH: window.innerHeight, barBottom: Math.round(b.bottom) }
-              const c = chip2.getBoundingClientRect()
+              if (!legend)
+                return { bar: true, legend: false, overlapPx: 0, winH: window.innerHeight, barBottom: Math.round(b.bottom) }
+              const c = legend.getBoundingClientRect()
               return {
                 bar: true,
-                chip: true,
+                legend: true,
                 overlapPx: Math.round(Math.min(c.bottom, b.bottom) - Math.max(c.top, b.top)),
                 winH: window.innerHeight,
                 barBottom: Math.round(b.bottom),
-                chipTop: Math.round(c.top)
+                legendTop: Math.round(c.top)
               }
             })
             .catch(() => null)
         const checkToolbarClear = async (phase) => {
           const g = await toolbarGeo()
           if (!g || !g.bar) {
-            report.unreached(state, `找不到工具列([data-overlay-toolbar])—— 讀數與工具列的重疊量不到(${phase})`)
+            report.unreached(state, `找不到工具列([data-overlay-toolbar])—— 底欄與工具列的重疊量不到(${phase})`)
             return null
           }
-          if (g.chip && g.overlapPx > 0) {
+          // 焦點跑掉時「底欄不在」是**沒有需求**,而不是它讓位 —— 這一格量不下去。
+          const focused = await overlay
+            .evaluate(() => !!document.activeElement?.closest?.('[data-toolbar-shell]'))
+            .catch(() => false)
+          if (!focused) {
+            report.unreached(state, `${phase}:焦點已經不在工具列上 —— 底欄不在場不是它讓位(這一格量不下去)`)
+            return null
+          }
+          report.tallyRule('overlay-bottom-bar-overlap')
+          if (g.legend && g.overlapPx > 0) {
             report.add(
-              'overlay-pace-covers-toolbar',
+              'overlay-bottom-bar-overlap',
               state,
-              `${phase}:讀數 chip 與工具列重疊 ${g.overlapPx}px(chipTop=${g.chipTop} barBottom=${g.barBottom} 視窗高 ${g.winH})`
+              `${phase}:底部說明列與工具列重疊 ${g.overlapPx}px(說明列上緣=${g.legendTop} 工具列下緣=${g.barBottom} 視窗高 ${g.winH})`
             )
           } else {
             report.note(
-              `overlay.pace.toolbarClear.${phase}`,
-              `視窗高 ${g.winH}px → chip ${g.chip ? '在畫面上' : '已收起'},與工具列重疊 0px`
+              `overlay.bottomBar.toolbarClear.${phase}`,
+              `視窗高 ${g.winH}px → 說明列 ${g.legend ? '在畫面上' : '已讓位'},與工具列重疊 0px`
             )
           }
           return g
         }
         await checkToolbarClear('720x260')
-        // 拖到最小高度:下限本身(40px)比讀數需要的還小,chip 必須消失。
+        // 拖到最小高度:下限本身(EXPANDED_MIN.h = 40px)比底欄需要的 65px 還小,
+        // 說明列必須讓位。
         await main.evaluate(([w, h]) => window.api.overlaySetSize(w, h), [EXPANDED_MIN.w, EXPANDED_MIN.h]).catch(() => {})
         await sleep(800)
         const atMin = await checkToolbarClear('min')
-        // 還原:後面的狀態要站在原本的展開尺寸上,而且讀數必須回來。
+        // 還原:後面的狀態要站在原本的展開尺寸上,而且說明列必須回來。
         await main.evaluate(([w, h]) => window.api.overlaySetSize(w, h), [720, 260]).catch(() => {})
         await sleep(800)
         const restored = await checkToolbarClear('restored')
-        if (atMin && restored && !atMin.chip && atMin.winH < 77 && !restored.chip) {
+        if (atMin && restored && !atMin.legend && atMin.winH < OVERLAY_STATUS_BAR_MIN_H && !restored.legend) {
+          report.tallyRule('overlay-status-bar-lost')
           report.add(
-            'overlay-pace-lost',
+            'overlay-status-bar-lost',
             state,
-            `高度不夠時讀數收起是對的,但還原到 ${restored.winH}px 之後它沒有回來(窗內樣本還在)—— 使用者從此看不到讀數`
+            `高度不夠時說明列讓位是對的,但還原到 ${restored.winH}px 之後它沒有回來(焦點還在工具列上)—— 使用者看不到自己焦點在哪一顆按鈕上`
           )
         }
 
         /**
          * 底部狀態條(工具列說明列 / 跟讀狀態條)出現時的**第二條位移路徑**。
          *
-         * 為什麼要另立一段:狀態條出現時整條堆疊被抬到 bottom-12(+32px),讀數
-         * 需要的可用高度從 77px 變成 109px。第一版只算了 bottom-4 —— 於是
-         * 720x100(狀態條可見)時 chip 與工具列重疊 8px、720x90 時 18px、
-         * 720x80 時 24px,而 720x260 的對照組完全正常:缺陷只落在
-         * 「拖小 + 狀態條在場」這一小段高度裡,單看那個常用尺寸看不到它。
+         * 門檻來自 shared/overlayShapes.ts 的 OVERLAY_STATUS_BAR_MIN_H
+         * (36 工具列 + 6 bottom-1.5 + 23 狀態條 = 65px),而這裡比的是**矩形**:
+         * 拿門檻來比等於問 App「你自己覺得對嗎」,門檻調小就會一起通過。
          *
-         * 為什麼用焦點而不是游標:說明列同時吃 mouseover 與 focus(事件委派在
+         * 焦點是入口:說明列同時吃 mouseover 與 focus(事件委派在
          * [data-toolbar-shell] 上),而焦點不會因為滑鼠抖一下就跑掉 —— 量測期間
          * 它必須是穩定的。焦點留在工具列上也是真實狀態:使用者按過任何一顆鈕
-         * 之後就是這個樣子(所以狀態條與讀數是同一類:不會自己退場)。
+         * 之後就是這個樣子。
          *
          * 三個高度各自代表一件事:
-         *   120px → 兩者都放得下(109):chip 必須在,且不碰工具列也不碰狀態條
-         *   100px → 放得下狀態條(65)但放不下 chip(109):chip 收起,狀態條在
-         *    60px → 連狀態條都放不下(65):它讓位,工具列上只留按鈕
-         * 兩個「必須在」是為了不讓缺陷被「那干脆都不要畫」蓋掉 —— 「讓位」與
-         * 「壞掉」的差別只在這一側看得出來(與 overlay-pace-lost 同一個理由)。
+         *   260/130px → 放得下(65):說明列必須在,且不碰工具列
+         *   100px     → 放得下(65):說明列必須在
+         *    60px     → 放不下(65):它讓位,工具列上只留按鈕
+         * 「必須在」的那幾條是為了不讓缺陷被「那干脆都不要畫」蓋掉 ——
+         * 「讓位」與「壞掉」的差別只在這一側看得出來。
          */
-        await force(overlay, state, 'overlay.coachingHint', null)
-        // 窗內樣本會過期(10 秒),而這一段要跨三個 resize:先把樣本補回來。
-        for (let i = 0; i < 2; i++) {
-          await main
-            .evaluate((t) => window.api.pushTranscript({ text: t, speaker: 'me' }), SEG)
-            .catch(() => {})
-          await sleep(1_500)
-        }
         await overlay.locator('[data-overlay-toolbar="1"] [data-tooltip-label]').first().focus().catch(() => {})
         await sleep(600) // 說明列有 120ms 的顯示延遲,不是立刻出現
 
@@ -1328,10 +1184,12 @@ async function main() {
                 const b = el.getBoundingClientRect()
                 return { t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), rt: Math.round(b.right) }
               }
-              const chip = rectOf(document.querySelector('[data-pace="1"]'))
               const toolbar = rectOf(document.querySelector('[data-overlay-toolbar="1"]'))
+              // 底欄有兩個使用者(說明列 / 跟讀狀態條),同一個位置 —— 量到哪一個
+              // 都算「底欄」,因為這一格驗的是它在高度不足時會不會讓位。
               const bar = rectOf(
                 document.querySelector('[data-toolbar-legend="1"]') ??
+                  document.querySelector('[data-follow-bar="1"]') ??
                   document.querySelector('[class*="bottom-1.5"]')
               )
               const overlap = (a, b2) => {
@@ -1340,20 +1198,12 @@ async function main() {
                 const dx = Math.min(a.rt, b2.rt) - Math.max(a.l, b2.l)
                 return dx > 0 && dy > 0 ? Math.round(dy) : 0
               }
-              const stack = document.querySelector('[class*="flex-col"][class*="bottom-"]')
               return {
                 winH: window.innerHeight,
-                chip: !!chip,
                 bar: !!bar,
-                chipTop: chip ? chip.t : null,
                 barTop: bar ? bar.t : null,
                 toolbarBottom: toolbar ? toolbar.b : null,
-                chipVsToolbar: overlap(chip, toolbar),
-                chipVsBar: overlap(chip, bar),
                 barVsToolbar: overlap(bar, toolbar),
-                // 非 chip 的堆疊項數(提示條 / 已靜默鈕):用來記錄這一格是在哪一種
-                // 排列下量的 —— 提示條在場時讀數的門檻不同(見 paceReadoutFits)。
-                items: stack ? Math.max(0, stack.childElementCount - (chip ? 1 : 0)) : null,
                 // 說明列的來源是 focus(委派在 [data-toolbar-shell] 上):焦點不在
                 // 工具列上時,「狀態條不在」是沒有需求而不是它讓位。
                 focusInToolbar: !!document.activeElement?.closest?.('[data-toolbar-shell]')
@@ -1362,11 +1212,11 @@ async function main() {
             .catch(() => null)
 
         /**
-         * 一個高度量三件事:讀數不碰工具列、狀態條不碰工具列、讀數不碰狀態條。
+         * 一個高度量一件事:**狀態條不碰工具列**。
          *
-         * 三組都是矩形對矩形的物理不變量(不拿 App 自己的門檻來比 —— 那等於
-         * 問它「你自己覺得對嗎」,門檻調小就會跟著通過)。「必須在」的兩條是
-         * 反面:它們防的是「把兩個元素都收起來」這種把缺陷藏起來的解法。
+         * 而它比的是矩形對矩形的物理不變量(不拿 App 自己的門檻來比 —— 那等於
+         * 問它「你自己覺得對嗎」,門檻調小就會跟著通過)。`must.bar` 是反面:
+         * 它防的是「干脆都不要畫」這種把缺陷藏起來的解法。
          */
         const checkBottomBarPhase = async (phase, w, h, must) => {
           await main.evaluate(([ww, hh]) => window.api.overlaySetSize(ww, hh), [w, h]).catch(() => {})
@@ -1385,31 +1235,13 @@ async function main() {
           }
           report.tallyRule('overlay-bottom-bar-overlap')
           const overlaps = []
-          if (g.chip && g.chipVsToolbar > 0) {
-            overlaps.push(
-              `讀數 chip 與工具列重疊 ${g.chipVsToolbar}px(chipTop=${g.chipTop} 工具列下緣=${g.toolbarBottom})`
-            )
-          }
           if (g.bar && g.barVsToolbar > 0) {
             overlaps.push(
               `底部狀態條與工具列重疊 ${g.barVsToolbar}px(狀態條上緣=${g.barTop} 工具列下緣=${g.toolbarBottom})`
             )
           }
-          if (g.chip && g.chipVsBar > 0) {
-            overlaps.push(`讀數 chip 與底部狀態條重疊 ${g.chipVsBar}px(兩者都不會自己退場)`)
-          }
           if (overlaps.length > 0) {
             report.add('overlay-bottom-bar-overlap', state, `${phase}(視窗高 ${g.winH}px):${overlaps.join(';')}`)
-          }
-          if (must.chip) {
-            report.tallyRule('overlay-pace-lost')
-            if (!g.chip) {
-              report.add(
-                'overlay-pace-lost',
-                state,
-                `${phase}:視窗高 ${g.winH}px 放得下讀數(109px + 同框項各 40px —— 狀態條在場時再加 32px)、樣本也還在,chip 卻不在 —— 收起變成了壞掉`
-              )
-            }
           }
           if (must.bar) {
             report.tallyRule('overlay-status-bar-lost')
@@ -1421,49 +1253,101 @@ async function main() {
               )
             }
           }
-          if (overlaps.length === 0 && (!must.chip || g.chip) && (!must.bar || g.bar)) {
+          if (overlaps.length === 0 && (!must.bar || g.bar)) {
             report.note(
               `overlay.bottomBar.${phase}`,
-              `視窗高 ${g.winH}px → 讀數${g.chip ? '在' : '收起'}、狀態條${g.bar ? '在' : '讓位'}` +
-                `${g.items === null ? '' : `、同框提示 ${g.items} 條`};讀數/狀態條/工具列三組矩形兩兩不相交`
+              `視窗高 ${g.winH}px → 狀態條${g.bar ? '在' : '讓位'};狀態條與工具列兩組矩形不相交`
             )
           }
           return g
         }
-        // 三個**沒有強制**提示條的高度。為什麼是兩個高度(100 與 130)而不是一個:
-        // 讀數被推出工具列的那一段高度取決於**提示條在不在**(沒有提示條時是
-        // 77–108px,有提示條時是 113–148px),而真實提示條在這一格是不是在場
-        // **不由這支腳本決定**(main 的冷場訊號只給 8 秒淡出)── 每一格的
-        // `同框提示 N 條` 會寫進 note,兩種排列各自都被覆蓋。
-        // (實測時真實提示正好在場:100px 與 130px 都量到 1 條。)
-        // 兩個高度在修好的程式碼裡都是綠的;而對修法前的程式碼,任一排列都
-        // 至少有一個高度會紅(1 條提示時 130px 重疊 19px、100px 重疊 12px)。
-        await checkBottomBarPhase('bar@260', 720, 260, { chip: true, bar: true })
-        await checkBottomBarPhase('bar@100', 720, 100, { chip: false, bar: true })
-        await checkBottomBarPhase('bar@130', 720, 130, { chip: false, bar: true })
+        // 四個高度,每一個回答一個不同的問題:
+        //   260px → 常用尺寸,它必須在且不碰工具列(對照組);
+        //   130 / 100px → 門檻(65px)之上,仍然放得下 —— 「必須在」的那幾條是
+        //     為了不讓「那干脆都不要畫」把缺陷藏起來;
+        //    60px → 門檻之下(65px),它必須讓位,工具列上只留按鈕。
+        // 兩個門檻之上、一個門檻之下的高度是刻意的:只有一個高度時,
+        // 「讓位」與「壞掉」分不出來(兩者都表現為「它不在」)。
+        await checkBottomBarPhase('bar@260', 720, 260, { bar: true })
+        await checkBottomBarPhase('bar@100', 720, 100, { bar: true })
+        await checkBottomBarPhase('bar@130', 720, 130, { bar: true })
+        // 連狀態條都放不下的高度(65px):它讓位,工具列上只留按鈕。
+        await checkBottomBarPhase('bar@60', 720, 60, { bar: false })
 
         /**
-         * 讀數與**其他項**同框的排列。
+         * 最小寬度(280×40):工具列必須自己縮到**讀數看得見**。
          *
-         * 為什麼要這一組:堆疊比空間高時被推出頂端的是第一項(讀數) ——
-         * 「讀數自己放得下」不等於「讀數加別人放得下」。用稽核橋強制一條提示條
-         * (它是持續的,而且 `auditCoaching ?? realCoachingHint` 讓它蓋過真實訊號),
-         * 排列就是確定的:這就是實測到 24px 重疊的那一格。
+         * 為什麼是這一個尺寸:280×40 是 EXPANDED_MIN,而且使用者拖右下角就到得了
+         * (四邊/四角的 WM_NCHITTEST 都是可調整大小的邊框) —— 不是只有稽核橋走
+         * 得到的角落。
+         *
+         * 舊版的失敗形状很具體:整條工具列的內容需要約 876px,而在 280px 的
+         * 視窗裡,捲動壳的 clientWidth 是 **0** —— 「240字/分」的讀數(說話時
+         * 唯一要看的數字)完全在 overflow 之外。audit:deep 過去只量字級
+         * (tiny-text),所以那一格從來沒紅過。
+         *
+         * 這一條量三個物理不變量(都是矩形對矩形,不拿 App 自己的門檻來比):
+         *   1. 讀數盒的左右緣都在視窗內;
+         *   2. 工具列**不需要水平捲動**就能裝下它的內容(scrollWidth <= clientWidth);
+         *   3. 沒有任何一顆工具列按鈕被推到視窗外面(它們不是捲動能救的 —— 看不
+         *      到就點不到,而藥丸唯一的出口也在那一列)。
          */
-        await force(overlay, state, 'overlay.coachingHint', {
-          kind: 'filler',
-          message: '稽核:與讀數同框的提示'
-        })
-        await sleep(500)
-        await checkBottomBarPhase('bar+hint@120', 720, 120, { chip: false, bar: true })
-        await checkBottomBarPhase('bar+hint@260', 720, 260, { chip: true, bar: true })
-        await force(overlay, state, 'overlay.coachingHint', null)
-        await sleep(500)
-        // 連狀態條都放不下的高度(65px):它讓位,工具列上只留按鈕。
-        await checkBottomBarPhase('bar@60', 720, 60, { chip: false, bar: false })
+        {
+          const state = 'overlay/expanded@minwidth'
+          await main.evaluate(() => window.api.overlaySetSize(280, 40)).catch(() => {})
+          await sleep(900)
+          const g = await overlay
+            .evaluate(() => {
+              const winW = window.innerWidth
+              const shell = document.querySelector('[data-toolbar-shell="1"]')
+              const readout = document.querySelector('[data-overlay-pace="1"]')
+              const r = readout ? readout.getBoundingClientRect() : null
+              const clipped = Array.from(document.querySelectorAll('[data-overlay-toolbar="1"] button')).filter(
+                (b) => {
+                  const br = b.getBoundingClientRect()
+                  return br.width > 0 && (br.left < 0 || br.right > winW + 0.5)
+                }
+              ).length
+              return {
+                winW,
+                readout: r
+                  ? { l: Math.round(r.left), rt: Math.round(r.right), text: (readout.textContent || '').trim() }
+                  : null,
+                shell: shell ? { clientW: shell.clientWidth, scrollW: shell.scrollWidth } : null,
+                clipped
+              }
+            })
+            .catch(() => null)
+          report.tallyRule('overlay-toolbar-readout-clipped')
+          const problems = []
+          if (!g) {
+            problems.push('量不到工具列幾何')
+          } else {
+            if (!g.readout) problems.push('讀數不在畫面上(在最小寬度上它必須還在)')
+            else if (g.readout.l < 0 || g.readout.rt > g.winW) {
+              problems.push(
+                `讀數「${g.readout.text}」在可見區外(x=${g.readout.l}..${g.readout.rt},視窗寬 ${g.winW})`
+              )
+            }
+            if (g.shell && g.shell.scrollW > g.shell.clientW + 1) {
+              problems.push(`工具列還需要水平捲動(${g.shell.scrollW} > ${g.shell.clientW}) —— 這個尺寸的內容必須自己縮小`)
+            }
+            if (g.clipped > 0) problems.push(`${g.clipped} 顆工具列按鈕被推到視窗之外`)
+          }
+          if (problems.length > 0) {
+            report.add('overlay-toolbar-readout-clipped', state, `視窗 280x40:${problems.join(';')}`)
+          } else {
+            report.note(
+              'overlay.toolbar.minwidth',
+              `280x40 → 讀數「${g.readout.text}」在可見區內(x=${g.readout.l}..${g.readout.rt});工具列不需要捲動(${g.shell ? g.shell.clientW : '?'}px);沒有任何按鈕被推出視窗`
+            )
+          }
+        }
+        await main.evaluate(() => window.api.overlaySetSize(720, 260)).catch(() => {})
+        await sleep(700)
 
-        // 收尾:焦點與尺寸都要還原 —— 說明列是元件層的狀態,留著會跟著進下一個
-        // 形態的截圖(下一格是貼鏡暫態)。
+        // 收尾:焦點與尺寸都要還原 —— 說明列是元件層的狀態,留著會跟著進下一格
+        // 的截圖(下一格是藥丸的截圖自我檢查)。
         await overlay.evaluate(() => document.activeElement?.blur?.()).catch(() => {})
         await main.evaluate(() => window.api.overlaySetSize(720, 260)).catch(() => {})
         await sleep(700)
@@ -1473,51 +1357,16 @@ async function main() {
           `焦點已放開、尺寸還原 720x260 → 狀態條${restored2 && restored2.bar ? '仍在(不該)' : '已收起'}`
         )
       }
-      // 收尾:讀數、強制的提示與語音上下文都不得留給下一格(下一格是貼鏡暫態;
-      // 這裡開始說話之後,若不清掉,8 秒冷場會落在別人的截圖上)。
-      await force(overlay, state, 'overlay.coachingHint', null)
-      await main.evaluate(() => window.api.contextReset()).catch(() => {})
       await sleep(700)
     }
 
-    // 貼鏡(640x170)裡的暫態覆蓋層。
-    //
-    // 救援卡是卡片比視窗高的實際受害者;這一版把信心/來源搬進標題列就是為了它。
-    // 但這一版同時加了另外兩件事,所以三種暫態都必須各有狀態:
-    //   1. 貼鏡底部的預讀行(下一句/下一詞組)會在任一暫態提示出現時收起
-    //      (suppressBottom)—— 「疊印在一起兩行都讀不了」是它要消滅的缺陷;
-    //   2. coaching 提示在貼鏡形態原本漏送,這一版補上;
-    //   3. turn-yield 與 coaching 同時出現時是一條 flex-col 兩層 pill。
-    // 三者都發生在 640×170 這個會被裁掉的視窗裡 —— 沒有狀態就是沒量過。
-    {
-      let lensPrevShot = `overlay-lens-${LENS_SIZE.w}x${LENS_SIZE.h}.png`
-      await clickOverlayButton('貼鏡模式', '退出')
-      await sleep(1600)
-      for (const [name, args] of [
-        ['turn', { kind: 'turn', text: 'peer_silence' }],
-        ['coaching', { kind: 'coaching', coachingKind: 'fast', text: '（稽核）語速偏快' }],
-        ['panic', { kind: 'panic', text: '（稽核）先回應問題核心,再補一個具體例子' }]
-      ]) {
-        const state = `overlay/lens@transient-${name}`
-        const before = fileHash(join(OUT, lensPrevShot))
-        if (!(await emit(args))) {
-          report.unreached(state, 'debug:emit-signal 被拒絕(DEBUG 與 AUDIT 都沒開)')
-          continue
-        }
-        // 2600ms 與展開形態同理:useCoaching 有 2s 保險防抖,
-        // 間隔太短會量到「上一個狀態」而記成假缺陷。
-        await sleep(2600)
-        const { hash } = await auditShot(overlay, state, `overlay-lens-transient-${name}`)
-        if (report.expectStateChange(state, before, hash)) report.measured(state)
-        lensPrevShot = `overlay-lens-transient-${name}.png`
-        await drainRejections(state)
-        // 救援卡是 z-30 的不透明卡,留著會蓋住下一輪的狀態 —— 先收掉
-        await overlay.locator('.glass-pill button[title="關閉"]').first().click().catch(() => {})
-        await sleep(600)
-      }
-    }
-    // 收尾:回到展開形態,不讓後面的斷言看到一個帶著救援卡的畫面
-    await overlay.locator('.glass-pill button[title="關閉"]').first().click().catch(() => {})
+    /**
+     * 這裡原本還有一組貼鏡(640x170)的暫態覆蓋層狀態——三種暫態各一張截圖,
+     * 為的是「貼鏡底部的預讀行會在提示出現時收起」與「兩層 pill 疊版」。
+     * 那些暫態(turn-yield / coaching / Panic 救援)都已隨 AI 路徑移除,
+     * 驅動它们的 `emit` 也沒有註冊者了。
+     */
+    // 收尾:回到展開形態,不讓後面的斷言站在別的形態上
     await clickOverlayButton('退出貼鏡模式')
     await sleep(900)
 

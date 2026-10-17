@@ -2,10 +2,10 @@
  * calibration-observability.spec.ts — 校準旅程的失敗必須在**診斷報告**裡看得到。
  *
  * ── 為什麼需要這一條 ──
- *   校準頁原本是五個主頁裡唯一完全沒接 reportError 的作業頁:相機啟動失敗、
+ *   校準頁原本是唯一完全沒接 reportError 的作業頁:相機啟動失敗、
  *   第一幀逾時、量測啟動失敗、轉錄失敗、儲存失敗 —— 五個失敗點全部只有
- *   toast 或 inline 文字。同一個操作(getUserMedia 被拒)在錄音頁會留下
- *   E_MIC_PERMISSION_DENIED 與 transcribe_failed,按到校準頁就從報告裡消失。
+ *   toast 或 inline 文字。同樣是被拒的 getUserMedia,其他作業頁都會在報告裡
+ *   留下 E_MIC_PERMISSION_DENIED,只有校準頁從報告裡消失。
  *   使用者回報「校準失敗」時,那份他唯一會貼出來的報告寫的是錯誤統計 `(無)`
  *   —— 與「他從沒試過」長得一模一樣。
  *

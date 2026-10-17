@@ -41,10 +41,37 @@ const appPage = 'file:///C:/app/out/renderer/index.html#overlay'
 const foreignPage = 'https://evil.example/'
 
 describe('decidePermission —— 白名單是唯一的入口', () => {
-  it('產品真的用到的兩項,來自自己的頁面時准', () => {
-    for (const p of ['media', 'display-capture']) {
+  it('產品真的用到的兩項,來自自己的頁面時准(media / 剪貼簿寫入)', () => {
+    // `display-capture` 服務的是已移除的雙軌轉錄(getDisplayMedia),
+    // 而白名單存在的全部意義就是「只留真的會有請求進來的那幾項」。
+    //
+    // clipboard-sanitized-write 是 2026-10-17 補上的:Chromium 把
+    // `navigator.clipboard.writeText` 掛在它底下,而名單只有 media 時,
+    // 設定頁的「複製診斷報告」、崩潰畫面的「複製錯誤詳細資料」與「回報問題」
+    // 的寫入全部被自己的 handler 拒掉(實測 NotAllowedError + main.log 的拒絕行)。
+    // 這一條測的就是「寫入要在名單上」。
+    for (const p of ['media', 'clipboard-sanitized-write']) {
       expect(decidePermission({ permission: p, pageUrl: appPage, isAppUrl }).grant, p).toBe(true)
     }
+  })
+
+  /**
+   * 寫入可以、讀取永遠不行 —— 這兩個不是同一件事的兩面。
+   *
+   * 讀取討論的是「這個 App 能不能偷看使用者的剪貼簿」(密碼、驗証碼、別人的訊息),
+   * 而產品沒有任何地方需要讀;寫入只發生在使用者按下寫著「複製」的那顆鈕。
+   * 把兩者綁在一起是最容易犯的錯:以後有人要修複製功能時,很可能順手把 read
+   * 也加進白名單,而那種擴權在功能上完全看不出來。
+   */
+  it('寫入與讀取不對稱:clipboard-read 仍然被拒', () => {
+    expect(decidePermission({ permission: 'clipboard-sanitized-write', pageUrl: appPage, isAppUrl }).grant).toBe(true)
+    expect(decidePermission({ permission: 'clipboard-read', pageUrl: appPage, isAppUrl }).grant).toBe(false)
+  })
+
+  it('已經沒有呼叫端的 display-capture 被拒(螢幕擷取走 main 的 desktopCapturer)', () => {
+    const d = decidePermission({ permission: 'display-capture', pageUrl: appPage, isAppUrl })
+    expect(d.grant).toBe(false)
+    expect(d.reason).toContain('display-capture')
   })
 
   it('不該給的權限一律拒絕 —— 即使請求來自我們自己的頁面', () => {
@@ -89,7 +116,10 @@ describe('decidePermission —— 白名單是唯一的入口', () => {
   })
 
   it('白名單本身要小:多一項就是多一條要維護與測試的路', () => {
-    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['display-capture', 'media'])
+    // 目前是兩項。多加一項就必須在這裡改數字 —— 這個變更是刻意的摩擦,
+    // 因為白名單的整個意義就是「每一項都有人看著」。
+    // 注意 `clipboard-read` **不**在裡面,那不是遺漏(見上一條測試)。
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['clipboard-sanitized-write', 'media'])
   })
 })
 
@@ -111,6 +141,8 @@ describe('installPermissionHandlers —— 兩個 handler 都要裝', () => {
     const cb = vi.fn()
     requestHandler()(wcWith(appPage), 'media', cb)
     expect(cb).toHaveBeenLastCalledWith(true)
+    requestHandler()(wcWith(appPage), 'clipboard-sanitized-write', cb)
+    expect(cb, '剪貼簿寫入必須走過同一個判斷').toHaveBeenLastCalledWith(true)
     requestHandler()(wcWith(appPage), 'geolocation', cb)
     expect(cb).toHaveBeenLastCalledWith(false)
   })

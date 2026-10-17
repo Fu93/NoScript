@@ -60,23 +60,6 @@ describe('文案一致性(字串掃描)', () => {
     expect(s).not.toContain('語速 +（')
   })
 
-  it('「已存成講稿」的 toast 用全形標點並把標題框起來', () => {
-    const s = read('pages/Record.tsx')
-    expect(s).toContain('已存成講稿:「')
-    expect(s).toContain('」,在「提詞講稿」頁。')
-    expect(s, '半形逗號混進全形句子里(修復前的原狀)').not.toContain('（講稿）,在')
-  })
-
-  it('總覽首屏的問候語看有沒有資料(無條件的「歡迎回來」是第四輪 P1-1)', () => {
-    const s = read('pages/Dashboard.tsx')
-    // 修復前是 <h1 className="text-2xl font-bold">歡迎回來</h1> —— 沒有分支。
-    expect(s, '總覽找不到 isReturning 判斷 —— 問候語又變成無條件字串了').toContain('isReturning')
-    // 三種資料任一存在就算回頭使用者
-    expect(s).toMatch(/isReturning\s*=\s*recent\.length\s*>\s*0/)
-    expect(s).toMatch(/isReturning[^\n]*totals\.sessions\s*>\s*0/)
-    expect(s).toMatch(/isReturning[^\n]*totals\.runs\s*>\s*0/)
-  })
-
   it('浮層時間列有「這一頁就放得下」這個狀態(短稿不再秒播畢)', () => {
     const s = read('overlay/OverlayApp.tsx')
     expect(s, '找不到 fitsOnePage —— 短稿會停在「播放中」而內容不動').toContain('fitsOnePage')
@@ -96,26 +79,4 @@ describe('文案一致性(字串掃描)', () => {
     expect(s).toMatch(/const transportText = fitsOnePage[^;]*\?/)
   })
 
-  it('錄音中「自動保存」那一行渲染的是 sessionPersist 的文案', () => {
-    const s = read('pages/Record.tsx')
-    // 這一條第一版是掃「有沒有抄死的『每 30 秒』」—— 而它在一個**正確**的檔案上就紅了:
-    // Record.tsx 的 P0-13 區塊註解裡寫著「這裡每 30 秒把逐字稿寫進 IndexedDB」。
-    // 字串掃描分不出註解與畫面,所以那條規則守的是文章,不是程式。
-    // 真正要守的是「畫面渲染的是哪一個值」→ 直接斷言那個渲染表達式;
-    // 「秒數與排程常數一致」則由 sessionPersist.test.ts 的 autoSaveNotice 守(那裡拿
-    // SNAPSHOT_INTERVAL_MS 反推,改常數而忘了改文案會紅)。
-    expect(s, '錄音頁不再渲染 autoSaveNotice —— 秒數會與排程各自漂移').toContain(
-      'autoSaveNotice(lastSnapshotSec)'
-    )
-    expect(s, '那一行沒有穩定的測試身分(與 data-unfinished-banner 同一個慣例)').toContain(
-      'data-autosave-note'
-    )
-  })
-
-  it('沒命名的會議標題不含時間戳(下方那行會再印一次)', () => {
-    const s = read('lib/sessionPersist.ts')
-    expect(s, 'sessionPersist 又把時間戳寫進自動標題了').toContain('UNTITLED_SESSION_TITLE')
-    // 反例字串:把 formatDateTime 重新接回標題就會命中這一條
-    expect(s).not.toMatch(/title:[^\n]*formatDateTime/)
-  })
 })

@@ -5,10 +5,11 @@
  * 輸出:docs/audit/states/report.json + docs/audit/states/*.png
  *
  * 為什麼需要這一支:
- *   audit-ui 每頁量 1 個狀態(共 6 個),audit-deep 加到 40 個 —— 但兩者量的
+ *   audit-ui 每頁量 1 個狀態(共 4 個),audit-deep 加到 40 個 —— 但兩者量的
  *   都是**預設狀態**:對話框關著、toast 沒出現、沒有 focus 停在控制項上、
- *   沒有錯誤/空/收尾中。而這個 App 的狀態分支非常多(Record 有 error×12、
- *   saving×10,Practice 有 busy×11、error×9),七個確認對話框一個都沒量過。
+ *   沒有錯誤/空/收尾中。而這個 App 的狀態分支不算少(校準的三個步驟各自有
+ *   不同的失敗態、講稿頁在「有未存變更 / 錄影完成預覽」時換過一輪控制項),
+ *   而確認對話框一個都沒量過。
  *   「還有很多 UI bug」的根因不是規則不夠(8 條 domAudit 規則其夠用),
  *   而是量測只覆蓋了每個頁面最無聊的那一格。
  *
@@ -62,9 +63,11 @@ async function seed(page) {
         r.onupgradeneeded = () => {
           const db = r.result
           for (const [name, schema] of [
-            ['scripts', '++id, title, updatedAt, lastUsedAt'],
-            ['sessions', '++id, startedAt, endedAt'],
-            ['practiceRuns', '++id, createdAt']
+            // 只有一個 store。這裡以前還列著 sessions 與 practiceRuns ——
+            // 它們是錄音轉錄與面試練習的資料,而那兩個功能已經整條移除
+            // (db.ts 的 version(2) 就是把它們刪掉的那一版)。建一個沒有
+            // 任何 UI 會讀寫的 store,只會讓播種看起來成功。
+            ['scripts', '++id, title, updatedAt, lastUsedAt']
           ]) {
             if (db.objectStoreNames.contains(name)) continue
             // keyPath 從 schema 推導,不要另外寫死 'id'。
@@ -89,19 +92,8 @@ async function seed(page) {
       { title: '短標題', content: '第一行\n第二行', createdAt: now, updatedAt: now },
       { title: longTitle, content: Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行內容，這一行刻意寫得比較長一點`).join('\n'), createdAt: now, updatedAt: now }
     ]
-    const segs = (n, txt) => Array.from({ length: n }, (_, i) => ({ speaker: i % 2 ? 'them' : 'me', text: `${txt} ${i + 1}`, startMs: i * 3000, endMs: i * 3000 + 2500 }))
-    const sessions = [
-      { title: '', startedAt: now - 86400000, endedAt: now - 86400000 + 1800000, segments: segs(12, '對方說的句子') },
-      { title: longTitle, startedAt: now - 172800000, endedAt: now - 172800000 + 2400000, segments: segs(30, '很長的一段逐字稿內容') }
-    ]
-    const practice = [
-      { position: '產品經理', type: '行為面試', questions: ['請介紹一個你主導的專案', '遇到的最大阻力是什麼'], answers: [{ question: '請介紹一個你主導的專案', answerTranscript: '我負責了這個專案…', durationSec: 92 }], createdAt: now - 3600000 },
-      { position: longTitle, type: '技術面試', questions: Array.from({ length: 12 }, (_, i) => `這是一個刻意很長的問題編號 ${i + 1} 用來測試列表版面`), answers: [], createdAt: now - 7200000 }
-    ]
     const counts = {
-      scripts: await putAll(db, 'scripts', scripts),
-      sessions: await putAll(db, 'sessions', sessions),
-      practiceRuns: await putAll(db, 'practiceRuns', practice)
+      scripts: await putAll(db, 'scripts', scripts)
     }
     db.close()
     return counts
@@ -124,8 +116,8 @@ const nav = (main, id) => main.evaluate((x) => window.__auditForce?.('app.naviga
 /**
  * 切頁並等到「內容真的換了」,而不是等一個固定時間。
  *
- * 為什麼需要:Record / Practice 的列表是 mount 時從 IndexedDB 讀的。若在同一頁
- * 反覆 nav(例如 reset 後本來就停在 record),useEffect 不會重跑,列表也就永遠
+ * 為什麼需要:講稿列表是 mount 時從 IndexedDB 讀的。若在同一頁
+ * 反覆 nav(例如 reset 後本來就停在 scripts),useEffect 不會重跑,列表也就永遠
  * 停在「還沒有紀錄」—— 掃描器會以為「沒有資料所以沒有刪除鈕」,把一個
  * 沒量到的狀態報成「沒問題」。先跳去 dashboard 再回來可以保證真的重新 mount。
  *
@@ -169,8 +161,8 @@ async function resetMain(main) {
 /**
  * 等到控制項真的出現再點擊(最多 timeoutMs),而不是「睡固定時間後 hope」。
  *
- * 這一版是被自己的 bug 教訓逼出來的:原本 clickBtn 只試一次,結果在 Record /
- * Practice 的列表「刪除」按鈕上一律失敗 —— 而緊接著的診斷探針卻列出那些按鈕。
+ * 這一版是被自己的 bug 教訓逼出來的:原本 clickBtn 只試一次,結果在列表頁的
+ * 「刪除」按鈕上一律失敗 —— 而緊接著的診斷探針卻列出那些按鈕。
  * 也就是說按鈕確實存在,只是比我的等待時間晚一點到。與其推理它晚多久,
  * 不如把「等它出現」變成動作本身:稽核工具應該描述它要操作的狀態,而不是
  * 假設狀態已經在那裡。
@@ -185,7 +177,7 @@ async function waitClick(main, match, timeoutMs = 6000) {
         const txt = (x.textContent || '').trim()
         const ti = x.getAttribute('title') || ''
         // 預設「title 或可見文字」任一命中即可;前綴 't=' / 'ti=' 用來收窄。
-        // 原本的語義是「只有 t= 才看文字,ti= 只看 title」,而記錄/練習列表的刪除鈕
+        // 原本的語義是「只有 t= 才看文字,ti= 只看 title」,而列表頁的刪除鈕
         // 是 icon-only(文字在 textContent、title 也在),一旦哪一個對不上就整個漏掉 ——
         // 這個函式為此卡了一輪才發現。放寬比收窄安全:多命中一次頂多點錯一顆,
         // 漏掉則是整個狀態被記成 unreached。
@@ -309,7 +301,7 @@ async function shoot(win, label, file) {
 
 // ───────────────────────── A1 確認對話框 ─────────────────────────
 /**
- * 七個確認對話框全部靠真實點擊到達。
+ * 每一個確認對話框都靠真實點擊到達。
  *
  * 每個對話框都自帶完整的準備步驟(導航 → 確保有對應資料 → 觸發),
  * 不可共用前一個的殘留狀態 —— 共用時第二個對話框會因為「上一個已經把草稿
@@ -432,40 +424,6 @@ async function phaseDialogs(main, tag) {
     if (d && !/刪除/.test(d.ok)) report.add('dialog-danger-style', label, `確認鍵是「${d.ok}」,沒有把「刪除」講出來`)
     if (d && d.title && !/刪除/.test(d.title)) report.add('dialog-wrong-title', label, `標題是「${d.title}」,但這裡應該是刪除確認`)
     await shoot(main, label, `dialog-delete-script${tag}`)
-    await main.keyboard.press('Escape').catch(() => {})
-    await sleep(500)
-  }
-
-  // ── 3. 刪除會議紀錄(danger) ──
-  {
-    const label = `dialog/delete-session${tag}`
-    await resetMain(main)
-    await goto(main, 'record', 1800)
-    if (!(await waitClick(main, 'ti=刪除這場會議紀錄', 8000))) {
-      const p = await probe(main)
-      report.unreached(label, `找不到「刪除這場會議紀錄」按鈕。按鈕 ${p.buttons} 個:${p.titles.join('/')} | 文字:${p.text}`)
-    }
-    await sleep(800)
-    const d = await inspectDialog(main, label)
-    if (d && !/刪除/.test(d.ok)) report.add('dialog-danger-style', label, `確認鍵是「${d.ok}」`)
-    await shoot(main, label, `dialog-delete-session${tag}`)
-    await main.keyboard.press('Escape').catch(() => {})
-    await sleep(500)
-  }
-
-  // ── 4. 刪除練習紀錄(danger) ──
-  {
-    const label = `dialog/delete-practice${tag}`
-    await resetMain(main)
-    await goto(main, 'practice', 1800)
-    if (!(await waitClick(main, 'ti=刪除這次練習紀錄', 8000))) {
-      const p = await probe(main)
-      report.unreached(label, `找不到「刪除這次練習紀錄」按鈕。按鈕 ${p.buttons} 個:${p.titles.join('/')} | 文字:${p.text}`)
-    }
-    await sleep(800)
-    const d = await inspectDialog(main, label)
-    if (d && !/刪除/.test(d.ok)) report.add('dialog-danger-style', label, `確認鍵是「${d.ok}」`)
-    await shoot(main, label, `dialog-delete-practice${tag}`)
     await main.keyboard.press('Escape').catch(() => {})
     await sleep(500)
   }
@@ -623,8 +581,6 @@ async function phaseKeyboard(main, tag, pages) {
 async function phaseData(main, tag) {
   for (const [id] of [
     ['scripts', '提詞講稿'],
-    ['record', '錄音轉錄'],
-    ['practice', '面試練習'],
     ['dashboard', '總覽']
   ]) {
     await nav(main, id)
@@ -641,12 +597,11 @@ async function phaseData(main, tag) {
  * (對話框、toast、鍵盤巡覽、有資料的頁面),而這裡的每一個都是**頁面本身換了形狀**
  * —— 一個橫幅、一張進度卡、一個被推下去的按鈕。
  *
- * 而且它們的觸發條件在 headless 全部走不到:辨識失敗要連續 3 次 STT 失敗
- * (STT_FAILURE_BANNER_THRESHOLD)、模型下載卡由進度回呼驅動、語速結果要真的量麥克風。
+ * 而且它們的觸發條件在 headless 全部走不到:攝影機得真的不可用、模型下載卡由
+ * 進度回呼驅動、語速結果要真的量麥克風、錄影完成的預覽要有真的檔案。
  * 所以只能走 `registerAuditControl` 強制推進 —— 見各頁的 branchState 控制項。
  *
- * 特別值得量的兩個:
- *   - record/practice 的 sttFailed 橫幅:「你講的話不會被存」的唯一提示
+ * 特別值得量的一個:
  *   - scripts/preview 彈窗:一個 truncate 路徑 + 一個只有圖示的關閉鈕
  *
  * 每個狀態都必須真的渲染出來才記 measured;強制失敗的報 unreached,
@@ -654,62 +609,6 @@ async function phaseData(main, tag) {
  */
 async function phaseBranchStates(main, tag) {
   const cases = [
-    {
-      page: 'record',
-      control: 'record.branchState',
-      arg: 'stt-failed',
-      label: `branch/record-stt-failed${tag}`,
-      file: `branch-record-stt-failed${tag}`,
-      expect: '語音辨識持續失敗'
-    },
-    {
-      page: 'record',
-      control: 'record.branchState',
-      arg: 'model-loading',
-      label: `branch/record-model-loading${tag}`,
-      file: `branch-record-model-loading${tag}`,
-      expect: '下載 Whisper'
-    },
-    {
-      page: 'record',
-      control: 'record.branchState',
-      arg: 'model-error',
-      label: `branch/record-model-error${tag}`,
-      file: `branch-record-model-error${tag}`,
-      expect: '模型下載失敗'
-    },
-    {
-      page: 'record',
-      control: 'record.branchState',
-      arg: 'report',
-      label: `branch/record-report${tag}`,
-      file: `branch-record-report${tag}`,
-      expect: null
-    },
-    {
-      page: 'practice',
-      control: 'practice.branchState',
-      arg: 'stt-failed',
-      label: `branch/practice-stt-failed${tag}`,
-      file: `branch-practice-stt-failed${tag}`,
-      expect: '語音辨識持續失敗'
-    },
-    {
-      page: 'practice',
-      control: 'practice.branchState',
-      arg: 'model-dl',
-      label: `branch/practice-model-dl${tag}`,
-      file: `branch-practice-model-dl${tag}`,
-      expect: '下載 Whisper'
-    },
-    {
-      page: 'practice',
-      control: 'practice.branchState',
-      arg: 'busy',
-      label: `branch/practice-busy-feedback${tag}`,
-      file: `branch-practice-busy-feedback${tag}`,
-      expect: 'AI 評分中'
-    },
     {
       page: 'calibration',
       control: 'calibration.step',
@@ -1119,8 +1018,6 @@ async function main_() {
     const PAGES = [
       ['dashboard', '總覽'],
       ['scripts', '提詞講稿'],
-      ['record', '錄音轉錄'],
-      ['practice', '面試練習'],
       ['settings', '設定'],
       ['calibration', '個人化校準']
     ]

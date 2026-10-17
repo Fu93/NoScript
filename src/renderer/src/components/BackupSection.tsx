@@ -31,11 +31,11 @@ type Busy = 'export' | 'import' | null
 
 export function BackupSection(): JSX.Element {
   const [busy, setBusy] = useState<Busy>(null)
-  const [counts, setCounts] = useState<{ scripts: number; sessions: number; practiceRuns: number } | null>(null)
+  const [counts, setCounts] = useState<{ scripts: number } | null>(null)
 
   // 筆數是「會被換掉幾筆」的唯一依據,所以在每次操作前重新讀,
   // 不用 React state 裡可能已經過期的值。
-  const readCounts = async (): Promise<{ scripts: number; sessions: number; practiceRuns: number }> => {
+  const readCounts = async (): Promise<{ scripts: number }> => {
     const c = await currentCounts()
     setCounts(c)
     return c
@@ -53,7 +53,7 @@ export function BackupSection(): JSX.Element {
       if (res.ok && res.filePath) {
         // 成功訊息要帶上筆數:使用者拿著這個檔去別台機器時,知道它有多少東西。
         toast.success(
-          `已匯出 ${backup.counts.scripts} 份講稿、${backup.counts.sessions} 場會議、${backup.counts.practiceRuns} 次練習`
+          `已匯出 ${backup.counts.scripts} 份講稿`
         )
         // 成功也要記事件:診斷報告若只有失敗紀錄,「他說他按了匯出但沒反應」
         // 與「他從來沒按過」在報告裡長得一樣 —— 而回報者提供的正是前者。
@@ -85,15 +85,15 @@ export function BackupSection(): JSX.Element {
       const backup = parseBackup(picked.text ?? '')
 
       const existing = await readCounts()
-      const hasExisting = existing.scripts + existing.sessions + existing.practiceRuns > 0
-      const total = backup.counts.scripts + backup.counts.sessions + backup.counts.practiceRuns
+      const hasExisting = existing.scripts > 0
+      const total = backup.counts.scripts
 
       if (hasExisting) {
         const ok = await confirmDialog({
           title: '這會取代現有的資料',
           body: [
-            `備份裡有 ${backup.counts.scripts} 份講稿、${backup.counts.sessions} 場會議、${backup.counts.practiceRuns} 次練習。`,
-            `這台電腦目前有 ${existing.scripts} 份講稿、${existing.sessions} 場會議、${existing.practiceRuns} 次練習。`,
+            `備份裡有 ${backup.counts.scripts} 份講稿。`,
+            `這台電腦目前有 ${existing.scripts} 份講稿。`,
             '',
             '還原是「取代」不是「合併」：還原完之後,這台電腦上不在備份裡的內容會全部消失。',
             '',
@@ -108,7 +108,7 @@ export function BackupSection(): JSX.Element {
 
       const res = await importBackup(backup)
       await readCounts()
-      toast.success(`已還原 ${res.counts.scripts} 份講稿、${res.counts.sessions} 場會議、${res.counts.practiceRuns} 次練習`)
+      toast.success(`已還原 ${res.counts.scripts} 份講稿`)
       reportEvent('backup_imported', { metrics: { ...res.counts } })
 
       if (total === 0) {
@@ -146,13 +146,12 @@ export function BackupSection(): JSX.Element {
       <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-ink-400">
         {counts && (
           <div>
-            這台電腦目前有 {counts.scripts} 份講稿、{counts.sessions} 場會議、{counts.practiceRuns} 次練習。
+            這台電腦目前有 {counts.scripts} 份講稿。
           </div>
         )}
-        <div>
-          備份是一個 JSON 檔,包含全部講稿、會議紀錄與逐字稿、練習紀錄,以及個人化校準與浮層設定。
-          <span className="mt-0.5 block text-ink-500">
-            <AlertTriangle size={10} className="mr-1 inline align-[-1px] text-amber-400" />
+        <div>           備份是一個 JSON 檔,包含全部講稿,以及個人化校準與浮層設定。
+          <span className="mt-0.5 block text-warn-600">
+            <AlertTriangle size={10} className="mr-1 inline align-[-1px] text-warn-500" />
             API Key 不會寫進備份。備份可以安心寄給自己或放進雲端,金鑰不會跟著走。
           </span>
         </div>

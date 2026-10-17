@@ -30,9 +30,9 @@
  *      量測方式:合成裝置預設餵的是靜音,而靜音無法區分「收音壞了」與「本來就沒人說話」。
  *      檔案由 scripts/make-audio-fixture.mjs 產生(Windows 內建語音,離線)。
  *
- *   4. --auto-select-desktop-capture-source=<title>
- *      getDisplayMedia(螢幕擷取)不再跳來源選擇器,直接選標題符合的視窗。
- *      沒有它,「系統音訊(對方)」那條路徑在 headless 永遠停在選擇器上。
+ *   (第四個旗標 --auto-select-desktop-capture-source 隨雙軌轉錄一起拿掉了:
+ *   它服務的是 getDisplayMedia 的來源選擇器,而產品裡已經沒有任何地方
+ *   呼叫 getDisplayMedia —— 見 src/main/permissions.ts。)
  *
  * ── 為什麼旗標放在 args 而不是 app.commandLine.appendSwitch ──
  *   稽核腳本啟動的是 `electron .`(未打包),Chromium 會收到整份命令列。
@@ -124,10 +124,9 @@ export function fakeMediaArgs(opts = {}) {
   const face = opts.face ?? FACE_FIXTURE
   if (face && existsSync(face)) args.push(`--use-file-for-fake-video-capture=${face}`)
 
-  if (opts.desktopTitle) args.push(`--auto-select-desktop-capture-source=${opts.desktopTitle}`)
-
-  // 螢幕擷取需要這一個才會真的拿到畫面(Chromium 的擷取路徑預設要求使用者手選)
-  if (opts.desktopCapture) args.push('--enable-usermedia-screen-capturing')
+  // 這裡以前還有一組桌面擷取旗標(--enable-usermedia-screen-capturing /
+  // --auto-select-desktop-capture-source),它們隨雙軌轉錄一起移除;
+  // 產品裡沒有任何地方再呼叫 getDisplayMedia。
 
   return args
 }
@@ -144,8 +143,7 @@ export function fakeMediaSummary(opts = {}) {
     return {
       假麥克風: '沒有 — 這一輪刻意不掛 --use-file-for-fake-audio-capture(self-test 破壞)',
       假攝影機: '合成彩條圖(沒有人臉)',
-      人臉fixture: existsSync(opts.face ?? FACE_FIXTURE) ? '有' : `沒有(${FACE_FIXTURE})`,
-      桌面擷取: opts.desktopTitle ? `自動選來源「${opts.desktopTitle}」` : '未啟用'
+      人臉fixture: existsSync(opts.face ?? FACE_FIXTURE) ? '有' : `沒有(${FACE_FIXTURE})`
     }
   }
   const audio = audioFixtureStatus()
@@ -153,7 +151,6 @@ export function fakeMediaSummary(opts = {}) {
   return {
     假麥克風: audio.ok ? `有(${audio.format.sampleRate}Hz ${audio.format.bits}bit)` : `沒有 — ${audio.why}`,
     假攝影機: '合成彩條圖(沒有人臉)',
-    人臉fixture: face ? '有' : `沒有(${FACE_FIXTURE})`,
-    桌面擷取: opts.desktopTitle ? `自動選來源「${opts.desktopTitle}」` : '未啟用'
+    人臉fixture: face ? '有' : `沒有(${FACE_FIXTURE})`
   }
 }

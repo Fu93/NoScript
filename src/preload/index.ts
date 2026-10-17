@@ -4,20 +4,14 @@ import { APP_UPDATE_DOWNLOADED, IPC } from '../shared/types'
 import type {
   AppSettings,
   AppInfo,
-  RescuePayload,
-  TurnYieldPayload,
-  CoachingPayload,
-  CoachingPacePayload,
+  DebugOverlayAction,
   UpdateDownloadedInfo
 } from '../shared/types'
 import type {
   Api,
   OverlayShowPayload,
-  OllamaChatApiRequest,
   CloudTranscribeArgs,
-  ChatCompletionApiRequest
 } from '../shared/api'
-import type { DebugOverlayAction, DebugSignalKind, CoachingKind } from '../shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T): void => cb(payload)
@@ -43,29 +37,9 @@ const api: Api = {
   onOverlayVisibility: (cb) => on<boolean>(IPC.OverlayVisibilityChanged, cb),
   onOverlayLoadScript: (cb) => on<OverlayShowPayload>(IPC.OverlayLoadScript, cb),
 
-  ollamaListModels: (baseUrl) => ipcRenderer.invoke(IPC.OllamaListModels, baseUrl),
-  ollamaChat: (req: OllamaChatApiRequest) => ipcRenderer.invoke(IPC.OllamaChat, req),
-  ollamaAbort: (requestId) => ipcRenderer.invoke(IPC.OllamaAbort, requestId),
-  openAiChat: (req) => ipcRenderer.invoke(IPC.OpenAiChat, req),
 
-  cloudTranscribe: (args: CloudTranscribeArgs) => ipcRenderer.invoke(IPC.CloudTranscribe, args),
-
-  // 統一 AI / panic / 場景
-  chatCompletion: (req: ChatCompletionApiRequest) => ipcRenderer.invoke(IPC.AiChatCompletion, req),
-  testConnection: (args) => ipcRenderer.invoke(IPC.AiTestConnection, args),
-  keysGet: () => ipcRenderer.invoke(IPC.KeysGet),
+  cloudTranscribe: (args: CloudTranscribeArgs) => ipcRenderer.invoke(IPC.CloudTranscribe, args),  keysGet: () => ipcRenderer.invoke(IPC.KeysGet),
   keysSet: (keys) => ipcRenderer.invoke(IPC.KeysSet, keys),
-  sceneList: () => ipcRenderer.invoke(IPC.SceneList),
-  pushTranscript: (args) => ipcRenderer.invoke(IPC.ContextPushTranscript, args),
-  panicTrigger: () => ipcRenderer.invoke(IPC.PanicTrigger),
-  onPanicThinking: (cb: () => void) => on<void>(IPC.PanicThinking, cb),
-  onPanicRescue: (cb: (payload: RescuePayload) => void) => on(IPC.PanicRescue, cb),
-  onPanicError: (cb: (message: string) => void) => on<string>(IPC.PanicError, cb),
-  onTurnYield: (cb: (payload: TurnYieldPayload) => void) => on(IPC.TurnYieldSignal, cb),
-  onCoaching: (cb: (payload: CoachingPayload) => void) => on(IPC.CoachingSignal, cb),
-  onCoachingPace: (cb: (payload: CoachingPacePayload) => void) => on(IPC.CoachingPace, cb),
-  contextReset: () => ipcRenderer.invoke(IPC.ContextReset),
-  coachingStats: () => ipcRenderer.invoke(IPC.CoachingStatsGet),
   onOverlayPlayPause: (cb: () => void) => on<void>(IPC.OverlayPlayPause, cb),
   onOverlaySpeedStep: (cb: (dir: 1 | -1) => void) => on<1 | -1>(IPC.OverlaySpeedStep, cb),
 
@@ -95,10 +69,7 @@ const api: Api = {
   overlayGazeInfo: () => ipcRenderer.invoke(IPC.OverlayGazeInfo),
 
   // 開發者除錯(見 src/main/debug.ts;未啟用時 main 端一律回 null/false)
-  debugOpenDevTools: (target: 'main' | 'overlay') => ipcRenderer.invoke(IPC.DebugOpenDevTools, target),
-  debugEmitSignal: (args: { kind: DebugSignalKind; text?: string; coachingKind?: CoachingKind }) =>
-    ipcRenderer.invoke(IPC.DebugEmitSignal, args),
-  debugOverlaySnapshot: () => ipcRenderer.invoke(IPC.DebugOverlaySnapshot),
+  debugOpenDevTools: (target: 'main' | 'overlay') => ipcRenderer.invoke(IPC.DebugOpenDevTools, target),  debugOverlaySnapshot: () => ipcRenderer.invoke(IPC.DebugOverlaySnapshot),
   debugOverlayCall: (action: DebugOverlayAction) => ipcRenderer.invoke(IPC.DebugOverlayCall, action),
   debugOverlayInfo: () => ipcRenderer.invoke(IPC.DebugOverlayInfo),
   debugOverlayAudit: () => ipcRenderer.invoke(IPC.DebugOverlayAudit),

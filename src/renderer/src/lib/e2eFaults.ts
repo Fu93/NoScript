@@ -2,17 +2,19 @@
  * e2eFaults.ts — 在**邊界**注入麥克風故障,不碰產品邏輯。
  *
  * ── 為什麼只有麥克風在這裡 ──
- *   Ollama 的注入在 main 端(見 src/main/ollama.ts)。原因是 contextBridge
- *   凍結了 window.api —— 在 renderer 裡改寫 `window.api.ollamaListModels`
- *   會丟 TypeError,而那發生在 main.tsx 的**模組層級**,於是整個入口檔中止、
- *   頁面全白、連側欄都沒有(preflight.ts 的檔頭記錄了這個實測)。
+ *   麥克風是**唯一**剩下的邊界故障,而且它只能在 renderer 注入:getUserMedia
+ *   是「麥克風可用性」的唯一入口,產品程式碼用的是它本身,沒有經過任何一層
+ *   我們可以從外面換掉的東西。
  *
- *   而 main 端注入反而更好:preflight 與設定頁「測試連線」兩個呼叫點
- *   都會看到同一個故障,而不只是其中一個。
+ *   這裡以前還有一半寫在 main 端(假造一個打不通的 LLM 服務),那一條隨整條
+ *   AI 管線一起移除。而它留下來的教訓仍然成立:contextBridge 凍結了 window.api,
+ *   所以 renderer 改寫 `window.api.<某個方法>` 會丟 TypeError,而那發生在
+ *   main.tsx 的**模組層級** → 整個入口檔中止、頁面全白、連側欄都沒有。
+ *   注入點若要跨到 main 那一側,就必須在 main 端做,不是在這裡包一層。
  *
- * ── 為什麼在這裡、而不是改產品程式碼 ──
- *   如果為了測試去改 Record.tsx 的 getUserMedia 呼叫,被測到的就不再是產品。
- *   量測層必須能推進狀態,卻不能改變被量的東西(同一個理由見 lib/auditBridge.ts)。
+ *   同理,注入點必須留在這一層:如果為了測試去改 Record.tsx 的 getUserMedia
+ *   呼叫,被測到的就不再是產品。量測層必須能推進狀態,卻不能改變被量的東西
+ *   (同一個理由見 lib/auditBridge.ts)。
  *
  * ── 注入點為什麼是 getUserMedia ──
  *   它是「麥克風可用性」的唯一入口:權限被拒、裝置不存在、裝置被占用,

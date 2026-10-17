@@ -2,7 +2,7 @@
  * e2e — 資料備份的完整往返
  *
  * 為什麼這條不能只在單元測試裡:
- *   單元測試驗的是「三個 store 能不能往返」。這條驗的是**使用者實際會走的那條路**:
+ *   單元測試驗的是「講稿能不能往返」。這條驗的是**使用者實際會走的那條路**:
  *   備份內容真的被產出來 → 真的寫到磁碟 → 從磁碟讀回來 → 真的取代掉現有資料。
  *   「寫進一個 JS 物件、從同一個 JS 物件讀出來」測不到任何序列化層的問題,
  *   而備份的全部風險都在那裡。
@@ -50,7 +50,11 @@ const navTo = async (main: Page, label: string): Promise<void> => {
   await main.waitForTimeout(500)
 }
 
-/** 用原生 indexedDB 播種 / 讀取。schema 必須與 lib/db.ts 的 version(1) 一致。 */
+/**
+ * 用原生 indexedDB 播種 / 讀取。schema 必須與 lib/db.ts 的 version(2) 一致:
+ * v2 用 `sessions: null` / `practiceRuns: null` 把那兩個 store 刪掉了,
+ * 所以現在的資料庫只有 `scripts` 一個 store,備份也只有那一個。
+ */
 const withDb = <T>(main: Page, fn: string): Promise<T> =>
   main.evaluate(
     // eslint-disable-next-line no-new-func
@@ -127,16 +131,18 @@ test.describe('資料備份', () => {
       expect(parsed.version).toBe(1)
       expect(typeof parsed.appVersion).toBe('string')
       expect(parsed.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-      expect(parsed.counts).toEqual({ scripts: 3, sessions: 0, practiceRuns: 0 })
+      expect(parsed.counts).toEqual({ scripts: 3 })
       expect(parsed.data.scripts).toHaveLength(3)
       expect(parsed.data.scripts.map((s: { title: string }) => s.title).sort()).toEqual([
         '備份測試講稿 A',
         '備份測試講稿 B',
         '備份測試講稿 C'
       ])
-      // 逐字稿與練習的欄位也要在(即使這次是空的),否則還原端會缺形狀
-      expect(Array.isArray(parsed.data.sessions)).toBe(true)
-      expect(Array.isArray(parsed.data.practiceRuns)).toBe(true)
+      // 舊版備份檔裡還有 sessions / practiceRuns 兩個陣列,而**新寫出來的**
+      // 檔案不該再有它們(那兩個功能已經不在產品裡了)。舊檔仍然讀得進來 ——
+      // 那是 parseBackup 的事,由 renderer 的 backup.test.ts 盯著。
+      expect(parsed.data.sessions).toBeUndefined()
+      expect(parsed.data.practiceRuns).toBeUndefined()
       expect(parsed.settings).toBeTruthy()
     } finally {
       await app.close()

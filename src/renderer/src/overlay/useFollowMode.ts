@@ -21,7 +21,6 @@ export interface UseFollowModeParams {
   controlsRef: React.MutableRefObject<TeleprompterControls | null>
   scrollRef: React.RefObject<HTMLDivElement | null>
   /** 我方開口(≥2 字或填充詞)→ 即時收掉「該你說話了」提示 */
-  onMeSpeech?: () => void
 }
 
 export interface UseFollowModeResult {
@@ -55,7 +54,7 @@ export interface UseFollowModeResult {
  * 在原 effect 內以函數呼叫,行為不變。
  */
 export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult {
-  const { settings, controlsRef, scrollRef, onMeSpeech } = params
+  const { settings, controlsRef, scrollRef } = params
 
   const [followStatus, setFollowStatus] = useState<FollowStatus>('idle')
   // 給一次性 effect(onOverlayLoadScript 自動播放)讀最新值用,避免閉包捕獲 stale 'idle'
@@ -152,13 +151,6 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
 
   const handleFollowTranscript = useCallback(
     (text: string): void => {
-      // 餵給 main 的 liveContext:panic 觸發時才有語音上下文可用
-      void window.api.pushTranscript({ text, speaker: 'me' })
-      // 我方開口 → 即時收掉「該你說話了」提示(你已在回話)。
-      // 硬編碼中文填充詞是刻意的:STT 對極短音沒有把握,即便只聽到
-      // 「嗯」也不該讓「該你了」繼續掛著——誤收一次的代價遠低於漏收。
-      const isMeSpeech = text.trim().length >= 2 || /[嗯呃誒]/.test(text)
-      if (isMeSpeech) onMeSpeech?.()
       const f = followRef.current
       const spoken = normalizeForMatch(text)
       if (spoken.length < 4) return
@@ -176,7 +168,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
         debugLog('follow', `對位 chunk ${idx}`, { heard: text.slice(0, 40), pos: f.pos })
       }
     },
-    [scrollToChunk, onMeSpeech]
+    [scrollToChunk]
   )
 
   // 跟隨中滾輪微調:調整偏移而非直接捲動,下次自動對位仍尊重使用者的視線位置

@@ -149,7 +149,7 @@ async function reopenDatabase(): Promise<string | null> {
 function steps(): WipeStep[] {
   return [
     {
-      ids: ['scripts', 'sessions', 'practiceRuns'],
+      ids: ['scripts'],
       run: async () => {
         // db.delete():關閉連線並刪掉整個資料庫(三個 store 一起)。
         await db.delete()

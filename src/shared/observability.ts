@@ -4,7 +4,7 @@
  * ── 為什麼需要這一層 ──
  *   公開發佈後,使用者遇到的問題對開發者來說是看不見的。唯一的回饋來源是
  *   他主動附上的一個資料夾。原始的狀態是:回報者貼上 main.log,而 main.log
- *   只有自由文字 —— 「按了開始練習沒反應」與「摘要一直轉圈」在裡面長得
+ *   只有自由文字 —— 「按了開始跟讀沒反應」與「浮層一直轉圈」在裡面長得
  *   一模一樣(都是好幾行 `something failed`),而「他用的是哪個引擎、
  *   連線到哪個位址、權限有沒有開」完全不在日誌裡。
  *
@@ -20,8 +20,9 @@
  *
  * ── 事件名的取捨 ──
  *   刻意收斂成少數幾個可 grep 的名字,而不是讓每個呼叫端自訂字串。
- *   自由字串的缺點很實際:同一件事會出現 `summary-failed`、`ai_summary_error`、
- *   `SummaryError` 三種寫法,而沒有人會在半年後記得是哪一種。
+ *   自由字串的缺點很實際:同一件事會出現 `model-download-failed`、
+ *   `download_error`、`ModelDownloadError` 三種寫法,而沒有人會在半年後
+ *   記得是哪一種。
  */
 import { REPO_URL, type ErrorCode } from './errorCodes'
 
@@ -39,10 +40,6 @@ export type EventName =
   | 'transcribe_started'
   | 'transcribe_succeeded'
   | 'transcribe_failed'
-  /** 摘要/練習/Panic 共用的 AI 呼叫 */
-  | 'ai_request_started'
-  | 'ai_request_succeeded'
-  | 'ai_request_failed'
   /** 備份:匯出與還原(成功與失敗) */
   | 'backup_exported'
   | 'backup_imported'
@@ -58,6 +55,18 @@ export type EventName =
   | 'storage_write_failed'
   | 'clipboard_failed'
   | 'export_failed'
+  /** 讀取本機資料失敗(與 storage_write_failed 分開:讀 ≠ 寫) */
+  | 'storage_read_failed'
+  /** 開啟提詞浮層失敗 */
+  | 'overlay_show_failed'
+  /**
+   * 滑鼠穿透被**我們自己關掉**(逃生熱鍵全被別的程式佔走,見 main/ipc.ts)。
+   *
+   * 為什麼值得一個名字:使用者的說法是「我的穿透自己跑掉了」—— 一句「設定沒動過」
+   * 的日誌回答不了它,而這個名字讓那句話查得到。刻意不記 accelerator
+   * (同 startup_hotkey_conflict:日誌會離開這台電腦)。
+   */
+  | 'overlay_click_through_released'
   | 'diagnostics_report_failed'
   /** 使用者按「回報問題」(開啟預填 issue)失敗 */
   | 'issue_report_failed'
@@ -73,21 +82,35 @@ export type EventName =
   /**
    * 擷取(麥克風/畫面)被中斷 / 自己恢復(見 renderer 的 lib/captureHealth.ts)。
    *
-   * 為什麼值得這個名字:這一族失敗的症狀是「看起來在工作」—— 畫面寫著錄音中,
-   * 逐字稿卻停住了。使用者回報「會議紀錄是空的」時,報告裡的這一行直接說明
-   * 他的麥克風在第幾分鐘掉了。分成兩個名字是因為要回答的問題不同
+   * 為什麼值得這個名字:這一族失敗的症狀是「看起來在工作」—— 畫面寫著跟讀中,
+   * 浮層卻不再前進。使用者回報「它不跟了」時,報告裡的這一行直接說明他的
+   * 麥克風在第幾分鐘掉了。分成兩個名字是因為要回答的問題不同
    * (「掉了幾次」與「有沒有自己回來」)。
    */
   | 'capture_interrupted'
   | 'capture_recovered'
-  /** 教練訊號觸發(用於會後報告與 debug) */
-  | 'coaching_fired'
   /** 使用者主動索取診斷報告 */
   | 'diagnostics_report_requested'
   /** 校準旅程:開啟量測 / 套用成功 / 失敗在哪一步(fields.step) */
   | 'calibration_started'
   | 'calibration_succeeded'
   | 'calibration_failed'
+  /**
+   * 臉部模型退回 CPU delegate(GPU 建不起來)。
+   *
+   * 為什麼值得一個名字:它**不是失敗**(量測照常進行),但它是「為什麼這台機器
+   * 的校準比較慢、比較耗電」的唯一答案 —— 而這個問題在使用者回報時只能從日誌
+   * 回答。沒有它,GPU 與 CPU 兩條路徑在診斷報告裡一模一樣。
+   */
+  | 'camera_delegate_fallback'
+  /**
+   * 臉部模型沒有回傳姿態矩陣 → 校準期間的頭部姿態把關「根本沒發生」。
+   *
+   * 為什麼值得一個名字:這不是量測失敗,而是**守門機制靜默失效**。少了它,
+   * 「這台機器的校準全程沒有姿態把關(所以斜著臉的誤差全都收下了)」與
+   * 「使用者從來沒把頭轉開」在報告裡一模一樣,而兩者要採取的行動相反。
+   */
+  | 'camera_pose_unavailable'
 
 /**
  * 事件欄位。
@@ -121,8 +144,8 @@ export interface DiagnosticsReport {
   /**
    * 設定摘要,**已遮蔽**。
    *
-   * 只放「會影響診斷」的旗標與端點主機名,不放逐字稿、不放金鑰、不放
-   * 講稿內容。見 buildDiagnosticsReport 的遮蔽規則。
+   * 只放「會影響診斷」的旗標與端點主機名,不放金鑰、不放講稿內容。
+   * 見 buildDiagnosticsReport 的遮蔽規則。
    */
   settings: Record<string, string | number | boolean | null>
   /** 近期錯誤碼統計(code → 次數),只含 E_* 的項目 */
@@ -147,7 +170,7 @@ export interface DiagnosticsReport {
  * 敏感欄位名(小寫比對)。
  *
  * 為什麼用**名稱**擋而不是用值的形狀:名稱是有限、可窮舉、可測試的;
- * 值的形狀不是(一個合法的會議標題裡也可能出現 "apiKey" 這四個字)。
+ * 值的形狀不是(一份合法的講稿裡也可能出現 "apiKey" 這四個字)。
  * 漏掉一個新的欄位名,和漏掉一個新的欄位形狀相比,後者無從發現 —— 所以
  * 選擇可窮舉的那一邊。
  */
@@ -307,7 +330,7 @@ export function formatDiagnosticsReport(r: DiagnosticsReport): string {
     const m = e.metrics ? ' ' + Object.entries(e.metrics).map(([k, v]) => `${k}=${v}`).join(' ') : ''
     lines.push(`  ${e.at} ${e.name}${e.code ? ` ${e.code}` : ''}${e.message ? ` — ${e.message}` : ''}${m}`)
   }
-  lines.push('', '（本報告只含設定旗標與錯誤碼,不含逐字稿、講稿內容與 API 金鑰。）')
+  lines.push('', '（本報告只含設定旗標與錯誤碼,不含講稿內容與 API 金鑰。）')
   return lines.join('\n')
 }
 
@@ -382,8 +405,8 @@ export function buildIssueUrl(report: DiagnosticsReport): string {
  * 為什麼不能直接放完整 URL:OpenAI 相容端點常把路徑寫成
  * `https://api.groq.com/openai/v1/v1/...` 之類,有時也會有人在路徑裡塞
  * 專案 ID 或 token。診斷只需要知道「連到哪個服務」,主機名就夠了。
- * 反過來說,`localhost:11434` 這種本機位址必須原樣保留 —— 「他用的是
- * 本機 Ollama 還是雲端」正是最常被問的第一個問題。
+ * 反過來說,帶 port 的本機位址必須原樣保留 —— 「他用的是本機的東西還是
+ * 某個雲端服務」正是最常被問的第一個問題。
  */
 export function endpointHost(url: string | undefined | null): string | null {
   if (!url) return null

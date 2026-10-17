@@ -39,7 +39,7 @@ export interface BootstrapResult {
 }
 
 /** 預設環境:與 main/debug.ts 的 E2E_ENV 同形 —— 什麼都不注入。 */
-const CLEAN_ENV: E2EEnv = { mic: 'ok', ollama: 'ok' }
+const CLEAN_ENV: E2EEnv = { mic: 'ok' }
 
 /**
  * 掛載前必須完成的步驟。
@@ -65,7 +65,7 @@ export async function runBootstrap(
     toastBridge = true
   }
 
-  // 麥克風故障。Ollama 的注入在 main 端(見 src/main/ollama.ts)。
+  // 目前唯一一種邊界故障是麥克風(見 lib/e2eFaults.ts)。
   const applied = installE2EFaults(info?.e2eEnv ?? CLEAN_ENV)
   if (applied.length > 0) {
     // 印出來:一個跑在假世界裡的測試,失敗訊息裡有這行字才知道不是產品缺陷。

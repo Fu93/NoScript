@@ -3,9 +3,10 @@
  *
  * 為什麼不是「開 DevTools 就好」:
  *   DevTools 看得到 DOM 與 console,但看不到這個 App 的語意狀態 —— 引擎在第幾句、
- *   跟讀對位到哪個 chunk、校準後的 1× 實際換算成多少倍率、浮層現在是藥丸還是貼鏡、
- *   教練訊號有沒有進來。而這些正是實際會壞的地方。面板把「量測」與「重現」放在
- *   同一個地方:看得到狀態,也能假造事件把難重現的 UI 叫出來。
+ *   跟讀對位到哪個 chunk、校準後的 1× 實際換算成多少倍率、浮層現在是藥丸還是貼鏡。
+ *   而這些正是實際會壞的地方。面板把「量測」與「重現」放在同一個地方:看得到
+ *   狀態,也能直接驅動浮層(藥丸/貼鏡/播放/跟讀)把只有那一種形態才看得到的
+ *   畫面叫出來 —— 浮層是獨立置頂視窗,它的錯誤在主視窗的 console 裡看不到。
  *
  * 為什麼事件流要能暫停:
  *   事件在捲動時會一直跳,要停下來細看某一筆 payload 就得能凍結。
@@ -15,7 +16,7 @@
  */
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppInfo, CoachingKind, DebugOverlayAction, DebugSignalKind, DomFinding } from '@shared/types'
+import type { AppInfo, DebugOverlayAction, DomFinding } from '@shared/types'
 import type { DebugOverlayInfo } from '@shared/api'
 import { cn, formatDuration } from '../lib/utils'
 import { toast } from '../lib/toast'
@@ -132,7 +133,7 @@ function Row({ k, v }: { k: string; v: string }): JSX.Element {
   return (
     <div className="flex gap-2 py-[3px] text-[11px] leading-relaxed">
       <span className="w-[86px] shrink-0 text-ink-400">{k}</span>
-      <span className="min-w-0 flex-1 break-all font-mono text-ink-200">{v}</span>
+      <span className="min-w-0 flex-1 break-all tabular-nums text-ink-200">{v}</span>
     </div>
   )
 }
@@ -152,8 +153,8 @@ function Btn({
       className={cn(
         'cursor-pointer rounded-lg border px-2 py-1 text-[11px] transition-colors',
         active
-          ? 'border-accent-400/50 bg-accent-500/20 text-accent-300'
-          : 'border-white/12 bg-white/5 text-ink-200 hover:bg-white/10'
+          ? 'border-ink-100 bg-ink-100 text-ink-950'
+          : 'border-rule bg-ink-850 text-ink-300 hover:border-ink-600 hover:text-ink-100'
       )}
     >
       {children}
@@ -215,19 +216,19 @@ function AuditTab({ onShowLayout }: { onShowLayout: (k: 'hits' | 'overflow') => 
 
   const renderGroup = (list: DomFinding[] | null): JSX.Element => {
     if (list === null) return <div className="text-[11px] text-ink-400">尚未執行</div>
-    if (list.length === 0) return <div className="text-[11px] text-emerald-400">沒有發現問題</div>
+    if (list.length === 0) return <div className="text-[11px] text-ok-600">沒有發現問題</div>
     const g = groups(list)
     return (
       <div className="space-y-2">
         <div className="text-[11px] text-ink-300">共 {list.length} 筆</div>
         {g.map(([kind, items]) => (
           <div key={kind}>
-            <div className="font-mono text-[10px] text-amber-300">
+            <div className="text-[10px] font-medium tabular-nums text-warn-600">
               {kind} × {items.length}
             </div>
             <div className="mt-0.5 space-y-0.5">
               {items.slice(0, 12).map((f, i) => (
-                <div key={i} className="break-all font-mono text-[10px] leading-relaxed text-ink-300">
+                <div key={i} className="break-all text-[10px] leading-relaxed text-ink-400">
                   {f.text}
                 </div>
               ))}
@@ -245,9 +246,10 @@ function AuditTab({ onShowLayout }: { onShowLayout: (k: 'hits' | 'overflow') => 
     <>
       <Section title="規則">
         <div className="text-[11px] leading-relaxed text-ink-300">
-          與 <span className="font-mono">npm run audit:ui</span> /{' '}
-          <span className="font-mono">audit:deep</span> 共用同一份規則(對比、命中區、裁切、
-          截斷、無障礙名稱、被覆蓋、動畫未收斂、橫向溢出、字級下限)。這裡看到什麼,
+          與 <span className="text-ink-100">npm run audit:ui</span> /{' '}
+          <span className="text-ink-100">audit:deep</span> 共用同一份規則(對比、命中區、裁切、
+          截斷、無障礙名稱、被覆蓋、動畫未收斂、橫向溢出、字級下限、邊界對比(非文字)、
+          棚內作用域)。這裡看到什麼,
           離線稽核就會看到什麼。
         </div>
       </Section>
@@ -284,7 +286,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
   const eventListRef = useRef<HTMLDivElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
 
-  // Esc 關閉面板。與其他浮層一致(救援卡、檢視器、確認對話框都是 Esc 退出)。
+  // Esc 關閉面板。與其他浮層一致(游標檢視器、確認對話框都是 Esc 退出)。
   useEscape(() => useDebug.getState().togglePanel(), open)
 
   /**
@@ -355,17 +357,6 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
     }
   }, [app, settings, overlayInfo, snapshot])
 
-  const emit = useCallback(
-    async (kind: DebugSignalKind, text?: string, coachingKind?: CoachingKind): Promise<void> => {
-      const ok = await window.api.debugEmitSignal({ kind, text, coachingKind })
-      // 送不出去幾乎都是浮層還沒建立;講清楚比默默沒反應好
-      if (!ok) toast.error('浮層視窗尚未建立,無法注入訊號')
-      else debugLog('debug', `注入訊號 ${kind}${coachingKind ? `:${coachingKind}` : ''}`)
-      await refresh()
-    },
-    [refresh]
-  )
-
   const call = useCallback(
     async (action: DebugOverlayAction): Promise<void> => {
       const ok = await window.api.debugOverlayCall(action)
@@ -395,12 +386,12 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
       tabIndex={-1}
       role="dialog"
       aria-label="UI/UX 除錯面板"
-      className="glass fixed z-[70] flex flex-col rounded-xl border border-white/12 shadow-2xl outline-none"
+      className="glass fixed z-[70] flex flex-col rounded-[14px] border border-rule outline-none"
       style={{ left: pos.x, top: pos.y, width: PANEL_W, maxHeight: 'min(78vh, 720px)' }}
     >
       {/* 標題列可拖曳:面板常常需要讓開正在檢查的那塊區域 */}
       <div
-        className="flex shrink-0 cursor-move items-center gap-2 border-b border-white/10 px-3 py-2"
+        className="flex shrink-0 cursor-move items-center gap-2 border-b border-rule px-3 py-2"
         onPointerDown={(e) => {
           dragRef.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -418,31 +409,31 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
           e.currentTarget.releasePointerCapture(e.pointerId)
         }}
       >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-400" />
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-300" />
         <span className="text-xs font-semibold tracking-wide">UI/UX DEBUG</span>
         <span className="min-w-0 flex-1 truncate text-[10px] text-ink-400">
           {app ? `v${app.version} · ${app.platform}` : '載入中'}
         </span>
-        <span className="shrink-0 rounded bg-white/8 px-1.5 py-0.5 font-mono text-[10px] text-ink-300">
+        <span className="shrink-0 rounded border border-rule bg-ink-950 px-1.5 py-0.5 text-[10px] tabular-nums text-ink-400">
           Ctrl+Shift+D
         </span>
         <button
           onClick={() => useDebug.getState().togglePanel()}
           title="關閉除錯面板"
-          className="shrink-0 cursor-pointer rounded p-1 text-ink-400 hover:bg-white/10 hover:text-white"
+          className="shrink-0 cursor-pointer rounded p-1 text-ink-400 hover:bg-ink-800 hover:text-ink-100"
         >
           ✕
         </button>
       </div>
 
-      <div className="flex shrink-0 gap-0.5 border-b border-white/10 px-2 py-1.5">
+      <div className="flex shrink-0 gap-0.5 border-b border-rule px-2 py-1.5">
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
             className={cn(
               'cursor-pointer rounded-md px-2.5 py-1 text-[11px] transition-colors',
-              tab === t.id ? 'bg-white/12 font-medium text-white' : 'text-ink-300 hover:bg-white/8'
+              tab === t.id ? 'bg-ink-100 font-medium text-ink-950' : 'text-ink-400 hover:bg-ink-800 hover:text-ink-100'
             )}
           >
             {t.label}
@@ -507,13 +498,13 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
             </Section>
 
             <Section title="設定(overlay)">
-              <pre className="max-h-48 overflow-auto rounded-lg bg-black/40 p-2 text-[10px] leading-relaxed text-ink-300">
+              <pre className="max-h-48 overflow-auto rounded-lg border border-rule bg-ink-950 p-2 text-[10px] leading-relaxed tabular-nums text-ink-300">
                 {JSON.stringify(o ?? {}, null, 2)}
               </pre>
             </Section>
 
             <Section title="浮層 renderer 快照">
-              <pre className="max-h-56 overflow-auto rounded-lg bg-black/40 p-2 text-[10px] leading-relaxed text-ink-300">
+              <pre className="max-h-56 overflow-auto rounded-lg border border-rule bg-ink-950 p-2 text-[10px] leading-relaxed tabular-nums text-ink-300">
                 {snapshot ? JSON.stringify(snapshot, null, 2) : '未取得(浮層可能尚未建立)'}
               </pre>
             </Section>
@@ -534,15 +525,15 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
             <Section title="圖例">
               <div className="space-y-1 text-[11px] leading-relaxed text-ink-300">
                 <div>
-                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border border-accent-400" />
+                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border border-ink-400" />
                   元素外框:所有元素的邊界(看巢狀與留白)
                 </div>
                 <div>
-                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-rose-450" />
+                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-bad-500" />
                   過小命中區:寬或高 &lt; 28px(與離線稽核同一標準)
                 </div>
                 <div>
-                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-dashed border-amber-450" />
+                  <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-dashed border-warn-600" />
                   被裁切:超出最近的不可捲動容器
                 </div>
               </div>
@@ -569,13 +560,13 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
             </div>
             <div
               ref={eventListRef}
-              className="max-h-[52vh] overflow-y-auto rounded-lg bg-black/40 p-2 font-mono text-[10px] leading-relaxed"
+              className="max-h-[52vh] overflow-y-auto rounded-lg border border-rule bg-ink-950 p-2 text-[10px] leading-relaxed"
             >
               {events.length === 0 && <div className="text-ink-400">尚無事件</div>}
               {events.map((e, i) => (
-                <div key={`${e.at}-${i}`} className="border-b border-white/5 py-1 last:border-0">
+                <div key={`${e.at}-${i}`} className="border-b border-rule py-1 last:border-0">
                   <span className="text-ink-400">{new Date(e.at).toLocaleTimeString()}</span>{' '}
-                  <span className="text-accent-300">{e.scope}</span>{' '}
+                  <span className="text-ink-200">{e.scope}</span>{' '}
                   <span className="text-ink-100">{e.text}</span>
                   {e.detail && <div className="pl-4 break-all text-ink-400">{e.detail}</div>}
                 </div>
@@ -586,16 +577,6 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
 
         {tab === 'actions' && (
           <>
-            <Section title="重現即時 UI(不必真的開會)">
-              <div className="flex flex-wrap gap-1.5">
-                <Btn onClick={() => void emit('turn')}>該你說話了</Btn>
-                <Btn onClick={() => void emit('turn', 'peer_silence')}>對方停頓</Btn>
-                <Btn onClick={() => void emit('coaching', '（除錯）語速偏快,放慢一點', 'fast')}>教練:語速</Btn>
-                <Btn onClick={() => void emit('coaching', '（除錯）贅詞偏多', 'filler')}>教練:贅詞</Btn>
-                <Btn onClick={() => void emit('coaching', '（除錯）冷場過久', 'dead_air')}>教練:冷場</Btn>
-                <Btn onClick={() => void emit('panic')}>救援卡</Btn>
-              </div>
-            </Section>
 
             <Section title="浮層控制">
               <div className="flex flex-wrap gap-1.5">

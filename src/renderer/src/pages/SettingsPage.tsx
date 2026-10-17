@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Loader2, RefreshCw, Ruler, ScanEye, Trash2 } from 'lucide-react'
+import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { useSettings } from '../lib/store'
 import { describeError } from '../lib/describeError'
 import {
@@ -20,7 +20,14 @@ import {
   gazeOffsetDeg,
   pxToCm96dpi
 } from '../lib/calibration'
-import type { SceneSummary } from '@shared/api'
+import {
+  MAX_PACE_CPM,
+  MIN_PACE_CPM,
+  PACE_STEP_CPM,
+  READABLE_PACE_CPM,
+  paceReadability,
+  snapPace
+} from '@shared/scrollPace'
 import { Segmented } from '../components/Segmented'
 import { BackupSection } from '../components/BackupSection'
 import { DataTrustPanel } from '../components/DataTrustPanel'
@@ -30,7 +37,6 @@ import { reportError } from '../lib/reportError'
 import { confirmDialog } from '../lib/confirm'
 import { currentCounts } from '../lib/backup'
 import { localWipeContextMessage, wipeRendererLocalData } from '../lib/wipeLocalData'
-import { PreflightCard } from '../components/PreflightCard'
 import { DENSITY_MODE_LABEL, suggestDisplayMode } from '../lib/densityAdvice'
 import { SETTINGS_SECTIONS } from '../lib/settingsSections'
 import {
@@ -39,32 +45,18 @@ import {
   describeOneTimeHintReset,
   resetOneTimeHints
 } from '../lib/oneTimeHints'
+// 「穿透中怎麼出來」的單一出處(浮層底欄、狀態點 title 也讀同一份)
+import { clickThroughSwitchHint, usableEscapeKeys } from '../lib/clickThroughCopy'
 
-const SCENE_LABELS_ZH: Record<string, string> = {
-  interview: '面試',
-  sales: '銷售',
-  investor: '投資人',
-  podcast: '播客',
-  demo: '產品展示',
-  support: '客服',
-  defense: '學術答辯',
-  default: '通用'
-}
 
 /** 熱鍵欄位名稱 → 顯示名(衝突提示用) */
 const HOTKEY_LABELS: Record<string, string> = {
   toggleOverlay: '顯示浮層',
-  hideOverlay: '隱藏浮層',
-  panicRescue: 'Panic 救援',
-  playPause: '播放 / 暫停',
+  hideOverlay: '隱藏浮層',  playPause: '播放 / 暫停',
   speedUp: '語速 +',
   speedDown: '語速 −'
 }
 
-function sceneLabel(s: SceneSummary): string {
-  if (SCENE_LABELS_ZH[s.key]) return SCENE_LABELS_ZH[s.key]
-  return s.label.length <= 6 ? s.label : s.label.slice(0, 6)
-}
 
 /**
  * 把「哪一項 + 為什麼刪不掉」組成一句使用者看得懂的話。
@@ -148,7 +140,7 @@ function KeyStatus({ loading, note }: { loading: boolean; note: string | null })
   }
   if (note) {
     return (
-      <div data-key-status="unreadable" className="mt-1.5 text-[11px] leading-relaxed text-amber-450">
+      <div data-key-status="unreadable" className="mt-1.5 text-[11px] leading-relaxed text-warn-600">
         {note}
       </div>
     )
@@ -188,14 +180,17 @@ function Switch({
       </div>
       <span
         className={cn(
-          'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-          checked ? 'bg-accent-500' : 'bg-ink-700'
+          // 開狀態 = 一塊墨。關狀態必須看得出來在紙上(ink-700 的純填色在紙面上只有
+          // 1.2:1,所以那一圈細線是必要的,不是裝飾) —— 開關的「現在是哪一邊」
+          // 不能靠顏色深淺去猜。
+          'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
+          checked ? 'border-ink-100 bg-ink-100' : 'border-ink-600 bg-ink-700'
         )}
       >
         <span
           className={cn(
-            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all',
-            checked ? 'left-[22px]' : 'left-0.5'
+            'absolute top-[1px] h-5 w-5 rounded-full bg-ink-850 shadow-sm transition-all',
+            checked ? 'left-[21px]' : 'left-[1px]'
           )}
         />
       </span>
@@ -212,6 +207,9 @@ function Slider({
   unit,
   format,
   hint,
+  band,
+  marker,
+  warning,
   onChange
 }: {
   label: string
@@ -233,16 +231,78 @@ function Slider({
    * 是這個畫面很容易製造的一次誤會。
    */
   hint?: string
+  /**
+   * 在軌道上畫出「有實證支持」的那一段（例:語速的可讀帶）。
+   *
+   * 為什麼是畫帶而不是夾限:這個帶的上界是**文獻說得過去**的最後一格,不是「不能
+   * 超過的值」—— 有人真的就是把字級調很小在看。硬把滑桿停在那裡會拿掉他需要的
+   * 功能,而不說一句話地讓他走進去是另一種不誠實。所以帶畫出來、值照樣能拉,
+   * 越過帶就讓 `warning` 說話。
+   */
+  band?: { upto: number; label: string }
+  /**
+   * 在軌道上標一個**不屬於這支旋鈕**的參考值(例:校準量到的語速)。
+   *
+   * 為什麼需要:語速設定只落在 20 字/分的格線上,所以量到的 470 套用後是 480。
+   * 這個落差不能只寫在校準頁 —— 使用者在**這裡**看到 480,而他記得自己量到 470。
+   * 標記是唯讀的參照點:拖動旋鈕不會移動它(它代表那次量測,不是現在的值)。
+   */
+  marker?: { at: number; label: string }
+  /** 值落在實證帶外時的提示（warn 色） */
+  warning?: string | null
   onChange: (v: number) => void
 }): JSX.Element {
+  // 帶的右端佔全軌道多少——夾限過,免得壞掉的 min/max 讓它畫到軌道外
+  const bandPct =
+    band && max > min ? Math.min(100, Math.max(0, ((band.upto - min) / (max - min)) * 100)) : 0
+  /**
+   * 標記的位置。夾在 0–100 之間:量測值可能落在帶外(校準允許 60–480 的
+   * 任意整數,而那和滑桿的範圍是同一條),夾限只是不讓它畫到軌道外。
+   */
+  const markerPct = marker && max > min ? Math.min(100, Math.max(0, ((marker.at - min) / (max - min)) * 100)) : 0
+  /** 讀數的同一句話,給螢幕閱讀器 —— 見下面 aria-valuetext 的說明 */
+  const valueText = format ? format(value) : `${value}${unit ?? ''}`
   return (
     <div>
       <div className="mb-2 flex justify-between text-sm">
         <span>{label}</span>
-        <span className="font-mono text-xs text-ink-300">
-          {format ? format(value) : `${value}${unit ?? ''}`}
-        </span>
+        <span className="text-xs tabular-nums text-ink-400">{valueText}</span>
       </div>
+      {(band || marker) && (
+        <div className="mb-1 text-[10px] text-ink-500">
+          {/*
+           * 這一條**必須與下面的滑桿同寬**。
+           *
+           * 原本說明文字與這條並排(flex row),於是這條的寬度 = 整個欄寬 − 說明
+           * 文字,實際在真實視窗量到 504px,而滑桿是 654px。帶與標記都畫在這條上,
+           * 所以「你量到 470」的刻度落在滑桿的 75% 處 —— 視覺上像量到 376,而它與
+           * 滑桿拇指的位置差 154px。改成說明文字排在軌道下面,寬度就與 input(w-full)
+           * 一致,剩下的殘差只有原生拇指的半徑(18px 拇指 → 兩端各 ≤9px,而刻度
+           * 就落在拇指底下)。
+           */}
+          <div className="relative h-1 w-full rounded-full bg-ink-800">
+            {band && (
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-ok-500"
+                style={{ width: `${bandPct}%` }}
+              />
+            )}
+            {marker && (
+              <div
+                // 2px 而不是 1px:在 4px 高的軌道上 1px 幾乎看不見
+                className="absolute inset-y-0 w-0.5 bg-ink-300"
+                style={{ left: `calc(${markerPct}% - 1px)` }}
+                title={marker.label}
+                data-effect-id="slider-marker"
+              />
+            )}
+          </div>
+          {/* 帶的說明與標記的說明排在同一列:兩者都在講「軌道上那個位置」 */}
+          <div className="mt-0.5 tabular-nums">
+            {[band?.label, marker?.label].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+      )}
       <input
         type="range"
         min={min}
@@ -252,12 +312,16 @@ function Slider({
         onChange={(e) => onChange(Number(e.target.value))}
         // 上方的 label 是視覺文字,不會自動成為表單控制的無障礙名稱
         aria-label={label}
+        // 單位只存在於視覺讀數裡時,螢幕閱讀器只會唸「480」—— 是字/分、px
+        // 還是倍率看不出來(APG:aria-valuetext 就是把單位接上去的地方)。
+        aria-valuetext={valueText}
         // 命中帶高度由 global.css 的 `input[type='range']` 決定(已 22 → 28px,
         // 第四輪 P2-2)。不要在這裡加 h-7 之類的高度 class:元素特異度
         // (0,1,1) 高於 Tailwind 的 (0,1,0),加了也不會生效 —— 實測過。
-        className="w-full cursor-pointer accent-accent-500"
+        className="w-full cursor-pointer accent-ink-100"
       />
       {hint && <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">{hint}</div>}
+      {warning && <div className="mt-1 text-[11px] leading-relaxed text-warn-600">{warning}</div>}
     </div>
   )
 }
@@ -267,7 +331,7 @@ export default function SettingsPage({
   focusSection
 }: {
   onNavigate?: (
-    page: 'dashboard' | 'scripts' | 'record' | 'practice' | 'calibration' | 'settings',
+    page: 'dashboard' | 'scripts' | 'calibration' | 'settings',
     section?: string
   ) => void
   /**
@@ -275,8 +339,9 @@ export default function SettingsPage({
    *
    * 為什麼需要(這是這一輪在使用者旅程上找到的一個**做不到的建議**):
    * 側欄的熱鍵衝突鈕寫著「N 顆熱鍵沒有註冊成功 —— 到設定頁修改」,而快速鍵
-   * 是九個區塊的**第六個** —— 按下去的人落在 1264 行的最頂端,然後要自己往下
-   * 找。PreflightCard 的「到設定 → AI 助理填入 API Key」也是同一個情況。
+   * 是七個區塊的**第五個** —— 按下去的人落在最頂端,然後要自己往下
+   * 找。(原本還有「到設定 → AI 助理填入 API Key」這第二個例子;那一區隨功能
+   * 一起移除之後,這條規則不變,只是少了一個受害者。)
    * 一句「去那裡改」若不能真的把人帶到那裡,它就只是一個願望。
    *
    * `at` 是一個**每次導航都不同的時間戳**:同一個區塊連按兩次也要能再次捲過去
@@ -288,8 +353,6 @@ export default function SettingsPage({
   // 更新待安裝的橫幅已經搬到 App 層(見 App.tsx 的 UpdateBanner 與 lib/update.ts):
   // 它原本只長在這裡,而使用者幾乎不會為了「看看有沒有更新」進設定頁 ——
   // 提示長在他不會去的地方,與靜默安裝是同一件事。
-  const [testing, setTesting] = useState(false)
-  const [aiApiKey, setAiApiKey] = useState('')
   const [sttApiKey, setSttApiKey] = useState('')
   const [secureKeysLoaded, setSecureKeysLoaded] = useState(false)
   /**
@@ -303,12 +366,9 @@ export default function SettingsPage({
    */
   const [secureKeysNote, setSecureKeysNote] = useState<string | null>(null)
   const secureKeysRef = useRef<Record<string, unknown>>({})
-  const pendingKeysRef = useRef<Partial<Record<'apiKey' | 'sttApiKey', string>>>({})
-  const keyTimersRef = useRef<Partial<Record<'apiKey' | 'sttApiKey', ReturnType<typeof setTimeout>>>>({})
+  const pendingKeysRef = useRef<Partial<Record<'sttApiKey', string>>>({})
+  const keyTimersRef = useRef<Partial<Record<'sttApiKey', ReturnType<typeof setTimeout>>>>({})
   const keyWriteChainRef = useRef<Promise<void>>(Promise.resolve())
-  const [models, setModels] = useState<string[] | null>(null)
-  const [ollamaVersion, setOllamaVersion] = useState<string | null>(null)
-  const [scenes, setScenes] = useState<SceneSummary[] | null>(null)
   const [simBusy, setSimBusy] = useState(false)
   const [simDataUrl, setSimDataUrl] = useState<string | null>(null)
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
@@ -416,16 +476,16 @@ export default function SettingsPage({
     setCurrentSection(focusSection.id)
 
     /**
-     * **補正:平滑捲動的終點會被「捲動期間的版面變動」抩掉。**
+     * **補正:平滑捲動的終點會被「捲動期間的版面變動」抹掉。**
      *
-     * 實測(e2e/settings-section-nav.spec.ts 的第一版):從總覽頁帯區塊
-     * 'ai' 進來,settle 之後 AI 助理那一區的 top 停在 **373px**,而不是它的
+     * 實測(e2e/settings-section-nav.spec.ts 的第一版):從總覽頁指定區塊
+     * 進來,settle 之後那一區的 top 停在 373px,而不是它的
      * `scroll-mt-6`(24px)—— 使用者看到的是「按了之後我在設定頁,但不知道
      * 它在指哪裡」。
      *
-     * 成因不是捲動壞了,是它到得大早:這一頁進來之後有兩件事還在把下面的東西
-     * 推高或拉矮 —— 準備度卡片探測 Ollama 回來後重畫、AI 那一區自己的模型清
-     * 單載入完 —— 而 `scrollIntoView` 的平滑動畫算的是**開始那一刻**的終點。
+     * 成因不是捲動壞了,是它到得太早:這一頁進來之後還有東西在把下面的內容
+     * 推高或拉矮 —— 金鑰狀態列要等 safeStorage 回來才 settle、語音模型的下載
+     * 進度列會長高 —— 而 `scrollIntoView` 的平滑動畫算的是**開始那一刻**的終點。
      * 版面一變,目標位置就不在那裡了(這就是「平滑捲動 + 非同步載入」的標準
      * 病)。
      *
@@ -509,24 +569,14 @@ export default function SettingsPage({
   // 使用端(這裡、側欄提示、總覽頁 footer),留在這裡就會變成三份會漂移的實作。
   // watcher 本身由 App.tsx 掛一次(依賴 settings.hotkeys),這裡只讀結果。
 
-  // 場景清單(場景情境那張卡片的資料來源)。
-  // **這行是被我自己弄丟過的**:加入上面那個 hotkeyConflicts effect 時,
-  // 我用它當錨點做替換,把這整個 useEffect 一起刪掉了。型別檢查完全沒報錯
-  // (scenes 只是永遠保持 null,`scenes ?? []` 讓它安靜地渲染成空),
-  // 是 audit:effects 報「只找到 0 個情境按鈕」才發現。
-  // 刪掉別的 effect 時要用「插入」而不是「拿它當替換錨點」。
-  useEffect(() => {
-    void window.api.sceneList().then(setScenes).catch(() => setScenes([]))
-  }, [])
 
   /**
    * 安全金鑰讀不到時的 fallback 值,直接從 settings 取。
    *
-   *   提成具名的兩個值(而不是在 effect 裡寫 settings.xxx):依賴陣列本來就列的是
-   *   這兩個欄位,讓 effect 內文也用同一組名稱,「什麼變了才重讀金鑰」才是
+   *   提成具名的值(而不是在 effect 裡寫 settings.xxx):依賴陣列本來就列的是
+   *   這個欄位,讓 effect 內文也用同一組名稱,「什麼變了才重讀金鑰」才是
    *   一句看得出來、也驗得出來的話 —— 而不是「依賴兩個欄位、內文卻讀整個物件」。
    */
-  const aiKeyFallback = settings?.ai.openaiCompatible.apiKey
   const sttKeyFallback = settings?.stt.cloud.apiKey
   /** 設定還沒回來之前不讀金鑰(與原本的 if (!settings) return 同一個條件)。 */
   const settingsLoaded = settings !== undefined
@@ -539,13 +589,6 @@ export default function SettingsPage({
       const stored = keys ?? {}
       secureKeysRef.current = stored
       const pending = pendingKeysRef.current
-      setAiApiKey(
-        typeof pending.apiKey === 'string'
-          ? pending.apiKey
-          : typeof stored.apiKey === 'string'
-            ? stored.apiKey
-            : aiKeyFallback ?? ''
-      )
       setSttApiKey(
         typeof pending.sttApiKey === 'string'
           ? pending.sttApiKey
@@ -562,8 +605,7 @@ export default function SettingsPage({
     return () => {
       mounted = false
     }
-  }, [settingsLoaded, aiKeyFallback, sttKeyFallback])
-  const [testError, setTestError] = useState<string | null>(null)
+  }, [settingsLoaded, sttKeyFallback])
 
   /**
    * 存金鑰去作業系統安全儲存(safeStorage)。
@@ -585,7 +627,7 @@ export default function SettingsPage({
    * **blur 時仍然立刻寫一次**:debounce 會讓「打完直接關窗」的最後一段
    *   有機會落在計時器裡來不及寫,所以 blur 是最後一道保險。
    */
-  const writeSecureKey = (name: 'apiKey' | 'sttApiKey', value: string): void => {
+  const writeSecureKey = (name: 'sttApiKey', value: string): void => {
     if ((secureKeysRef.current[name] ?? '') === value) {
       delete pendingKeysRef.current[name]
       return
@@ -613,7 +655,7 @@ export default function SettingsPage({
       })
       .catch((err) => toast.error(`金鑰儲存失敗。${describeError(err)}`))
   }
-  const saveSecureKey = (name: 'apiKey' | 'sttApiKey', value: string): void => {
+  const saveSecureKey = (name: 'sttApiKey', value: string): void => {
     pendingKeysRef.current[name] = value
     const currentTimer = keyTimersRef.current[name]
     if (currentTimer) clearTimeout(currentTimer)
@@ -623,7 +665,7 @@ export default function SettingsPage({
     }, 600)
   }
   /** blur 時呼叫:立刻寫,不等 debounce。見上方「為什麼改成 debounce」。 */
-  const flushSecureKey = (name: 'apiKey' | 'sttApiKey', value: string): void => {
+  const flushSecureKey = (name: 'sttApiKey', value: string): void => {
     const currentTimer = keyTimersRef.current[name]
     if (currentTimer) clearTimeout(currentTimer)
     delete keyTimersRef.current[name]
@@ -632,7 +674,7 @@ export default function SettingsPage({
   // 離頁時同步 flush 所有欄位的最新輸入;計時器分欄位,一個金鑰不會取消另一個。
   useEffect(
     () => () => {
-      for (const name of ['apiKey', 'sttApiKey'] as const) {
+      for (const name of ['sttApiKey'] as const) {
         const timer = keyTimersRef.current[name]
         if (timer) clearTimeout(timer)
         delete keyTimersRef.current[name]
@@ -708,7 +750,7 @@ export default function SettingsPage({
    * 兩個刻意的決定:
    *
    * 1. **兩段確認**。這不是囉唆:它沒有任何復原路徑,而它刪掉的是使用者幾個月
-   *    累積的產出(會議逐字稿、練習紀錄)。第一段把「會失去什麼」寫成具體的
+   *    累積的產出(一份份寫好的講稿)。第一段把「會失去什麼」寫成具體的
    *    清單與筆數,第二段才是「確定」。只做一段時,使用者習慣性地按「確定」
    *    就結束了 —— 那正是這個對話框要防的事。
    *
@@ -730,7 +772,7 @@ export default function SettingsPage({
       counts = null
     }
     const held = counts
-      ? `這台電腦目前有 ${counts.scripts} 份講稿、${counts.sessions} 場會議、${counts.practiceRuns} 次練習。`
+      ? `這台電腦目前有 ${counts.scripts} 份講稿。`
       : '目前讀不到筆數(資料庫可能有問題),但有的話一樣會被刪掉。'
 
     const first = await confirmDialog({
@@ -756,7 +798,7 @@ export default function SettingsPage({
       body: [
         '真的要刪除這台電腦上的全部資料嗎?',
         '',
-        '按下去就沒有回頭路了 —— 講稿、會議逐字稿與練習紀錄都不會回來,',
+        '按下去就沒有回頭路了 —— 講稿、校準結果與設定都不會回來,',
         'App 接下來會自己重新啟動。'
       ].join('\n'),
       confirmLabel: '永久刪除',
@@ -801,6 +843,36 @@ export default function SettingsPage({
   if (!settings) return <div className="p-8 text-sm text-ink-400">載入中…</div>
 
   const o = settings.overlay
+  /**
+   * 滾動速度落在文獻的哪一段。
+   *
+   * 為什麼要說(而不是只給一條 60–480 的滑桿):480 是「一個數字還可能是真的」的
+   * 上界(沿用 isPlausibleRate),不是「這個速度還看得動嗎」。移動文字的文獻上限
+   * 約 205–225 字/分,中文 RSVP 到 350 仍良好、430 最差 —— 也就是滑桿有一大段
+   * 是**已知有代價**的區間,而先前它不發一語。出處見 shared/scrollPace.ts。
+   */
+  const paceRead = paceReadability(o.paceCpm)
+  /**
+   * 校準真的量過語速時才有的參考值(樣本秒數 > 0)。
+   *
+   * 為什麼要它:設定頁的讀數是**旋鈕**(只落在 20 字/分的格線上),而校準量到的
+   * 可以是任意整數(470)。兩者不同時,軌道上留一個標記說「你量到 470」——
+   * 不然使用者只會看到一個他沒量過的 480,而沒有任何線索解釋它從哪來。
+   * sampleSeconds > 0 是「這是他真的講出來的」的判準(見 Calibration 的 cpmSource)。
+   */
+  const measuredRaw =
+    settings.personal.profile && settings.personal.profile.sampleSeconds > 0
+      ? settings.personal.profile.charsPerMin
+      : null
+  /**
+   * 手改的 settings.json 可以讓這裡是字串或 NaN,而標記的 left 會變成
+   * `calc(NaN% - 1px)`(整條規則被丟掉 → 刻度落在最左邊)且說明寫「你量到 abc」。
+   * 這裡是顯示層,壞值就不畫 —— 量測值本身仍原樣留在 profile 裡。
+   */
+  const measuredCpm =
+    typeof measuredRaw === 'number' && Number.isFinite(measuredRaw) && measuredRaw > 0
+      ? Math.round(measuredRaw)
+      : null
 
   /**
    * 提詞密度建議(roadmap P3 的重寫版):唯讀,只在有校準而且語速落在
@@ -810,32 +882,27 @@ export default function SettingsPage({
   const patchO = (patch: Partial<AppSettings['overlay']>): Promise<void> =>
     update({ overlay: patch })
 
-  const testOllama = async (): Promise<void> => {
-    setTesting(true)
-    setTestError(null)
-    setModels(null)
-    try {
-      const res = await window.api.ollamaListModels(settings.ai.ollama.baseUrl)
-      if (!res.installed) {
-        setTestError('無法連線到 Ollama——請確認已安裝並啟動（終端機執行 ollama serve 或直接開啟 Ollama 應用程式）')
-      } else {
-        setModels(res.models)
-        setOllamaVersion(res.version)
-        if (res.models.length === 0) setTestError('已連線，但還沒有任何模型——請執行 ollama pull qwen2.5:7b')
-      }
-    } catch (err) {
-      // 這裡測的就是 Ollama:連線失敗就是 Ollama 沒開,不要給中性的網路訊息
-      setTestError(describeError(err, { provider: 'ollama' }))
-    } finally {
-      setTesting(false)
-    }
-  }
+  /**
+   * **逃生熱鍵:穿透這一顆開關的退路。**
+   *
+   * 為什麼要從衝突名單裡扣一遍(而不是直接讀設定值):熱鍵「設定裡有值」與「按下去真的
+   * 會動」是兩件事(main 的 globalShortcut.register 回 false 時設定檔完全正常)。
+   * 一顆按了沒反應的熱鍵寫在提示上,比不寫更糟 —— 使用者會照著按,然後確信整個 App 壞了,
+   * 而這次的處境正是「沒人告訴他怎麼出來」(2026-10-16 的回報:只能強制結束程式)。
+   * 規則本身住在 clickThroughCopy 的 usableEscapeKeys(浮層那一句話也讀同一份),
+   * 這裡只負責把「當下這台機器」的衝突名單(delay 過的 appInfo)匾下去。
+   */
+  const clickThroughKeys = usableEscapeKeys(
+    { hideKey: settings.hotkeys.hideOverlay, toggleKey: settings.hotkeys.toggleOverlay },
+    hotkeyConflicts
+  )
+  const noEscapeHotkey = !clickThroughKeys.hideKey && !clickThroughKeys.toggleKey
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-8 py-8">
-      <h1 className="text-xl font-bold">設定</h1>
+      <h1 className="border-b border-rule pb-3 text-2xl font-semibold">設定</h1>
 
-      {/* 區塊目錄:九個區塊的單一長捲動頁需要一條索引(見 SETTINGS_SECTIONS) */}
+      {/* 區塊目錄:七個區塊的單一長捲動頁需要一條索引(見 SETTINGS_SECTIONS) */}
       <nav
         data-settings-toc="1"
         aria-label="設定區塊"
@@ -864,8 +931,13 @@ export default function SettingsPage({
             // 下限 —— audit:ui 當場報了五筆 small-tap-target(五個不同寬度各一筆)。
             // 這一條正是「先修、後開門檻」的反面教材:新加的 UI 也要自己通過舊門檻。
             className={cn(
-              'cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] transition-colors hover:bg-white/8 hover:text-ink-100',
-              currentSection === s.id ? 'bg-white/8 text-ink-100' : 'text-ink-300'
+              // min-h-[28px] 把點擊目標的下限從「靠內距撐出來的」變成寫死的
+              // (上方 py-1.5 的理由)。選取狀態 = 一塊反白的墨,與分段控制、
+              // 「引擎 / 供應商」那幾顆大按鈕共用同一套「現在是這個」的語彙。
+              'flex min-h-[28px] cursor-pointer items-center rounded-lg border px-2.5 text-[11px] transition-colors',
+              currentSection === s.id
+                ? 'border-ink-100 bg-ink-100 font-medium text-ink-950'
+                : 'border-rule text-ink-400 hover:border-ink-600 hover:text-ink-100'
             )}
             onClick={() => {
               // scrollIntoView 而不是改 hash:主視窗的網址被 App.tsx 拿去記頁面
@@ -882,36 +954,61 @@ export default function SettingsPage({
         {settings.personal.profile ? (
           <div className="space-y-3">
             <div className="grid grid-cols-4 gap-3 text-center">
-              <div className="rounded-lg bg-ink-850 p-3">
+              <div className="rounded-lg border border-rule bg-ink-950 p-3">
                 <div className="text-[10px] text-ink-400">瞳距</div>
                 <div className="mt-0.5 text-lg font-semibold">
                   {settings.personal.profile.ipdMm}
                   <span className="text-xs text-ink-400">mm</span>
                 </div>
               </div>
-              <div className="rounded-lg bg-ink-850 p-3">
+              <div className="rounded-lg border border-rule bg-ink-950 p-3">
                 <div className="text-[10px] text-ink-400">視距</div>
                 <div className="mt-0.5 text-lg font-semibold">
                   {settings.personal.profile.viewingDistanceCm}
                   <span className="text-xs text-ink-400">cm</span>
                 </div>
               </div>
-              <div className="rounded-lg bg-ink-850 p-3">
+              <div className="rounded-lg border border-rule bg-ink-950 p-3">
                 <div className="text-[10px] text-ink-400">語速</div>
                 <div className="mt-0.5 text-lg font-semibold">
                   {settings.personal.profile.charsPerMin}
                   <span className="text-xs text-ink-400">字/分</span>
                 </div>
               </div>
-              <div className="rounded-lg bg-ink-850 p-3">
+              <div className="rounded-lg border border-rule bg-ink-950 p-3">
                 <div className="text-[10px] text-ink-400">字級／速度</div>
-                <div className="mt-0.5 text-lg font-semibold">
+                <div className="mt-0.5 text-lg font-semibold tabular-nums">
                   {settings.personal.profile.derivedFontSize}
-                  <span className="text-xs text-ink-400">px</span> · {settings.personal.profile.derivedSpeed}
+                  <span className="text-xs font-normal text-ink-400">px / </span>
+                  {settings.personal.profile.derivedSpeed}
                   {/* 單位補齊:旁邊的 px 有單位而這個數字沒有,「32px · 90」
                       讀不出 90 是什麼(見 UX_FINDINGS 第三輪 P1-2)。 */}
                   <span className="text-xs text-ink-400">px/s</span>
                 </div>
+              </div>
+            </div>
+            {/* 「視距 60cm」與「語速 240 字/分」這兩句話是**怎麼來的**，決定了
+                它們有多可信：一次性鏡頭校正（在已知距離量到的像素瞳距）不依賴
+                65° 視場角假設，手動輸入是使用者自己量的，而其餘情況是那個假設
+                算出來的 —— 三者只看數字分不出來（見 W4 / W6）。 */}
+            <div className="space-y-1 text-[11px] text-ink-400">
+              <div>
+                {settings.personal.profile.scaleRefDistanceCm != null &&
+                settings.personal.profile.scaleRefPixelIpd != null
+                  ? `視距由鏡頭校正推得（參考 ${settings.personal.profile.scaleRefDistanceCm}cm ↔ ${Math.round(
+                      settings.personal.profile.scaleRefPixelIpd
+                    )}px），不依賴 65° 視場角假設。`
+                  : settings.personal.profile.hfovDeg === 0
+                    ? '視距是你手動輸入的實測值，不依賴攝影機視場角假設。'
+                    : `視距由 ${settings.personal.profile.hfovDeg}° 水平視場角假設推得（完成鏡頭校正可提高準確度）。`}
+              </div>
+              <div>
+                {settings.personal.profile.rateSamples &&
+                settings.personal.profile.rateSamples.length > 1
+                  ? `語速為 ${settings.personal.profile.rateSamples.length} 段朗讀的時間加權平均（合計 ${settings.personal.profile.sampleSeconds} 秒、${settings.personal.profile.sampleChars} 字）。`
+                  : settings.personal.profile.sampleSeconds > 0
+                    ? `語速量測自 ${settings.personal.profile.sampleSeconds} 秒朗讀（${settings.personal.profile.sampleChars} 字）。`
+                    : '語速尚未量測，目前用的是預設假設值。'}
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] text-ink-400">
@@ -979,7 +1076,7 @@ export default function SettingsPage({
               所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
               順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
           <div className="mt-1.5 text-[11px] text-ink-400">
-            收合成藥丸（靈動島）時的尺寸:{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（不會再更大或更小）;
+            收合成藥丸時的尺寸:{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（不會再更大或更小）;
             只縮放膠囊本體，字級與 28px 的按鈕（觸控目標）不變。
             「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
           </div>
@@ -1009,16 +1106,42 @@ export default function SettingsPage({
             )}
           </div>
         </div>
-        <Slider label="字體大小" value={o.fontSize} min={16} max={72} step={2} unit="px" onChange={(v) => patchO({ fontSize: v })} />
+        {/*
+          字級是**量出來的整數 px**(校準 0.58 px/cm × 視距,例如 60cm → 35px),
+          而這支滑桿原本是 `step=2`:35 不在格點上,Chromium 會把拇指吸附到
+          36,**讀數卻仍寫 35px**(與語速滑桿同一個 bug,已在真實 App 上量到:
+          拇指 36 / 讀數 35)。改 `step=1` 讓每一個整數都到得了 —— 比把量到的
+          35 改成 36 誠實(浮層的 A± 每次 ±2,也一樣落在這條格線上)。
+        */}
+        <Slider label="字體大小" value={o.fontSize} min={16} max={72} step={1} unit="px" onChange={(v) => patchO({ fontSize: v })} />
+        {/*
+          滑桿調的是**語速(字/分)**,不是 px/s。
+
+          為什麼改單位:px/s 的意義取決於版面 —— 同一句 9 px/s 在 30px 字級是 233
+          字/分,在 16px 字級是 820 字/分(差 3.5 倍)。要讓這一欄說的是「你的語速」,
+          它就得存字/分,而 px/s 由浮層依當下版面推導(見 shared/scrollPace.ts)。
+          舊值(px/s)一律忽略:升級後回到預設 240 字/分。
+        */}
         <Slider
           label="滾動速度"
-          value={o.speed}
-          min={10}
-          max={600}
-          step={10}
-          unit=" px/s"
-          hint="只在「連續捲動」有效。逐句短語 / 逐詞高亮看的是「語速倍率」,重點要點靠 ← → 翻頁;貼鏡模式也是逐句推進,所以那時這一欄同樣不作用。"
-          onChange={(v) => patchO({ speed: v })}
+          value={o.paceCpm}
+          min={MIN_PACE_CPM}
+          max={MAX_PACE_CPM}
+          step={PACE_STEP_CPM}
+          unit=" 字/分"
+          hint={`只在「連續捲動」有效;每格 ${PACE_STEP_CPM} 字/分;240 字/分 ≈ 一般朗讀速度。逐句短語 / 逐詞高亮看的是「語速倍率」,重點要點靠 ← → 翻頁;貼鏡模式也是逐句推進,所以那時這一欄同樣不作用。`}
+          band={{ upto: READABLE_PACE_CPM, label: `實證可讀帶 ≤ ${READABLE_PACE_CPM}` }}
+          marker={
+            measuredCpm !== null && measuredCpm !== o.paceCpm
+              ? { at: measuredCpm, label: `你量到 ${measuredCpm}` }
+              : undefined
+          }
+          warning={paceRead.level === 'evidence' ? null : paceRead.note}
+          // 原生 range 給的已經是格點,但**這支滑桿的值也可能從別處進來**
+          // (校準的套用、備份還原、手改的 settings.json)。非格點值會讓 DOM
+          // 把它吸附到最近格點,而上方讀數仍顯示原值 —— 拇指與數字各說各話,
+          // 而且按「←」讀數會變大(見 shared/scrollPace.ts 的 snapPace)。
+          onChange={(v) => patchO({ paceCpm: snapPace(v) })}
         />
         <Slider
           label="語速倍率"
@@ -1035,21 +1158,9 @@ export default function SettingsPage({
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
         <Switch
           label="玻璃折射"
-          hint="面板邊緣折射背後的桌面，液態玻璃的來源（Liquid Glass）。不用系統毛玻璃材質：那種材質是畫在整個視窗矩形上的，會在面板四個圓角外露出方形補丁"
+          hint="面板邊緣折射背後的桌面 —— 這是浮層邊緣那道折射的來源。不用系統毛玻璃材質：那種材質是畫在整個視窗矩形上的，會在面板四個圓角外露出方形補丁"
           checked={o.glass}
           onChange={(v) => patchO({ glass: v })}
-        />
-        <Switch
-          label="該你說話了提示"
-          hint="會議轉錄中偵測到對方講完問句或長段時，浮層即時提醒你接話（turn-yield，需搭配錄音轉錄頁的系統音訊）。這一種是救場用的,不受教練靜默影響"
-          checked={o.turnYield}
-          onChange={(v) => patchO({ turnYield: v })}
-        />
-        <Switch
-          label="即時教練"
-          hint="會議/練習轉錄中偵測語速過快、填充詞過多、搶話、冷場、獨白過長，浮層即時提醒（語速基準取自個人化校準）。會議中想關掉其中一項,直接點提示條上的提示即可,只靜默到本場結束,不會影響「該你說話了」"
-          checked={o.coaching}
-          onChange={(v) => patchO({ coaching: v })}
         />
         <Switch label="螢幕擷取隱形" hint="開啟後，視訊軟體分享畫面與錄影都看不到浮層" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
         <div>
@@ -1075,15 +1186,35 @@ export default function SettingsPage({
             擷取主螢幕縮圖給你看「視訊軟體實際分享到的畫面」— 浮層不應出現;有出現代表擷取保護未生效。
           </div>
           {simDataUrl && (
-            <div className="anim-rise mt-2 overflow-hidden rounded-xl border border-white/10">
+            <div className="anim-rise mt-2 overflow-hidden rounded-lg border border-rule">
               <img src={simDataUrl} alt="螢幕擷取模擬" className="w-full" />
-              <div className="bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-400">
+              <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
                 若浮層沒有出現在上方截圖,隱形即生效 ✓
               </div>
             </div>
           )}
         </div>
-        <Switch label="滑鼠穿透" hint="滑鼠點擊直接穿過浮層操作底下的視窗;熱鍵或「提詞」按鈕重新顯示浮層時會自動解除" checked={o.clickThrough} onChange={(v) => window.api.overlaySetClickThrough(v)} />
+        {/* 說明文字來自 lib/clickThroughCopy(與浮層底欄、狀態點 title 同一份)——
+            它在這裡必須回答「按下之後怎麼回來」,而按鍵是從當下真的註冊成功的那幾顆算出來的。 */}
+        <Switch
+          label="滑鼠穿透"
+          hint={clickThroughSwitchHint(clickThroughKeys)}
+          checked={o.clickThrough}
+          onChange={(v) => window.api.overlaySetClickThrough(v)}
+        />
+        {noEscapeHotkey && (
+          // 一句「開關按了會跳回來」的說明還不夠:這裡必須說出**下一步**。
+          // 紅色沿用同頁「熱鍵完全沒有作用」那段 —— 同一種危險、同一種顏色。
+          <div
+            data-click-through-no-escape="1"
+            role="alert"
+            className="rounded-lg border border-bad-500/40 bg-bad-100 px-3 py-2 text-xs text-bad-600"
+          >
+            <span className="font-semibold">現在開穿透就只剩主視窗這條路。</span>
+            「顯示 / 隱藏浮層」與「隱藏浮層」兩顆熱鍵都被其他程式佔走（見下面的「快速鍵」區塊），而浮層一旦穿透就收不到任何點擊 ——
+            要取回滑鼠得回到主視窗：總覽頁的「提詞」按鈕，或這一頁的那顆開關。請先把其中一顆熱鍵改成沒有被佔用的組合。
+          </div>
+        )}
         <Switch label="永遠置頂" checked={o.alwaysOnTop} onChange={(v) => patchO({ alwaysOnTop: v })} />
       </Section>
 
@@ -1104,8 +1235,8 @@ export default function SettingsPage({
                 className={cn(
                   'flex-1 rounded-lg border px-3 py-2.5 text-sm transition-colors cursor-pointer',
                   settings.stt.engine === e.id
-                    ? 'border-accent-500 bg-accent-500/10 text-ink-100'
-                    : 'border-ink-700 text-ink-300 hover:border-ink-600'
+                    ? 'border-ink-100 bg-ink-100 text-ink-950'
+                    : 'border-rule text-ink-300 hover:border-ink-600 hover:text-ink-100'
                 )}
               >
                 {e.label}
@@ -1142,18 +1273,17 @@ export default function SettingsPage({
           </div>
         </div>
         {settings.stt.engine === 'cloud' && (
-          <div className="space-y-3 rounded-lg border border-ink-700 bg-ink-850/60 p-4">
+          <div className="space-y-3 rounded-lg border border-rule bg-ink-950 p-4">
             <div className="text-[11px] text-ink-400">
               相容 OpenAI /v1/audio/transcriptions 介面的服務皆可（例如 Groq 免費額度：https://api.groq.com/openai/v1 + whisper-large-v3）
             </div>
             <div>
               <div className="label">API Base URL</div>
               {/*
-                data-effect-id:這一頁有**兩組**「API Base URL / API Key / 模型」
-                (雲端辨識一組、AI 助理一組),可及名稱完全一樣。
-                用名稱當身分的話,探針的 `.first()` 永遠只會拿到前一個 ——
-                實際發生過:填進辨識的金鑰、斷言 AI 的金鑰,於是量到「打完金鑰
-                資料層還是 null」,一顆好的控制項被記成壞的。
+                data-effect-id:這一頁的欄位可及名稱與其他頁重複(例如「模型」),
+                用名稱當身分的話,探針只會拿到第一個命中 ——
+                實際發生過:填進辨識的金鑰、斷言別人的金鑰,於是量到「打完
+                金鑰資料層還是 null」,一顆好的控制項被記成壞的。id 是穩定的身分。
               */}
               <input
                 data-effect-id="stt-base-url"
@@ -1194,194 +1324,6 @@ export default function SettingsPage({
         )}
       </Section>
 
-      <Section
-        id="preflight"
-        title="開始之前"
-        desc="這台電腦還差什麼。AI 模型與語音辨識都備妥之前,練習與摘要會失敗 —— 在那之前先講清楚。"
-      >
-        {/* 「都準備好了」那句話由 PreflightCard 自己畫(見該檔對 visible.length===0
-            的處理):本地 STT 的下載提示永遠存在,所以讓呼叫端另外判斷「要不要顯示
-            已就緒」會讓兩句互相矛盾的話並排。 */}
-        <PreflightCard variant="full" onNavigate={onNavigate} />
-      </Section>
-
-      <Section id="ai" title="AI 助理" desc="面試練習出題與反饋、會議摘要生成">
-        <div>
-          <div className="label">供應商</div>
-          <div className="flex gap-2">
-            {(
-              [
-                { id: 'ollama', label: 'Ollama（本地免費）' },
-                { id: 'openai-compatible', label: 'OpenAI 相容 API' }
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.id}
-                data-effect-id="provider"
-                onClick={() => update({ ai: { provider: p.id } })}
-                className={cn(
-                  'flex-1 rounded-lg border px-3 py-2.5 text-sm transition-colors cursor-pointer',
-                  settings.ai.provider === p.id
-                    ? 'border-accent-500 bg-accent-500/10 text-ink-100'
-                    : 'border-ink-700 text-ink-300 hover:border-ink-600'
-                )}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {settings.ai.provider === 'ollama' ? (
-          <div className="space-y-3">
-            <div>
-              <div className="label">Ollama 位址</div>
-              <div className="flex gap-2">
-                <input
-                  aria-label="Ollama 位址" className="input flex-1"
-                  value={settings.ai.ollama.baseUrl}
-                  onChange={(e) => update({ ai: { ollama: { baseUrl: e.target.value } } })}
-                  placeholder="http://localhost:11434"
-                />
-                <button className="btn-outline shrink-0 text-xs" onClick={testOllama} disabled={testing}>
-                  {testing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                  測試連線
-                </button>
-              </div>
-            </div>
-            {testError && (
-              // 失敗訊息是**行內**的，不是 toast —— 使用者按了「測試連線」之後
-              // 畫面上唯一變的是這一行。稽核原本只看 toast，於是量到
-              // 「按下去沒有任何失敗訊息」；實際上訊息一直都在。
-              // 給它一個穩定 id：文字內容會隨 describeError 改寫，
-              // 用 class 或文字比對都不是穩定的身分。
-              <div data-effect-id="ollama-test-error" className="text-xs leading-relaxed text-rose-450">
-                {testError}
-              </div>
-            )}
-            {models && models.length > 0 && (
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1 text-xs text-emerald-400">
-                  <Check size={13} /> Ollama v{ollamaVersion}，{models.length} 個模型
-                </div>
-                <select
-                  // 名稱來自選項(下載了哪些模型),會隨環境變 —— 用穩定 id。
-                  data-effect-id="ollama-model"
-                  aria-label="Ollama 模型"
-                  className="input flex-1"
-                  value={settings.ai.ollama.model}
-                  onChange={(e) => update({ ai: { ollama: { model: e.target.value } } })}
-                >
-                  {models.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3 rounded-lg border border-ink-700 bg-ink-850/60 p-4">
-            <div>
-              <div className="label">API Base URL</div>
-              <input
-                data-effect-id="ai-base-url"
-                aria-label="API Base URL" className="input"
-                value={settings.ai.openaiCompatible.baseUrl}
-                onChange={(e) => update({ ai: { openaiCompatible: { baseUrl: e.target.value } } })}
-                placeholder="https://api.openai.com/v1"
-              />
-            </div>
-            <div>
-              <div className="label">API Key</div>
-              <input
-                data-effect-id="ai-api-key"
-                aria-label="API Key" className="input"
-                type="password"
-                value={aiApiKey}
-                disabled={!secureKeysLoaded}
-                onChange={(e) => {
-                  setAiApiKey(e.target.value)
-                  saveSecureKey('apiKey', e.target.value)
-                }}
-                onBlur={(e) => flushSecureKey('apiKey', e.target.value)}
-              />
-              <KeyStatus loading={!secureKeysLoaded} note={secureKeysNote} />
-            </div>
-            <div>
-              <div className="label">模型</div>
-              <input
-                data-effect-id="ai-model"
-                aria-label="模型" className="input"
-                value={settings.ai.openaiCompatible.model}
-                onChange={(e) => update({ ai: { openaiCompatible: { model: e.target.value } } })}
-                placeholder="gpt-4o-mini"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* 場景情境(Panic 救援) */}
-        <div>
-          <div className="label">場景情境</div>
-          <div className="grid grid-cols-4 gap-2">
-            {(scenes ?? []).map((s) => (
-              <button
-                key={s.key}
-                data-effect-id="scene"
-                onClick={() => update({ scenario: { activeScene: s.key } })}
-                title={`${s.label} ・ ${s.tone} ・ 風險 ${s.riskLevel}${s.source !== 'builtin' ? ' ・ ' + s.source : ''}`}
-                className={cn(
-                  'rounded-lg border px-2 py-2 text-xs transition-colors cursor-pointer',
-                  settings.scenario.activeScene === s.key
-                    ? 'border-accent-500 bg-accent-500/10 text-ink-100'
-                    : 'border-ink-700 text-ink-300 hover:border-ink-600'
-                )}
-              >
-                {sceneLabel(s)}
-              </button>
-            ))}
-          </div>
-          <div className="mt-1.5 text-[11px] text-ink-400">
-            決定 Panic 救援的語氣、長度與 fallback 模板;場景包來自 assets/packs。
-          </div>
-        </div>
-
-        <div>
-          <div className="label">Panic 提問 framing</div>
-          <div className="flex gap-2">
-            {(
-              [
-                { id: 'interview', label: '面試被問倒' },
-                { id: 'meeting', label: '會議中斷/卡詞' }
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                data-effect-id="panic-mode"
-                onClick={() => update({ scenario: { panicMode: m.id } })}
-                className={cn(
-                  'flex-1 rounded-lg border px-3 py-2 text-sm transition-colors cursor-pointer',
-                  settings.scenario.panicMode === m.id
-                    ? 'border-accent-500 bg-accent-500/10 text-ink-100'
-                    : 'border-ink-700 text-ink-300 hover:border-ink-600'
-                )}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <Switch
-          label="AI 即時救援"
-          hint="關閉時 Panic 只給場景模板,不呼叫 AI(省 token、斷網可用)"
-          checked={settings.scenario.aiModeEnabled}
-          onChange={(v) => update({ scenario: { aiModeEnabled: v } })}
-        />
-      </Section>
-
       <Section id="hotkeys" title="快速鍵" desc="全域熱鍵，任何應用程式上方都有效；變更後立即生效">
         <div className="flex gap-6 text-sm">
           <div className="flex-1">
@@ -1412,21 +1354,6 @@ export default function SettingsPage({
               {['Control+Alt+H', 'Control+Shift+H', 'Control+Alt+9'].map((k) => (
                 <option key={k} value={k}>
                   {k.replaceAll('Control', 'Ctrl')}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex-1">
-            <div className="label">Panic 救援</div>
-            <select
-              className="input"
-              value={settings.hotkeys.panicRescue}
-              aria-label="Panic 救援"
-              onChange={(e) => update({ hotkeys: { panicRescue: e.target.value } })}
-            >
-              {['Alt+P', 'Alt+/', 'F9'].map((k) => (
-                <option key={k} value={k}>
-                  {k}
                 </option>
               ))}
             </select>
@@ -1491,7 +1418,7 @@ export default function SettingsPage({
           }
           if (dupes.length === 0) return null
           return (
-            <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            <div className="mt-2 rounded-lg border border-warn-500/40 bg-warn-100 px-3 py-2 text-xs text-warn-600">
               熱鍵衝突：{dupes.join('、')}。衝突時只有一顆會生效,請把其中一顆改成其他組合。
             </div>
           )
@@ -1502,7 +1429,7 @@ export default function SettingsPage({
           // 而上面那段重複偵測看不到這種情況(它只比對自己跟自己)。
           <div
             role="alert"
-            className="mt-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+            className="mt-2 rounded-lg border border-bad-500/40 bg-bad-100 px-3 py-2 text-xs text-bad-600"
           >
             <div className="font-semibold">有 {hotkeyConflicts.length} 顆熱鍵沒有註冊成功，按了不會有反應。</div>
             <ul className="mt-1 space-y-0.5">
@@ -1511,13 +1438,13 @@ export default function SettingsPage({
                 const owner = Object.entries(settings.hotkeys).find(([, v]) => v === k)
                 return (
                   <li key={k}>
-                    <span className="font-mono">{k.replaceAll('Control', 'Ctrl')}</span>
+                    <span className="font-medium tabular-nums">{k.replaceAll('Control', 'Ctrl')}</span>
                     {owner && <> — {HOTKEY_LABELS[owner[0]] ?? owner[0]}</>}
                   </li>
                 )
               })}
             </ul>
-            <div className="mt-1 text-rose-200/80">
+            <div className="mt-1 text-bad-600">
               這些組合已被其他程式佔用（常見於常駐軟體或視窗管理器）。請把對應的下拉改成**其他**組合 —— 上面列的這幾顆已經按了不會有反應,選它們沒有用。
             </div>
           </div>
@@ -1533,7 +1460,7 @@ export default function SettingsPage({
             語速 +/− 跟著浮層目前的模式走:連續捲動是 ±10 px/s（10–600）、逐句短語與逐詞卡拉OK 是 ±0.1×（0.5–3×）、重點要點是上一個 / 下一個重點。
           </div>
           <div>
-            浮層隱藏時只有「顯示 / 隱藏浮層」「隱藏浮層」「Panic 救援」仍有效;播放 / 暫停與語速 +/− 需要浮層正在顯示。滑鼠穿透不影響任何一顆。
+            浮層隱藏時只有「顯示 / 隱藏浮層」「隱藏浮層」仍有效;播放 / 暫停與語速 +/− 需要浮層正在顯示。滑鼠穿透不影響任何一顆。
           </div>
         </div>
       </Section>
@@ -1552,7 +1479,7 @@ export default function SettingsPage({
       <Section
         id="backup"
         title="資料備份"
-        desc="把講稿、會議紀錄與練習紀錄整份帶走。換電腦或重灌前先匯出一次。"
+        desc="把講稿整份帶走。換電腦或重灌前先匯出一次。"
       >
         <BackupSection />
       </Section>
@@ -1568,7 +1495,7 @@ export default function SettingsPage({
          * 這裡刻意**不**只做一顆沒有說明的鈕:沒有那行小字,使用者不會知道
          * 它會把什麼帶回來(也就不知道點了會不會弄亂其他東西)。
          */}
-        <div className="rounded-lg border border-ink-800 bg-ink-850/60 p-3.5">
+        <div className="rounded-lg border border-rule bg-ink-950 p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               data-effect-id="reset-one-time-hints"
@@ -1592,7 +1519,7 @@ export default function SettingsPage({
             把「不要再提醒我」的紀錄清掉，讓它們重新出現：錄影前的 3-2-1 倒數、
             開始前檢查卡裡你按過「知道了」的那些項目。
             <span className="mt-0.5 block text-ink-500">
-              不會動到你的講稿、會議紀錄或校準結果 —— 那些不是提示。
+              不會動到你的講稿、校準結果或設定 —— 那些不是提示。
             </span>
           </div>
         </div>
@@ -1621,7 +1548,7 @@ export default function SettingsPage({
         <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
           main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。
           <span className="mt-0.5 block text-ink-500">
-            診斷報告只含版本、平台、設定旗標與錯誤碼 —— <strong className="text-ink-400">不含逐字稿、講稿內容與 API 金鑰</strong>。
+            診斷報告只含版本、平台、設定旗標與錯誤碼 —— <strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。
             這是刻意的:報告唯一的傳遞方式是貼到公開的問題回報裡,寫進去的東西必須假設它會離開這台電腦。
           </span>
         </div>
@@ -1641,10 +1568,10 @@ export default function SettingsPage({
          *   3. 講清楚**做完會發生什麼**(自動重新啟動)。不提的話,視窗消失
          *      在他眼裡就是當掉了。
          */}
-        <div className="border-t border-ink-800 pt-3.5">
+        <div className="border-t border-rule pt-3.5">
           <div className="text-xs font-semibold text-ink-300">刪除所有本機資料</div>
           <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-            把這台電腦上的講稿、會議紀錄與逐字稿、練習紀錄、設定與 API 金鑰全部刪除。
+            把這台電腦上的講稿、校準結果、設定與 API 金鑰全部刪除。
             資料只存在這台電腦上,所以刪掉之後沒有地方可以救回來 —— 需要留的話,請先用上面的「匯出備份」存一份。
             <span className="mt-0.5 block text-ink-500">
               刪完 App 會自動重新啟動。已經匯出的備份檔、你存到硬碟的錄影檔不受影響。

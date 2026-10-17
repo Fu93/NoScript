@@ -27,7 +27,7 @@ import {
   serializeBackup,
   stripSecrets
 } from '../backup'
-import type { MeetingSession, PracticeRun, Script } from '@shared/types'
+import type { Script } from '@shared/types'
 
 const SCRIPT: Script = {
   id: 1,
@@ -38,36 +38,9 @@ const SCRIPT: Script = {
   updatedAt: 1_700_000_100_000,
   lastUsedAt: 1_700_000_200_000
 }
-const SESSION: MeetingSession = {
-  id: 7,
-  title: '產品會議',
-  startedAt: 1_700_001_000_000,
-  endedAt: 1_700_003_600_000,
-  segments: [
-    { speaker: 'them', text: '歡迎大家', start: 0, end: 2 },
-    { speaker: 'me', text: '我先報告進度', start: 2, end: 6 }
-  ],
-  summary: {
-    abstract: '摘要',
-    keyPoints: ['重點一'],
-    todos: ['待辦一'],
-    followUps: ['追蹤一'],
-    generatedAt: 1_700_003_000_000,
-    model: 'qwen2.5:7b'
-  }
-}
-const RUN: PracticeRun = {
-  id: 3,
-  position: '後端工程師',
-  type: '技術面試',
-  questions: ['請自我介紹'],
-  answers: [{ question: '請自我介紹', answerTranscript: '我做後端十年', durationSec: 12 }],
-  createdAt: 1_700_002_000_000,
-  overallFeedback: '回答太短'
-}
 
 async function clearAll(): Promise<void> {
-  await Promise.all([db.scripts.clear(), db.sessions.clear(), db.practiceRuns.clear()])
+  await db.scripts.clear()
 }
 
 describe('backup', () => {
@@ -81,13 +54,11 @@ describe('backup', () => {
     await clearAll()
   })
 
-  it('往返:匯出 → 清空 → 還原,三個 store 逐筆回來', async () => {
+  it('往返:匯出 → 清空 → 還原,講稿逐筆回來', async () => {
     await db.scripts.add(SCRIPT)
-    await db.sessions.add(SESSION)
-    await db.practiceRuns.add(RUN)
 
     const backup = await buildBackup({ appVersion: '0.2.0', settings: { personal: { fontSize: 24 } } })
-    expect(backup.counts).toEqual({ scripts: 1, sessions: 1, practiceRuns: 1 })
+    expect(backup.counts).toEqual({ scripts: 1 })
 
     // 真的走一次序列化:parseBackup 拿到的是字串解析後的結果,而 JSON.stringify
     // 會丟掉 undefined 欄位 —— 那正是最容易讓往返壞掉的地方。
@@ -95,14 +66,12 @@ describe('backup', () => {
     const parsed = parseBackup(text)
 
     await clearAll()
-    expect(await currentCounts()).toEqual({ scripts: 0, sessions: 0, practiceRuns: 0 })
+    expect(await currentCounts()).toEqual({ scripts: 0 })
 
     const res = await importBackup(parsed)
-    expect(res.counts).toEqual({ scripts: 1, sessions: 1, practiceRuns: 1 })
+    expect(res.counts).toEqual({ scripts: 1 })
 
     const scripts = await db.scripts.toArray()
-    const sessions = await db.sessions.toArray()
-    const runs = await db.practiceRuns.toArray()
 
     // 逐筆比對內容。id 刻意不比:還原時丟掉舊 id 讓 Dexie 重新發號,
     // 比對時把 id 拿掉,否則這條測試會把「重新發號」誤判成資料遺失。
@@ -111,8 +80,6 @@ describe('backup', () => {
       return rest
     }
     expect(scripts.map(withoutId)).toEqual([withoutId(SCRIPT)])
-    expect(sessions.map(withoutId)).toEqual([withoutId(SESSION)])
-    expect(runs.map(withoutId)).toEqual([withoutId(RUN)])
   })
 
   it('往返後設定也跟著回來(個人化校準與浮層設定是使用者調出來的)', async () => {
@@ -125,15 +92,14 @@ describe('backup', () => {
     // 備份必須在「舊資料」存在**之前**就做好。先加東西再 buildBackup,
     // 會把那筆一起讀進去 —— 這個順序錯誤讓本測試一開始測不到取代語意。
     const backup = await buildBackup({ appVersion: '0.2.0', settings: {} })
-    expect(backup.counts).toEqual({ scripts: 0, sessions: 0, practiceRuns: 0 })
+    expect(backup.counts).toEqual({ scripts: 0 })
 
     await db.scripts.add({ ...SCRIPT, id: undefined, title: '舊的、會被取代' })
-    await db.sessions.add({ ...SESSION, id: undefined, title: '這場也要消失' })
     expect((await currentCounts()).scripts).toBe(1)
 
     await importBackup(parseBackup(serializeBackup(backup)))
     // 空的備份必須真的把資料清掉,而不是「沒東西可寫所以什麼都不做」
-    expect(await currentCounts()).toEqual({ scripts: 0, sessions: 0, practiceRuns: 0 })
+    expect(await currentCounts()).toEqual({ scripts: 0 })
   })
 
   it('還原時丟掉舊 id,避免撞上自增鍵', async () => {
@@ -149,11 +115,11 @@ describe('backup', () => {
 
   describe('金鑰永遠不離開這台電腦', () => {
     it('剝除頂層的 apiKey / sttApiKey', () => {
-      const out = stripSecrets({ ai: { apiKey: 'sk-real-key' }, stt: { sttApiKey: 'sk-stt' } })
-      expect(out).toEqual({ ai: { apiKey: '' }, stt: { sttApiKey: '' } })
+      const out = stripSecrets({ stt: { apiKey: 'sk-real-key', sttApiKey: 'sk-stt' } })
+      expect(out).toEqual({ stt: { apiKey: '', sttApiKey: '' } })
     })
 
-    it('剝除陣列裡的物件(場景包這種結構)', () => {
+    it('剝除陣列裡的物件', () => {
       const out = stripSecrets([{ token: 'a' }, { token: 'b' }])
       expect(out).toEqual([{ token: '' }, { token: '' }])
     })
@@ -176,7 +142,7 @@ describe('backup', () => {
     it('整份備份裡不含金鑰(這是使用者會看到的承諾)', async () => {
       const backup = await buildBackup({
         appVersion: '0.2.0',
-        settings: { ai: { openaiCompatible: { apiKey: 'sk-真的金鑰' } } }
+        settings: { stt: { cloud: { apiKey: 'sk-真的金鑰' } } }
       })
       expect(serializeBackup(backup)).not.toContain('sk-真的金鑰')
     })
@@ -198,15 +164,15 @@ describe('backup', () => {
         version: BACKUP_VERSION + 1,
         appVersion: '9.9.9',
         exportedAt: new Date().toISOString(),
-        counts: { scripts: 0, sessions: 0, practiceRuns: 0 },
-        data: { scripts: [], sessions: [], practiceRuns: [] },
+        counts: { scripts: 0 },
+        data: { scripts: [] },
         settings: {}
       })
       expect(() => parseBackup(future)).toThrow(/請先更新 App/)
     })
 
     it('data 缺欄位', () => {
-      const broken = JSON.stringify({ format: BACKUP_FORMAT, version: 1, data: { scripts: [] } })
+      const broken = JSON.stringify({ format: BACKUP_FORMAT, version: 1, data: {} })
       expect(() => parseBackup(broken)).toThrow(/缺少資料內容/)
     })
 
@@ -221,56 +187,37 @@ describe('backup', () => {
     })
   })
 
+  describe('舊版備份(帶 sessions / practiceRuns)不該被拒收', () => {
+    it('多出來的舊陣列被忽略,講稿照樣還原', async () => {
+      // 這兩個陣列屬於已經移除的功能(會議紀錄、面試練習)。舊備份檔裡還留著它們,
+      // 而「因為多了一個我不認識的欄位就什麼都不還原」是這個專案記過最多次的
+      // 失敗形狀 —— 資料明明在,使用者卻拿不回來。
+      const legacy = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: 1,
+        appVersion: '0.1.0',
+        exportedAt: new Date().toISOString(),
+        counts: { scripts: 1, sessions: 1, practiceRuns: 1 },
+        data: {
+          scripts: [{ ...SCRIPT, id: undefined }],
+          sessions: [{ title: '產品會議', segments: [] }],
+          practiceRuns: [{ position: '後端工程師' }]
+        },
+        settings: {}
+      })
+
+      const parsed = parseBackup(legacy)
+      const res = await importBackup(parsed)
+      expect(res.counts).toEqual({ scripts: 1 })
+      expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
+    })
+  })
+
   describe('檔名', () => {
     it('帶時間戳,而且是合法的檔名', () => {
       const name = backupFileName(new Date(2026, 8, 30, 14, 32))
       expect(name).toBe('ai-teleprompter-backup-20260930-1432.json')
       expect(name).not.toMatch(/[\\/:*?"<>|]/)
-    })
-  })
-
-  describe('savedAsScriptId 在還原後仍然指向同一份講稿', () => {
-    // 注意:還原會重新發號,所以下面都用「還原後查出來的那筆」,不能用還原前的 key。
-    const roundTrip = async (): Promise<MeetingSession> => {
-      const backup = parseBackup(
-        serializeBackup(await buildBackup({ appVersion: '0.2.0', settings: {} }))
-      )
-      await clearAll()
-      await importBackup(backup)
-      const restored = await db.sessions.toCollection().first()
-      if (!restored) throw new Error('還原後應該要有一場會議')
-      return restored
-    }
-
-    it('id 序列有缺口(使用者刪過講稿)也不會指向別人的稿', async () => {
-      await db.scripts.add({ title: 'A', content: 'a', createdAt: 1, updatedAt: 1 })
-      await db.scripts.add({ title: 'B', content: 'b', createdAt: 2, updatedAt: 2 })
-      const target = (await db.scripts.add({
-        title: 'C',
-        content: 'c',
-        createdAt: 3,
-        updatedAt: 3
-      })) as number
-      await db.scripts.delete(2) // 缺口:舊 id 不連續,重新發號後整批位移
-      await db.sessions.add({ ...SESSION, savedAsScriptId: target })
-
-      const restored = await roundTrip()
-      // 沒做對照表的話,這個 id 會指向另一份稿或一個不存在的 id
-      const ref =
-        restored.savedAsScriptId != null ? await db.scripts.get(restored.savedAsScriptId) : undefined
-      expect(ref?.title).toBe('C')
-    })
-
-    it('備份裡根本沒有那份講稿時,參照清掉(寧可讓按鈕恢復可按)', async () => {
-      await db.sessions.add({ ...SESSION, savedAsScriptId: 3 })
-      const restored = await roundTrip()
-      expect(restored.savedAsScriptId).toBeUndefined()
-    })
-
-    it('本來就沒存成講稿的會議不受影響', async () => {
-      await db.sessions.add({ ...SESSION })
-      const restored = await roundTrip()
-      expect(restored.savedAsScriptId).toBeUndefined()
     })
   })
 })

@@ -103,8 +103,8 @@ function liveWin(): { w: number; h: number; dpr: number } {
 function Row({ k, v }: { k: string; v: string }): JSX.Element {
   return (
     <div className="flex gap-2 text-[10px] leading-relaxed">
-      <span className="w-[70px] shrink-0 text-ink-400">{k}</span>
-      <span className="min-w-0 flex-1 break-all font-mono text-ink-100">{v}</span>
+      <span className="w-[70px] shrink-0 text-studio-400">{k}</span>
+      <span className="min-w-0 flex-1 break-all tabular-nums text-studio-100">{v}</span>
     </div>
   )
 }
@@ -204,17 +204,17 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
       {hudOpen && (
         <div
           id="debug-hud"
-          className="fixed left-1.5 top-1.5 z-[2147483000] max-h-[92vh] w-[330px] overflow-y-auto rounded-lg border border-white/15 bg-black/88 p-2.5 text-ink-100 shadow-2xl"
+          className="fixed left-1.5 top-1.5 z-[2147483000] max-h-[92vh] w-[330px] overflow-y-auto rounded-[14px] border border-studio-rule bg-studio-950/90 p-2.5 text-studio-100 shadow-2xl"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <div className="mb-1.5 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-tally-500" />
             <span className="text-[11px] font-semibold">OVERLAY DEBUG</span>
             <span className="min-w-0 flex-1" />
             <button
               onClick={() => setHudOpen(false)}
               title="關閉除錯 HUD"
-              className="cursor-pointer rounded px-1.5 text-[11px] text-ink-300 hover:bg-white/10 hover:text-white"
+              className="cursor-pointer rounded px-1.5 text-[11px] text-studio-300 hover:bg-white/10 hover:text-white"
             >
               關閉
             </button>
@@ -244,7 +244,7 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
           {data.captureProtected && (
             <button
               onClick={() => void window.api.overlaySetCaptureProtection(false)}
-              className="mt-1.5 w-full cursor-pointer rounded-md border border-amber-450/40 bg-amber-450/15 px-2 py-1 text-[10px] text-amber-450"
+              className="mt-1.5 w-full cursor-pointer rounded-md border border-warn-300/40 bg-warn-500/15 px-2 py-1 text-[10px] text-warn-300"
             >
               擷取保護開啟中:截圖只會拍到背景,點此關閉
             </button>
@@ -258,8 +258,8 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
                 className={cn(
                   'cursor-pointer rounded border px-1.5 py-0.5 text-[10px]',
                   layout[k]
-                    ? 'border-accent-400/50 bg-accent-500/25 text-accent-300'
-                    : 'border-white/15 bg-white/8 text-ink-200'
+                    ? 'border-white/30 bg-white/15 text-white'
+                    : 'border-studio-rule bg-white/8 text-studio-300'
                 )}
               >
                 {k}
@@ -267,12 +267,12 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
             ))}
             <button
               onClick={() => void window.api.overlayHide()}
-              className="cursor-pointer rounded border border-white/15 bg-white/8 px-1.5 py-0.5 text-[10px] text-ink-200"
+              className="cursor-pointer rounded border border-studio-rule bg-white/8 px-1.5 py-0.5 text-[10px] text-studio-300"
             >
               隱藏浮層
             </button>
           </div>
-          <div className="mt-1.5 text-[10px] leading-relaxed text-ink-400">
+          <div className="mt-1.5 text-[10px] leading-relaxed text-studio-400">
             Ctrl+Shift+D 開關。狀態快照供主視窗面板讀取。
           </div>
         </div>

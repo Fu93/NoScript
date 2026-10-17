@@ -2,7 +2,7 @@
  * release-gate.mjs — 「今天可以交了」的單一判定。
  *
  * 為什麼要有這個:
- *   驗證這個專案要跑七個指令,而「我以為我跑過了」是這幾週最貴的失敗模式。
+ *   驗證這個專案要跑十幾個指令,而「我以為我跑過了」是這幾週最貴的失敗模式。
  *   P0-C 那一輪只跑了 audit:states,於是我自己加的 89×17 按鈕漏了三小時,
  *   直到 rim 那一輪把三支都跑齊才被抓到。
  *   換句話說:問題從來不是「不夠嚴謹」,是「指令太多而人會記漏」。
@@ -41,9 +41,51 @@ import { blockingArgs } from '../e2e/manifest.mjs'
 // 掉下來才是訊號 —— 那代表有人刪掉了一個狀態、導航失敗,或報告不再誠實。
 // 新增狀態時請一併把這裡的數字調高,否則新增不會被注意到(這是刻意取捨:
 // 調高門檻會讓「多量了」看起來像失敗)。
+//
+// ⚠️ 2026-10-15 —— 產品範圍縮小了(錄音轉錄 / 面試練習 / AI 助理區 / 準備度卡片
+// / 即時教練 / 「該你說話了」全部移除),所以「列舉到的控制項數」與「量到的
+// 狀態數」天生會下降。
+//
+// 下面 audit:deep / audit:states / audit:journey / audit:effects 的數字全部取自
+// **縮小之前**的實跑,
+// 因此它們現在偏高、會讓閘門紅燈 —— 而那個紅燈的意義是「基線過期了」,不是
+// 「覆蓋率被縮水」。正確做法是從清理後的第一次全綠實跑重新取數,並在這裡寫下
+// 新數字與理由;**不是**把門檻調到剛好能過。audit:ui 的 4 已經是新數字。
+//
+// ✅ 2026-10-17 —— 那一輪重新取數做了。規則:只有能「指名它當初在數哪一塊已移除
+// 的範圍」的下限才下降;指不出來的就原封不動、讓閘門繼續紅。問題數門檻一律不碰
+// (永遠是 0),也沒有任何一步被停用或降級成 advisory。
+//
+// 量法不是「把門檻調到剛好能過」,而是在**同一台機器、同一份 App**上跑兩版稽核
+// 腳本(HEAD 版 = 縮小前 / 現行版),把「舊腳本今天還到得了什麼」量出來:
+//
+//   audit:deep   HEAD 32 measured / 16 unreached + 1 規則紅 · 現行 34 measured / 0
+//                舊腳本今天到不了、而且**永遠**到不了的 13 個狀態:
+//                  1180×780 與 960×640 的 record / practice / record-expanded(6)
+//                  overlay/{expanded,lens}@transient-{turn,coaching,panic}(6)—— 即時教練 / 該你說話了 / panic
+//                  overlay/expanded@pace(1)—— 教練提示 + 讀數版面的相對位置
+//                舊腳本多的那一筆紅是 `overlay-pill-not-capsule`,規則已經改名成
+//                `overlay-pill-is-capsule`(藥丸的幾何也從 capsule 換成 cue-plate)。
+//   audit:states HEAD 59 measured / 22 unreached · 現行 47 measured / 0
+//                11 個狀態 × 2 尺寸在今天的 App 上到不了:data-record / data-practice、
+//                keyboard-record / keyboard-practice、dialog-delete-session / -practice、
+//                branch-record-* ×4、branch-practice-* ×3 —— 全部在已移除的兩頁上。
+//   audit:effects 登記表 172 → 118 筆(git diff 逐筆:移除 57 / 新增 3,3 筆是總覽頁
+//                三顆快速上手步驟;57 筆全落在已移除的功能區:settings 15、record 15、
+//                practice 14、overlay 7、dashboard 2、onboarding 2、nav 2);
+//                豁免 27 → 21(去掉的 6 筆都掛在移除的控制項上)。
+//
+// 新的下限 = 當輪實跑的量測最大值,不是打折後的安全值:兩支稽核的 skipped 都是 0,
+// 也就是「宣告的狀態全部量到了」—— 哪天少了一個狀態、或某個狀態再也到不了,它就會紅。
+// 舊腳本的報告留在 docs/audit/tmp-head-*/ 當證據(它不進閘門,純粹是可複查的原始檔)。
 // ---------------------------------------------------------------------------
 const BASELINE = {
-  'audit:ui': { file: 'docs/audit/report.json', minStates: 6 },
+  // 6 → 4(2026-10-15):這支稽核的頁面清單裡還留著 record(錄音轉錄)與
+  // practice(面試練習)兩個已經移除的頁面,於是**每一次**稽核都會多兩筆
+  // state-unreached(「導覽沒有生效:控制項未註冊」)。那不是新的缺陷,
+  // 是量測層在說「有兩頁沒被量到」—— 而那兩頁已經不存在了。
+  // 清單修成四頁之後實跑:4 狀態、0 問題、0 unreached。
+  'audit:ui': { file: 'docs/audit/report.json', minStates: 4 },
   // 40 → 42(2026-10-02):貼鏡形態原本只量了 panic 一種暫態。turn-yield 與 coaching
   // 這兩條路徑都發生在 640×170 這個會被裁掉的視窗裡(turn-yield 會讓底部預讀行收起、
   // coaching 是這一版才補上的),沒有狀態就是沒量過。此輪決定:接受 42。
@@ -53,8 +95,14 @@ const BASELINE = {
   // chip 必須整個在視窗內,而且與工具列的矩形不得重疊 —— 拖到展開態最小高度
   // (280x40)時,持續讀數會永久蓋住工具列(實測重疊 24px,已修:規則在
   // shared/overlayShapes.ts 的 paceReadoutFits)。
-  'audit:deep': { file: 'docs/audit/deep/report.json', minStates: 43 },
-  'audit:states': { file: 'docs/audit/states/report.json', minStates: 48 },
+  // 43 → 34(2026-10-17,見上面那一輪):43 數的是 13 個已移除狀態
+  // (record / practice 兩頁 ×2 尺寸 = 6、即時教練與「該你說話了」暫態 ×2 形態 = 6、
+  // pace 讀數佈面 = 1)。今天實量 34,且與新規則替代的兩格(cue-plate / statusbar)一起算在內。
+  'audit:deep': { file: 'docs/audit/deep/report.json', minStates: 34 },
+  // 48 → 47(2026-10-17):48 數的是 6 頁時代的狀態集;record / practice 兩頁的
+  // data / keyboard / 刪除對話框 / branch 狀態今天全部到不了(舊腳本實量:59 measured
+  // 但 22 unreached)。47 = 現行狀態清單今天量到的最大值,skipped 0。
+  'audit:states': { file: 'docs/audit/states/report.json', minStates: 47 },
   'audit:edge': { file: 'docs/audit/edge/report.json', minStates: 9, kind: 'combos' },
   'audit:journey': { file: 'docs/audit/journey/report.json', minStates: 8 },
   /**
@@ -75,13 +123,20 @@ const BASELINE = {
     // 「登記了但從沒出現」);第二輪新增 update/banner(更新橫幅靠稽核橋
     // update.downloaded 排出來,否則這兩顆鈕永遠不被列舉),「稍後」補探針。
     // 每個數字都取自當輪實跑(149 狀態 / 150 控制項 / 147 works / 27 豁免),而非估算。
-    minStates: 149,
+    //
+    // 149 / 147 / 150 → 105 / 105 / 111(2026-10-17):三個數字數的都是同一件事 ——
+    // 登記表(172 筆)在縮小後剩 118 筆,而列舉到的實例是 111 顆(逐筆差異見上面
+    // 那一輪的說明:移除 57 / 新增 3,全部落在已移除的功能區)。現行報告的對帳
+    // 仍是 111 / 111 / 0 / 0 / 0。
+    minStates: 105,
     // 143 → 146 → 147:works 是「真的觀察到效果並附上證據來源」的控制項數。
     // 兩輪各 +1:calibration 的「跳過語速量測」(沒有量測也能進 step 2,是
     // 沒有麥克風/權限被拒者的出口;「再測一次」同批)與更新橫幅的「稍後」。
-    minWorks: 147,
+    // 147 → 105(2026-10-17):works 與列舉到的實例同進同出(105 = 每一顆都有結論)。
+    minWorks: 105,
     // 145 → 148 → 150:與狀態數同步增長,差距拉大就是真的縮水了。
-    minControls: 150,
+    // 150 → 111(2026-10-17):現行列舉到的控制項實例就是 111 顆。
+    minControls: 111,
     // 25 → 26 → 27(2026-10-03 兩輪,各 +1,理由都記在這裡):
     //   hotkeys|id:hotkey-conflict —— 只在真的有全域熱鍵被**其他程式**占用時
     //     才渲染,headless 無法在不「自己占用自己熱鍵」的前提下重現;
@@ -90,7 +145,10 @@ const BASELINE = {
     //     視窗本身(DESTRUCTIVE_WINDOW 家族);「橫幅會出現、而且在非設定頁」
     //     由 update-dismiss 那條一起量(橫幅沒渲染時那顆鈕按不到,同一個失效)。
     // 下一位要再 +1 時,必須在這裡寫下同樣等級的理由。
-    maxExempt: 27
+    // 27 → 21(2026-10-17):少掉的 6 筆全部落在已移除的功能區(準備度卡片的複製/忽略、
+    // 錄音轉錄的系統音訊 / 匯出 / 啟動中、面試練習的朗讀題目、即時教練與「該你說話了」
+    // 的兩顆)— 與上面那 57 筆移除清單對應。豁免只能持平或下降,所以它跟著下修到實量值。
+    maxExempt: 21
   }
 }
 

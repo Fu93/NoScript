@@ -45,11 +45,13 @@ await main.waitForTimeout(600)
 
 // 1-5: 主視窗各頁
 await main.screenshot({ path: `${OUT}/01-dashboard.png` })
+// 側欄現在只有四頁(錄音轉錄與面試練習已整條移除),這裡因此少了兩個標籤。
+// 編號 05 空著:後面的浮層截圖(06-11)是既有的檔名,不動它們才不會讓既有
+// 文件裡的引用失效;空一格比錯位好認。
 const nav = [
   ['提詞講稿', '02-scripts'],
-  ['錄音轉錄', '03-record'],
-  ['面試練習', '04-practice'],
-  ['設定', '05-settings']
+  ['個人化校準', '03-calibration'],
+  ['設定', '04-settings']
 ]
 for (const [label, name] of nav) {
   await main.click(`aside button:has-text("${label}")`)

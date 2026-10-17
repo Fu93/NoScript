@@ -39,7 +39,7 @@ export interface DataTrustPanelProps {
 
 export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.Element | null {
   const settings = useSettings((s) => s.settings)
-  const [keys, setKeys] = useState({ stt: false, ai: false, ready: false })
+  const [keys, setKeys] = useState({ stt: false, ready: false })
 
   /**
    * 金鑰狀態要問安全儲存,不是讀 settings。
@@ -53,14 +53,13 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
       const k = await window.api?.keysGet?.()
       setKeys({
         stt: !!k?.sttApiKey || !!settings?.stt?.cloud?.apiKey,
-        ai: !!k?.apiKey || !!settings?.ai?.openaiCompatible?.apiKey,
         ready: true
       })
     } catch {
       // 讀不到不算錯:兩項都當未填,面板會多問一次,不會少問。
-      setKeys({ stt: false, ai: false, ready: true })
+      setKeys({ stt: false, ready: true })
     }
-  }, [settings?.stt?.cloud?.apiKey, settings?.ai?.openaiCompatible?.apiKey])
+  }, [settings?.stt?.cloud?.apiKey])
 
   useEffect(() => {
     void refresh()
@@ -72,15 +71,15 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
   if (!settings || !keys.ready) return null
   const rows: TrustRow[] = buildDataTrust({
     settings,
-    secureStoreHasSttKey: keys.stt,
-    secureStoreHasAiKey: keys.ai
+    secureStoreHasSttKey: keys.stt
   })
   const external = hasExternalTransfer(rows)
 
   if (variant === 'summary') {
     return (
       <div data-trust="summary" className="flex items-center gap-2 text-[11px] text-ink-400">
-        <span className={cn('shrink-0', external ? 'text-amber-400' : 'text-emerald-400')}>
+        {/* 這一格是文字,不是圖示,所以要 -600 階:紙面上的 -500 階只有 3.9–4.2:1。 */}
+        <span className={cn('shrink-0', external ? 'text-warn-600' : 'text-ok-600')}>
           {external ? '部分內容會離開這台電腦' : '所有資料都留在這台電腦'}
         </span>
         <span>· 到設定頁看詳細清單</span>
@@ -95,13 +94,13 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
       <div
         className={cn(
           'mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed',
-          external ? 'bg-amber-400/10 text-amber-200' : 'bg-emerald-500/10 text-emerald-300'
+          external ? 'bg-warn-100 text-warn-600' : 'bg-ok-100 text-ok-600'
         )}
       >
         {external ? <Cloud size={13} className="mt-0.5 shrink-0" /> : <HardDrive size={13} className="mt-0.5 shrink-0" />}
         <span>
           {external
-            ? '有部分內容會送到你設定的外部服務。逐字稿與講稿本身仍然只留在這台電腦。'
+            ? '有部分內容會送到你設定的外部服務（雲端辨識會收到音訊）。講稿與偏好設定仍然只留在這台電腦。'
             : '所有內容都留在這台電腦。這個 App 不會把你的對話或講稿送到任何地方。'}
         </span>
       </div>
@@ -113,16 +112,16 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
             <li
               key={row.id}
               data-trust-row={row.id}
-              className="flex items-start gap-2.5 rounded-lg bg-black/20 px-3 py-2"
+              className="flex items-start gap-2.5 rounded-lg bg-ink-950 px-3 py-2"
             >
-              <Icon size={13} className={cn('mt-0.5 shrink-0', row.warn ? 'text-amber-400' : 'text-ink-400')} />
+              <Icon size={13} className={cn('mt-0.5 shrink-0', row.warn ? 'text-warn-500' : 'text-ink-400')} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs text-ink-100">{row.what}</span>
                   <span
                     className={cn(
                       'shrink-0 rounded px-1.5 py-0.5 text-[10px]',
-                      row.warn ? 'bg-amber-400/15 text-amber-300' : 'bg-ink-800 text-ink-400'
+                      row.warn ? 'bg-warn-100 text-warn-600' : 'bg-ink-800 text-ink-300'
                     )}
                   >
                     {KIND_LABEL[row.kind]}
@@ -136,7 +135,7 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
       </ul>
 
       <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
-        這一張表是根據你**目前的設定**算出來的。改設定之後它會跟著變 —— 例如把語音辨識從本地改成雲端,
+        這一張表是根據你<strong className="font-semibold text-ink-300">目前的設定</strong>算出來的。改設定之後它會跟著變 —— 例如把語音辨識從本地改成雲端,
         就會多出一列寫著音訊會送到哪裡。
       </p>
     </div>

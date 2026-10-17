@@ -64,13 +64,7 @@ describe('事件名一對一(P1-9,來源合約)', () => {
     expect(countOf(readRel('components/BackupSection.tsx'), /'backup_failed'/g)).toBe(3)
   })
 
-  it('五個被誤用的呼叫端各自換成一對一的名字', () => {
-    const record = readRel('pages/Record.tsx')
-    expect(countOf(record, /event: 'storage_write_failed'/g), '講稿儲存失敗').toBe(1)
-    expect(countOf(record, /event: 'export_failed'/g), '匯出失敗').toBe(1)
-    expect(countOf(record, /event: 'clipboard_failed'/g), '複製行動清單失敗').toBe(1)
-
-    expect(countOf(readRel('pages/Practice.tsx'), /event: 'storage_write_failed'/g), '練習紀錄儲存失敗').toBe(1)
+  it('複製診斷報告的呼叫端仍是一對一的名字', () => {
     expect(
       countOf(readRel('pages/SettingsPage.tsx'), /event: 'diagnostics_report_failed'/g),
       '複製診斷報告失敗'

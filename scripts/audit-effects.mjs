@@ -6,7 +6,7 @@
  *   「這個東西夠不夠好、有沒有到達、能不能走通」—— 沒有一支問過
  *   「**按下去之後,系統裡真的變了東西嗎**」。
  *
- *   這個差別不是吹毛求疵。實例:「開始提詞」有六個測試會點它,
+ *   這個差別不是吹毛求疵。實例:「開始提詞」被好幾個測試點過,
  *   沒有任何一個比對浮層收到的內容;「刪除講稿」只量過確認對話框有沒有出現。
  *   **按鈕存在、按鈕漂亮、按鈕甚至「有回饋」,都和使用者得到一個空浮層
  *   對講整場會議是同一件事。** 那是外觀斷言,不是功能斷言。
@@ -49,7 +49,6 @@ import {
   CONTROLS,
   ENUMERATE,
   EVIDENCE,
-  EXEMPT_CATEGORY,
   STATES,
   baseKey,
   buildRegistry,
@@ -58,7 +57,10 @@ import {
   normalizeTitle
 } from './lib/effect-inventory.mjs'
 import { audioFixtureStatus, fakeMediaArgs, fakeMediaSummary } from './lib/fake-media.mjs'
-import { startMockLlm, startMockStt } from './lib/mock-services.mjs'
+// 只有 startMockStt。這一支曾經也要 startMockLlm —— 面試練習的出題/評分與
+// AI 摘要走 LLM,需要一個假的 OpenAI 相容端點。那兩條路徑都已經不在產品裡,
+// 所以 mock LLM 連同它的斷言(「請求真的有送出」)一起離開這一輪。
+import { startMockStt } from './lib/mock-services.mjs'
 
 // 隔離必須在 electron.launch **之前**設定,子程序才會繼承(理由見 audit-journey.mjs)。
 process.env.AI_TP_E2E = '1'
@@ -320,11 +322,13 @@ async function launch() {
  * 「使用者走這條路有沒有效果」—— 走橋就繞過了真實的點擊路徑,
  * 等於把上一輪抓到的「按鈕存在但路徑不存在」又放回去一次。
  */
+/**
+ * 側欄標籤 → PageId。**必須與 App.tsx 的 NAV 陣列逐項相同**:這裡多一個,
+ * gotoViaSidebar 就會找不到那個按鈕;少一個,側欄上那一頁就永遠沒有導航探針。
+ */
 const NAV_PAGE = {
   總覽: 'dashboard',
   提詞講稿: 'scripts',
-  錄音轉錄: 'record',
-  面試練習: 'practice',
   個人化校準: 'calibration',
   設定: 'settings'
 }
@@ -542,12 +546,12 @@ const waitSetting = async (main, path, want, timeoutMs = 5_000) => {
  *
  * 為什麼不能用「再點一次」當還原:那只在「下一次點擊真的會翻轉」時才等於還原。
  * 開關的實際狀態若已經不是你預期的那個(被前面的步驟改掉了、或 UI 換了形態),
- * 再點一次是把它推得更歪。這支稽核真的踩過:設定頁的 `AI 即時救援` 被留在
- * false,後面練習頁的 AI 教練反饋就永遠等不到,於是三顆按鈕被報成壞掉 ——
- * **量測端自己弄壞狀態,再把後後果記在產品帳上。**
+ * 再點一次是把它推得更歪。這支稽核真的踩過:一個被留在 false 的開關讓後面
+ * 的探針永遠等不到狀態,於是三顆按鈕被報成壞掉 ——
+ * **量測端自己弄壞狀態,再把後果記在產品帳上。**
  *
  * 這裡刻意**只送葉節點的值**,不把整棵子樹複製回去:main 端是 deepMerge,
- * 所以 `{ scenario: { aiModeEnabled: before } }` 只動那一個欄位。
+ * 所以 `{ overlay: { mirror: before } }` 只動那一個欄位。
  * (先前那版把「目前的值」複製回去,等於什麼都沒還原 —— 這種錯誤不會報錯,
  *  只會讓後面的人類看不懂為什麼狀態沒有回到原點。)
  */
@@ -559,35 +563,7 @@ const writeSetting = async (main, path, value) => {
   return waitSetting(main, path, value)
 }
 
-/**
- * 把 AI 指向本機 mock LLM，並**讀回來確認**。
- *
- * 為什麼需要這個，而不是只在 main_() 開頭設一次:
- *   設定頁的步驟會為了驗「供應商切換」把 provider 來回切。於是跑到後面的
- *   面試練習時，provider 已經不是開頭設的那個 —— 而 openai-compatible 分支
- *   打的是 /v1/chat/completions、吃 {choices:[…]}；Ollama 分支打 /api/chat、
- *   吃 {message:{content}}。**同一台 mock 回傳 Ollama 形狀，結果解析失敗。**
- *   症狀是「按了開始練習但進不了 run 階段」—— 看起來像產品壞了，實際上是
- *   量測端自己的狀態被自己前面的步驟改掉了。
- *
- *   而「設了但沒讀回來確認」正是我這個專案被教訓過最多次的錯誤:用
- *   `?.()` 或「沒有丟錯」當成「成功了」。這裡一律讀回來比對。
- *
- * 回傳 true/false；false 代表前置條件不具備，那一步的探針應該 unreachable
- * 而不是 dead —— 兩者的差別是「產品壞了」和「我沒準備好」。
- */
-async function ensureAiOnMock(main, llm) {
-  const got = await main.evaluate(async (url) => {
-    await window.api.setSettings({ ai: { provider: 'ollama', ollama: { baseUrl: url, model: 'mock-qwen' } } })
-    const s = await window.api.getSettings()
-    return { provider: s?.ai?.provider, baseUrl: s?.ai?.ollama?.baseUrl }
-  }, llm.origin)
-  const ok = got.provider === 'ollama' && got.baseUrl === llm.origin
-  if (!ok) report.note('⚠️ AI mock 前置條件未備妥', got)
-  return ok
-}
-
-/** 同上，為雲端 STT。回傳引擎與 baseUrl 真的被設成 mock。 */
+/** 為雲端 STT：把引擎與 baseUrl 真的設成 mock，並讀回來確認。 */
 async function ensureSttOnMock(main, stt) {
   const want = `${stt.origin}/v1`
   const got = await main.evaluate(async (url) => {
@@ -602,7 +578,7 @@ async function ensureSttOnMock(main, stt) {
   return ok
 }
 
-// ─────────────────────── 1. 導航:六個側欄項目 ───────────────────────
+// ─────────────────────── 1. 導航:四個側欄項目 ───────────────────────
 
 /**
  * 每個側欄項目按下去,hash 必須真的換掉,而且 main 的內容必須跟上一頁不同。
@@ -612,16 +588,19 @@ async function ensureSttOnMock(main, stt) {
  * 而只查 hash 的稽核會回報通過。內容相同則是拿到了空殼頁。
  */
 async function stepNavigation(main) {
-  console.log('步驟 1：六個側欄項目…')
+  console.log('步驟 1：四個側欄項目…')
   const PAGES = [
     // h1 是「頁面真的重繪了」的證據(不是空白殼)。這一步跑在**全新的空 profile**上
-    // (AI_TP_E2E=1 每次都是新的暫存目錄),所以總覽走的是零資料分支 ——
-    // 第四輪 P1-1 修好之後就是「歡迎開始使用」而不是無條件的「歡迎回來」。
-    // 別把它改回「歡迎回來」:那等於要求這個缺陷回來。
-    { label: '總覽', hash: 'dashboard', h1: '歡迎開始使用' },
+    // (AI_TP_E2E=1 每次都是新的暫存目錄),所以總覽走的是零資料分支。
+    //
+    // ⚠️ 這一格原本寫死 h1=「歡迎開始使用」,而 Dashboard.tsx 的 <h1> 是「總覽」
+    //    (與側欄標籤同一個字)。那是上一版把「零資料問候」放進 h1 之後留下的
+    //    期望值:標題後來改回頁面名稱,探針卻還在等那句問候 —— 於是每一次
+    //    稽核都說「頁面標題錯了」,而畫面本身是對的。
+    //    零資料這件事現在由**副標**表達(「還沒有講稿。先載入範例稿…」),所以
+    //    由 expectText 驗它;h1 只負責驗「頁面有標題、而且重繪了」。
+    { label: '總覽', hash: 'dashboard', h1: '總覽', expectText: '還沒有講稿' },
     { label: '提詞講稿', hash: 'scripts', h1: null },
-    { label: '錄音轉錄', hash: 'record', h1: '錄音轉錄' },
-    { label: '面試練習', hash: 'practice', h1: '面試練習' },
     { label: '個人化校準', hash: 'calibration', h1: '個人化校準' },
     { label: '設定', hash: 'settings', h1: '設定' }
   ]
@@ -652,6 +631,13 @@ async function stepNavigation(main) {
       pr.dead(`hash 正確但頁面標題是「${h1}」,預期「${p.h1}」`)
       continue
     }
+    // 零資料分支的證據:標題回來之後,「這是最一次都沒有的狀態」只能看副標。
+    if (p.expectText && !text.includes(p.expectText)) {
+      pr.dead(
+        `hash 正確但頁面沒有說「${p.expectText}」—— 零資料分支沒有渲染(內容前 90 字=「${text.slice(0, 90)}」)`
+      )
+      continue
+    }
     // 證據是「另一個容器」(main)的內容,不是被點的那顆側欄鈕。
     pr.works(`hash=${hash} 標題=${h1 || '(此頁無 h1)'} 內容 ${text.length} 字`, EVIDENCE.DOM)
     prevText = text
@@ -675,7 +661,7 @@ async function stepNavigation(main) {
  *   - 下拉(select,無 debounce)
  *   - 按鈕群(單一切換)
  *   - 開關(role=switch)
- * 只驗其中一種,另外兩種掛掉完全不會被發現。
+ * 只驗其中一種,其他幾種掛掉完全不會被發現。
  */
 async function stepSettings(main) {
   console.log('步驟 2：設定頁逐欄驗效果…')
@@ -690,26 +676,6 @@ async function stepSettings(main) {
     select: (label) => key('settings', 'select', label),
     button: (label) => key('settings', 'button', label),
     id: (v) => idKey('settings', v)
-  }
-
-  /** 文字欄位:逐字輸入 → 等 debounce → 從資料層讀回來。 */
-  const textField = async (controlKey, aria, path, value, waitMs = 900) => {
-    const p = probe(controlKey, '設定')
-    const before = await readSetting(main, path)
-    const el = main.locator(`input[aria-label="${aria}"]`).first()
-    if (!(await el.isVisible().catch(() => false))) {
-      p.unreachable(`找不到可見的 input[aria-label="${aria}"]`)
-      return
-    }
-    await el.click()
-    await el.fill(String(value))
-    await sleep(waitMs)
-    const after = await readSetting(main, path)
-    if (after === value) {
-      p.works(`${path}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`, EVIDENCE.DATA)
-    } else {
-      p.dead(`改了 ${aria} 之後資料層的 ${path} 是 ${JSON.stringify(after)},預期 ${JSON.stringify(value)}(原本是 ${JSON.stringify(before)})`)
-    }
   }
 
   /**
@@ -760,152 +726,51 @@ async function stepSettings(main) {
    * 報出「aria 翻了但資料沒翻」的**假缺陷**。開關探針必須按文字找。
    */
 
-  /** 按鈕群:按下去必須讓資料層換成該按鈕的值。 */
-  const buttonGroup = async (controlKey, label, path, expected) => {
-    const p = probe(controlKey, '設定')
-    const before = await readSetting(main, path)
-    const hit = await main.evaluate((l) => {
-      const b = [...document.querySelectorAll('main button')].find((x) =>
-        x.textContent?.trim().startsWith(l)
-      )
-      if (!b) return false
-      b.click()
-      return true
-    }, label)
-    if (!hit) {
-      p.unreachable(`main 裡找不到文字開頭是「${label}」的按鈕`)
-      return
-    }
-    await sleep(800)
-    const after = await readSetting(main, path)
-    if (after === expected) p.works(`${path}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`, EVIDENCE.DATA)
-    else p.dead(`按「${label}」之後 ${path} 是 ${JSON.stringify(after)},預期 ${JSON.stringify(expected)}(原本 ${JSON.stringify(before)})`)
-  }
-
-  // 文字欄位(有 debounce)。Ollama 位址在預設 provider 下就渲染。
-  await textField(K.text('Ollama 位址'), 'Ollama 位址', 'ai.ollama.baseUrl', 'http://localhost:19999')
+  // 這裡原本有一條「Ollama 位址」文字欄位的探針(逐字輸入 → 等 debounce → 讀回)。
+  // 那個欄位住在已經移除的「AI 助理」區,所以連它的 helper(`textField`)一起
+  // 拿掉了 —— 辨識引擎的三個雲端欄位現在由 stepSettingsExtra 的 idField 逐欄驗。
 
   // 下拉(無 debounce)。熱鍵欄位**也是 select 不是 input** —— 我第一版用
   // input[aria-label="播放 / 暫停"] 去找,量到「欄位不存在」,差點誤判成
   // 「熱鍵設定整個不見了」。那是量測端的元素型別錯誤,不是產品缺陷。
   // 目標值必須跟預設不同,否則「沒變」會被誤判成通過。
-  // 六個熱鍵下拉。*每一欄都要各驗一次* —— 它們共用一個 update 路徑,
-  // 但共用的路徑若把參數寫死(例如都寫成 playPause),只有一欄會看得出來。
+  // 五個熱鍵下拉 + 兩個辨識下拉。*每一欄都要各驗一次* —— 它們共用一個
+  // update 路徑,但共用的路徑若把參數寫死(例如都寫成 playPause),
+  // 只有一欄會看得出來。
   await selectField(K.select('顯示 / 隱藏浮層'), '顯示 / 隱藏浮層', 'hotkeys.toggleOverlay')
   await selectField(K.select('隱藏浮層'), '隱藏浮層', 'hotkeys.hideOverlay')
-  await selectField(K.select('Panic 救援'), 'Panic 救援', 'hotkeys.panicRescue')
   await selectField(K.select('播放 / 暫停'), '播放 / 暫停', 'hotkeys.playPause')
   await selectField(K.select('加快語速'), '加快語速', 'hotkeys.speedUp')
   await selectField(K.select('減慢語速'), '減慢語速', 'hotkeys.speedDown')
   await selectField(K.select('語言'), '語言', 'stt.language')
   await selectField(K.select('本地模型'), '本地模型', 'stt.localModel')
 
-  // 按鈕群(單一切換)。這幾族都有 data-effect-id(名稱由状態決定或很長),key 用 id。
-  await buttonGroup(K.id('provider'), 'OpenAI 相容 API', 'ai.provider', 'openai-compatible')
-  await buttonGroup(K.id('provider'), 'Ollama（本地免費）', 'ai.provider', 'ollama')
-  await buttonGroup(K.id('panic-mode'), '會議中斷', 'scenario.panicMode', 'meeting')
-  await buttonGroup(K.id('panic-mode'), '面試被問倒', 'scenario.panicMode', 'interview')
-
-  // 場景情境:按到「換掉現值」為止。
-  // **不能只按第一顆** —— 預設的 activeScene 就是 interview,而按鈕順序不保證
-  // 第一顆是別的場景。按到「本來就選中的那顆」時資料層當然不變,會被誤判成
-  // 「按了沒反應」。所以逐顆試,直到真的換掉。
-  const SCENE_RE = /風險\s*(low|medium|high)/
-  const sceneBefore = await readSetting(main, 'scenario.activeScene')
-  // 情境按鈕是 sceneList() 非同步回來之後才 render 的。
-  // 只查一次會在它還沒到時得到 0,於是報告說「前置條件未備妥」——
-  // 而那其實只是我早到了 200ms。**量測端自己的時序問題,不是產品的。**
-  let sceneCount = 0
-  for (let i = 0; i < 30 && sceneCount === 0; i++) {
-    sceneCount = await main.evaluate(
-      (re) =>
-        [...document.querySelectorAll('main button')].filter((b) =>
-          new RegExp(re).test(b.getAttribute('title') || '')
-        ).length,
-      SCENE_RE.source
-    )
-    if (sceneCount === 0) await sleep(200)
-  }
-  const sceneProbe = probe(K.id('scene'), '設定')
-  if (sceneCount < 1) {
-    sceneProbe.unreachable(`只找到 ${sceneCount} 個情境按鈕`)
-  } else {
-    let sceneAfter = sceneBefore
-    for (let i = 0; i < sceneCount && sceneAfter === sceneBefore; i++) {
-      await main.evaluate(
-        ([re, idx]) => {
-          const r = new RegExp(re)
-          const list = [...document.querySelectorAll('main button')].filter((b) =>
-            r.test(b.getAttribute('title') || '')
-          )
-          list[idx]?.click()
-        },
-        [SCENE_RE.source, i]
-      )
-      await sleep(700)
-      sceneAfter = await readSetting(main, 'scenario.activeScene')
-    }
-    if (sceneAfter !== sceneBefore) {
-      sceneProbe.works(`${sceneCount} 個可選,activeScene: ${sceneBefore} → ${sceneAfter}`, EVIDENCE.DATA)
-    } else {
-      sceneProbe.dead(
-        `依序按過全部 ${sceneCount} 個情境按鈕,activeScene 還是 ${JSON.stringify(sceneBefore)}`
-      )
-    }
-  }
-
-  // 開關:8 個 role=switch 的逐個驗證在 stepSettingsExtra(它們共用 data-effect-id=switch)。
-
-  // 這一條是本專案修過的真缺陷,釘在這裡當回歸:
-  // API Key 曾經「onChange 只更新本地 state、onBlur 才存」,而同一頁其他欄位
-  // 都是 onChange 立刻存。使用者打完直接關視窗 → 金鑰整個遺失,沒有任何提示。
-  // 這裡刻意**逐字輸入、不點任何東西、不 blur**,只看資料層有沒有收到。
+  // 按鈕群(單一切換)。四族原本都在這裡驗:AI 供應商(provider)、
+  // Panic framing(panic-mode)、場景情境(scene)。三族都住在已經移除的
+  // 「AI 助理」區,連 buttonGroup 這個 helper 也一起拿掉了。
   //
-  // 金鑰欄位只在 openai-compatible 分支渲染,而上面的供應商測試最後把
-  // 分支切回了 ollama —— 所以這裡自己切過去再切回來。
-  // (第一版沒切,直接記成「無法驗證」:那不是誠實,是我忘了準備前置條件。)
-  await buttonGroup(K.id('provider'), 'OpenAI 相容 API', 'ai.provider', 'openai-compatible')
-  const keyProbe = probe(K.text('API Key'), '設定')
-  // **用 data-effect-id 定位，不要用 aria-label + .first()。**
-  // 這一頁有兩個可及名稱完全相同的「API Key」（雲端辨識一組、AI 助理一組），
-  // .first() 拿到的是前一個 → 填進辨識的金鑰、斷言 AI 的金鑰 → apiKey 永遠 null。
-  // 這個檔案裡 SettingsPage 已經把這件事寫在註解上了,而探針還是踩了。
-  const keyField = main.locator('input[data-effect-id="ai-api-key"]').first()
-  // 切換供應商之後欄位是下一個 render 才出現的。只查一次會得到
-  // 「沒有渲染」而實際上只是早到了 200ms —— 報告會把它記成未驗,
-  // 而實際上它每次都跑得通(連續兩次實跑:一次綠一次未驗)。
-  let keyVisible = false
-  for (let i = 0; i < 25 && !keyVisible; i++) {
-    keyVisible = await keyField.isVisible().catch(() => false)
-    if (!keyVisible) await sleep(200)
-  }
-  if (!keyVisible) {
-    keyProbe.unreachable('供應商已切到 openai-compatible,但 AI 的 API Key 欄位沒有渲染')
-  } else {
-    // **先清空再逐字輸入。** type() 是「在游標處插入」,不清空的話會接在
-    // 現有值後面 —— 而這個欄位在金鑰還沒存過時會先用 settings 裡的值當預設值
-    // 顯示出來,於是打出來變成「舊值+新值」。
-    // 這個錯誤有個很好的副作用:它把拼接後的字串送到了 mock STT 的
-    // Authorization 標頭裡(Bearer mock-keysk-audit-effects),我因此才發現它。
-    const before = await keyField.inputValue()
-    await keyField.click()
-    await keyField.fill('')
-    await keyField.type('sk-audit-effects', { delay: 10 })
-    await sleep(1400) // 等 debounce(600ms)
-    const got = await main.evaluate(async () => (await window.api.keysGet?.()) ?? null)
-    if (got?.apiKey === 'sk-audit-effects') {
-      keyProbe.works(`打完未 blur,資料層已收到(這是修過的缺陷);原欄位值=${JSON.stringify(before)}`, EVIDENCE.DATA)
-    } else {
-      keyProbe.dead(
-        `打完金鑰且沒有 blur,資料層的 apiKey 是 ${JSON.stringify(got?.apiKey ?? null)}` +
-          `（sttApiKey=${JSON.stringify(got?.sttApiKey ?? null)}）—— 使用者關掉視窗就會遺失`
-      )
-    }
-  }
+  // 它留下的那一課還在,而且不只適用於這裡:場景那一段的註解寫著
+  // 「**不能只按第一顆** —— 預設值就是 interview,而按鈕順序不保證第一顆
+  // 是別的場景。按到本來就選中的那顆時資料層當然不變,會被誤判成
+  // 「按了沒反應」」(所以它逐顆試到真的換掉為止),
+  // 以及「情境按鈕是非同步回來之後才 render 的,只查一次會得到 0 而報
+  // 「前置條件未備妥」—— 那只是量測端早到了 200ms」。
+  // 現存這一頁的按鈕群是 `stt-engine` 與顯示模式,它們同樣按 id 認人。
 
-  // 頁首的區塊目錄(九顆 chip,共用 data-effect-id=settings-toc)。
+  // 開關:role=switch 的逐個驗證在 stepSettingsExtra(它們共用 data-effect-id=switch)。
+
+  // 這裡原本還有一條「打完金鑰不必 blur 就落盤」的回歸探針(AI 助理的 API Key)。
+  // 那一區已經移除,而它守的那個真缺陷仍然由 stepSettingsExtra 的金鑰迴圈守著
+  // (stt-api-key 走同一條 onChange → debounce 落盤的路徑)。
+  // 那段註解值得留著,因為它的兩個教訓不是關於那個欄位的:
+  //   1. 同一頁有兩個可及名稱完全相同的「API Key」時,一定要用 data-effect-id
+  //      定位 —— 用 `.first()` 會填進前一欄、斷言後一欄,而金鑰永遠是 null。
+  //   2. 切分支之後欄位是下一個 render 才出現的,只查一次會得到「沒有渲染」,
+  //      而實際上只是量測端早到了 200ms(報告會把它記成未驗)。
+
+  // 頁首的區塊目錄(七顆 chip,共用 data-effect-id=settings-toc)。
   //
-  // 這一頁是九個區塊的單一長捲頁,而那條目錄是唯一的索引 —— 按下去必須真的捲,
+  // 這一頁是七個區塊的單一長捲頁,而那條目錄是唯一的索引 —— 按下去必須真的捲,
   // 否則使用者以為自己在用索引,實際上站在原地。效果不讀 chip 自己的 class
   // (那是 UI 的自我宣稱),而是讀 main 的 scrollTop:畫面上真的動了。
   //
@@ -1231,10 +1096,11 @@ async function stepUpdateBanner(main) {
  * 依**收斂後的 title** 找控制項。
  *
  * 為什麼不能再用 `startsWith(prefix)`:
- *   浮層有兩顆鈕的 title 是「關閉(快捷鍵)」與「關閉「該你說話了」提示」。
- *   字首比對會把後者當成前者,於是探針點的是「切換提示」、斷言的是「浮層
- *   收起來了沒」—— 量到的「按了關閉但浮層還在」是一個**量測錯誤被記成
- *   產品缺陷**。收斂規則(normalizeTitle)與列舉端完全同一份,兩邊不會漂移。
+ *   浮層的 title 帶著快捷鍵與狀態(「關閉(快捷鍵)」、「語速 -（1×＝…）」),
+ *   字首比對會把「關閉(快捷鍵)」與另一顆同樣以「關閉」開頭的鈕混成一顆,
+ *   於是探針點的是別顆、斷言的卻是「浮層收起來了沒」—— 量到的
+ *   「按了關閉但浮層還在」是一個**量測錯誤被記成產品缺陷**。收斂規則
+ *   (normalizeTitle)與列舉端完全同一份,兩邊不會漂移。
  */
 /**
  * 浮層種子共用的捲動內容。**只有一份** —— 內容字串一變就會觸發浮層的
@@ -1277,8 +1143,7 @@ const OVERLAY_KEYS = [
   '速度 -',
   '模式',
   '字體放大',
-  '字體縮小',
-  'Panic 救援'
+  '字體縮小'
 ].map((n) => key('overlay', 'button', n))
 
 function markOverlay(keys, verdict, reason) {
@@ -1512,26 +1377,29 @@ async function stepOverlay(app, main) {
     pExpand.unreachable('沒有進到藥丸形態,展開鈕不存在')
   }
 
-  // ── (e) 速度 +/-:資料層的 overlay.speed 必須 ±10 ──
+  // ── (e) 速度 +/-:資料層的 overlay.paceCpm 必須 ±20 ──
+  //
+  // 單位是**字/分**,不是 px/s:同一個 px/s 在不同字級下的字速差 3.5 倍,所以
+  // 旋鈕存的是使用者的語速,px/s 由浮層依版面推導(見 shared/scrollPace.ts)。
   const pSpeedUp = probe(key('overlay', 'button', '速度 +'), '浮層')
   const pSpeedDown = probe(key('overlay', 'button', '速度 -'), '浮層')
-  const sp0 = await readSetting(main, 'overlay.speed')
+  const sp0 = await readSetting(main, 'overlay.paceCpm')
   if (await clickOverlay('速度 +')) {
     await sleep(800)
-    const sp1 = await readSetting(main, 'overlay.speed')
-    if (typeof sp0 === 'number' && sp1 === sp0 + 10) {
-      pSpeedUp.works(`overlay.speed ${sp0} → ${sp1}`, EVIDENCE.DATA)
+    const sp1 = await readSetting(main, 'overlay.paceCpm')
+    if (typeof sp0 === 'number' && sp1 === sp0 + 20) {
+      pSpeedUp.works(`overlay.paceCpm ${sp0} → ${sp1}`, EVIDENCE.DATA)
     } else {
-      pSpeedUp.dead(`按「速度 +」後 overlay.speed=${sp1},預期 ${sp0}+10(原本 ${sp0})`)
+      pSpeedUp.dead(`按「速度 +」後 overlay.paceCpm=${sp1},預期 ${sp0}+20(原本 ${sp0})`)
     }
-    // 速度 - 緊接著驗:必須回到原值(步進是 ±10,而且下限是 10)
+    // 速度 - 緊接著驗:必須回到原值(步進是 ±20 字/分,而且下限是 60)
     if (await clickOverlay('速度 -')) {
       await sleep(800)
-      const sp2 = await readSetting(main, 'overlay.speed')
-      if (typeof sp2 === 'number' && sp2 === sp1 - 10) {
-        pSpeedDown.works(`overlay.speed ${sp1} → ${sp2}`, EVIDENCE.DATA)
+      const sp2 = await readSetting(main, 'overlay.paceCpm')
+      if (typeof sp2 === 'number' && sp2 === sp1 - 20) {
+        pSpeedDown.works(`overlay.paceCpm ${sp1} → ${sp2}`, EVIDENCE.DATA)
       } else {
-        pSpeedDown.dead(`按「速度 -」後 overlay.speed=${sp2},預期 ${sp1}-10`)
+        pSpeedDown.dead(`按「速度 -」後 overlay.paceCpm=${sp2},預期 ${sp1}-20`)
       }
     } else {
       pSpeedDown.unreachable('找不到「速度 -」按鈕')
@@ -1632,337 +1500,35 @@ async function stepOverlay(app, main) {
     pFontDown.unreachable('找不到「字體放大」按鈕,後續的縮小無從比較')
   }
 
-  // ── (h) Panic 救援:先關掉 AI 即時救援 ──
-  //
-  // usePanic 的註解明寫:「AI 關閉時 main 直接送模板卡,不走 thinking」。
-  // 所以這條在沒有任何 AI 供應商的環境裡**是量得到的** —— 而且量的是產品
-  // 明確承諾的離線路徑(設定頁的說明寫著「省 token、斷網可用」)。
-  // 我第一版沒關 AI,結果 rescue 永遠等不到,差點誤判成「Panic 壞了」。
-  // **必須讀回來確認真的關掉了。**
-    // 我第一版寫 `window.api.updateSettings?.(...)` —— preload 裡根本沒有
-    // 這個方法(叫 setSettings),選用運算子讓它靜靜地回傳 undefined,
-    // 而我的檢查只看「有沒有丟錯」→ 於是判定「前置條件備妥」,
-    // 實際上 AI 還開著。Panic 走 AI 鏈路找不到模型 → 直接回 idle → 沒有救援卡
-    // → 我把它報成「Panic 壞了」。**那是量測端自己撒的謊,而且是用一種
-    // 看起來很嚴謹的「有沒有 throw」寫的。** 前置條件一律要讀回來確認。
-    const aiOff = await main.evaluate(async () => {
-      if (typeof window.api?.setSettings !== 'function') return { ok: false, why: 'preload 沒有 setSettings' }
-      await window.api.setSettings({ scenario: { aiModeEnabled: false } })
-      const s = await window.api.getSettings()
-      return { ok: s?.scenario?.aiModeEnabled === false, why: `讀回 aiModeEnabled=${s?.scenario?.aiModeEnabled}` }
-    })
-    const pPanic = probe(key('overlay', 'button', 'Panic 救援'), '浮層')
-    if (!aiOff.ok) {
-      pPanic.unreachable(`無法關閉 AI 即時救援(${aiOff.why});Panic 需要 AI 才有回應`)
-    } else {
-      // 讀回確認 AI 確實關掉(取代原本的 sleep(900)):Panic 需要先確定走的是
-      // 場景模板路徑,不然量到的是「AI 還在線上」的另一條分支。
-      //
-      // ⚠️ 這一段原本的 `} else {` 從來沒有被關上,末尾多了一個孤兒 `}` ——
-      // 整支稽核在 Panic 那一步之後的邏輯都掛在錯的區塊裡。是本次改這裡
-      // (把 sleep 換成讀回確認)時才發現的,順手修掉了。
-      await writeSetting(main, 'scenario.aiModeEnabled', false)
-    }
-    // 這裡原本先算了一份 `panicBefore = await overlayTitle('Panic 救援')` 但
-    // 從未拿它做比較。緊接著的 clickOverlay() 會自己再找一次按鈕,所以那份
-    // 「按下去之前浮層是什麼標題」實際上沒有被拿來斷言任何事。
-    // 刪掉它而不是拿它湊一個斷言:Panic 這條路徑的證據是「救援卡有沒有出現」
-    // (見下面輪詢),不是按鈕前後的標題差異。
-    if (await clickOverlay('Panic 救援')) {
-      // **證據用 [data-overlay-card="rescue"],不是按鈕的 title。**
-      // 「救援顯示中 — 點擊關閉」那個 title 只存在於藥丸形態;
-      // 展開形態裡 Panic 是 ToolBtn,active 狀態只換 class。
-      // 我第一版只找 title,於是預設形態(展開)永遠等不到,
-      // 差點把一個正常的功能報成壞掉。data-overlay-card 三種形態都渲染。
-      //
-      // 救援卡只顯示 12 秒然後自動回 idle,所以要輪詢抓「出現過」,
-      // 不能只睡固定時間再看一眼 —— 那會漏掉「閃一下就消失」。
-      let seen = null
-      for (let i = 0; i < 40 && !seen; i++) {
-        seen = await overlay
-          .evaluate(() => {
-            const c = document.querySelector('[data-overlay-card="rescue"]')
-            return c ? (c.innerText || '').replace(/\s+/g, ' ').trim() : null
-          })
-          .catch(() => null)
-        if (!seen) await sleep(100)
-      }
-      if (seen) {
-        pPanic.works(
-          `AI 關閉時 4 秒內送出模板卡,內容:${JSON.stringify(seen.slice(0, 48))};12 秒後自動收起`,
-          EVIDENCE.OTHER_WINDOW
-        )
-        await shoot(overlay, '05-浮層-panic')
-      } else {
-        pPanic.dead(
-          'AI 即時救援已關閉(應該直接送場景模板卡),但按下去 4 秒內浮層沒有出現任何救援卡 —— ' +
-            '卡住時最需要的那個功能沒反應'
-        )
-      }
-    } else {
-      pPanic.unreachable('找不到「Panic 救援…」按鈕')
-    }
-
-  // ── (i) 該你說話了 / 即時教練:兩顆提示開關,資料層必須翻轉 ──
-  //
-  // 它們的 key 來自 title 的收斂(「開啟「該你說話了」提示」)。開啟後 title 變成
-  // 「關閉「該你說話了」提示」—— 所以**關掉再驗一次**,兩次都必須真的翻轉。
-  //
-  // ⚠️ 兩顆鈕的「開」與「關」是**不同的 title**(不是同一顆換字):
-  //     「開啟「該你說話了」提示」 ↔ 「關閉「該你說話了」提示」
-  //     「開啟即時教練」           ↔ 「即時教練開啟中」
-  // 把它們當成「關閉+名稱」會找不到後者 —— 這是實際踩過的。
-  for (const [offPrefix, onPrefix, path] of [
-    ['開啟「該你說話了」提示', '關閉「該你說話了」提示', 'overlay.turnYield'],
-    ['開啟即時教練', '即時教練開啟中', 'overlay.coaching']
-  ]) {
-    const p = probe(key('overlay', 'button', offPrefix), '浮層')
-    const before = await readSetting(main, path)
-    if (!(await overlayTitle(offPrefix))) {
-      // 已經是「開」的狀態:先關掉再驗一次,否則這一輪這顆根本就沒機會量。
-      if (!(await clickOverlay(onPrefix))) {
-        p.unreachable(`找不到「${offPrefix}…」也沒找到「${onPrefix}…」`)
-        continue
-      }
-      // 讀回確認真的關掉了(取代原本的 sleep(900))
-      const off = await waitSetting(main, path, false)
-      if (!off.ok) {
-        p.unreachable(`點「${onPrefix}」後 ${path} 讀回仍是 ${JSON.stringify(off.got)}(預期 false)`)
-        continue
-      }
-    }
-    const mid = await readSetting(main, path)
-    if (await clickOverlay(offPrefix)) {
-      // 讀回確認真的翻轉了(取代原本的 sleep(900))
-      const flipped = await waitSetting(main, path, !mid)
-      const after = flipped.got
-      if (flipped.ok && after === !mid && typeof mid === 'boolean') {
-        p.works(`${path} ${mid} → ${after}`, EVIDENCE.DATA)
-      } else {
-        p.dead(`按「${offPrefix}」後 ${path}=${JSON.stringify(after)},預期 ${!mid}`)
-      }
-      // 還原:後面的步驟不應該被這顆開關影響。讀回確認真的回到原狀。
-      await clickOverlay(onPrefix).catch(() => {})
-      await waitSetting(main, path, before)
-    } else {
-      p.unreachable(`找不到「${offPrefix}…」按鈕(原本 ${path}=${JSON.stringify(before)})`)
-    }
-  }
-
-  // ── (i2) 教練提示的靜音與恢復 ──
-  //
-  // 這一組是本輪新增的「低干擾」設計:使用者看到不想要的建議時,
-  // 按提示條本體就把**這一種**靜默到本場結束。兩個必須被驗的問題:
-  //   1. 按下去之後「本場已靜默」真的出現了嗎?(沒有回饋 = 使用者以為按壞了)
-  //   2. 恢復鈕真的把靜默清空了嗎?(清不掉 = 使用者被迫重開浮層)
-  //
-  // 前提:提示條只有真的說到那個程度才會出現(語速/填充詞/冷場),
-  // 稽核環境裡沒有辦法自然觸發 —— 所以用 overlay.coachingHint 稽核橋強制。
-  const pMute = probe(idKey('overlay', 'coaching-mute'), '浮層')
-  const pUnmute = probe(idKey('overlay', 'coaching-unmute'), '浮層')
-  // 讀回 `.ok` 並重試(與 stepInventory 的 overlayForceOk 同一個標準)。
-  // 這一段原本是 fire-and-forget + 固定睡 700ms:負載高時強制會靜默失敗
-  // 或 React 還沒重繪,而「700ms 後沒看到提示條」被記成 unreachable ——
-  // 那會假指控「教練被設定關掉了」(實測:連跑多次稽核的那一次必現)。
-  // 斷言**不放寬**:提示條該出現的還是必須出現,只是給強制一個公平的重試,
-  // 失敗時把 bridge 的回包帶進訊息(它明載了原因與已註冊的控制項清單)。
-  let hintForced = { ok: false, error: '(沒呼叫)' }
-  for (let i = 0; i < 12 && !hintForced?.ok; i++) {
-    hintForced = await overlay
-      .evaluate(
-        async () =>
-          (await window.__auditForce?.('overlay.coachingHint', { kind: 'filler', message: '稽核:填充詞偏多' })) ?? {
-            ok: false,
-            error: '橋接不存在'
-          }
-      )
-      .catch((err) => ({ ok: false, error: String(err?.message || err) }))
-    if (!hintForced?.ok) await sleep(250)
-  }
-  let muteBtn = 0
-  for (let i = 0; i < 12 && muteBtn === 0; i++) {
-    muteBtn = await overlay.locator('[data-effect-id="coaching-mute"]').count().catch(() => 0)
-    if (muteBtn === 0) await sleep(250)
-  }
-  if (muteBtn === 0) {
-    pMute.unreachable(
-      `浮層上沒有教練提示條(稽核橋強制失敗,或教練被設定關掉了);bridge 回包:${JSON.stringify(hintForced).slice(0, 160)}`
-    )
-    pUnmute.unreachable('沒有教練提示條可靜默,恢復鈕也不會出現')
-  } else {
-    await overlay.locator('[data-effect-id="coaching-mute"]').first().click()
-    await sleep(600)
-    const mutedRow = await overlay.locator('[data-effect-id="coaching-unmute"]').count().catch(() => 0)
-    const mutedText = mutedRow
-      ? await overlay.locator('[data-effect-id="coaching-unmute"]').first().innerText()
-      : ''
-    if (mutedRow > 0 && mutedText.includes('已靜默')) {
-      pMute.works(`按提示條後出現「${mutedText.replace(/\s+/g, ' ').trim().slice(0, 24)}…」`, EVIDENCE.DOM)
-    } else {
-      // 按了之後沒有任何可見變化 —— 使用者會直接結論「按鈕壞了」。
-      pMute.dead(`按了提示條但「本場已靜默」沒有出現(列數 ${mutedRow})`)
-    }
-    if (mutedRow === 0) {
-      pUnmute.unreachable('沒有靜默中的種類,恢復鈕本來就不該出現')
-    } else {
-      await overlay.locator('[data-effect-id="coaching-unmute"]').first().click()
-      await sleep(600)
-      const stillMuted = await overlay.locator('[data-effect-id="coaching-unmute"]').count().catch(() => 0)
-      if (stillMuted === 0) pUnmute.works('按恢復後「本場已靜默」真的消失', EVIDENCE.DOM)
-      else pUnmute.dead(`按了恢復但「本場已靜默」還在(${mutedText.replace(/\s+/g, ' ').trim().slice(0, 24)})`)
-    }
-    await overlay.evaluate(() => window.__auditForce?.('overlay.coachingHint', null)).catch(() => {})
-    await sleep(300)
-  }
-
-  // ── (j) 真實投遞路徑:看得見要送到,看不見不該燒掉冷卻 ──
-  //
-  // 這一段**不是控制項**(使用者沒有東西可以按),所以不用 probe(),
-  // 用 report.add 直接記問題 —— 它進 problems,會讓稽核變紅。
-  //
-  // 為什麼值得量:這兩個 session 挖到的真產品缺陷都在這一條路徑上,而
-  // `audit:effects` 原本**只量那兩顆開關有沒有翻轉**,從來沒有真的推過一段
-  // 逐字稿。所以「送不出去卻記了冷卻」與「隱藏時也記冷卻」對這支稽核而言都是
-  // 隱形的 —— 覆蓋率 100%、138 有效果、0 沒效果,而那條路徑**從來沒被執行過**。
-  //
-  // 手法:**用冷卻當量測工具,不要用「有沒有畫出來」。**
-  // 寫這段時實際踩到:「隱藏時不該有提示」那條斷言在修好與沒修好的版本裡
-  // **都會通過** —— win.hide() 之後 Playwright 仍然讀得到 DOM,而隱藏視窗的
-  // setTimeout 被 Chromium 節流,防抖觸發時間不穩。抓不到東西卻長得像防線的
-  // 斷言比沒有更糟。冷卻是資料層的事實,不依賴畫面也不依賴節流。
-  const overlayVisibleNow = () =>
-    app.evaluate(({ BrowserWindow }) => {
-      // dev 是 #/overlay、packaged 是 #overlay(loadFile 的 hash 會吃掉斜線)
-      const isOverlay = (u) => u.endsWith('#overlay') || u.endsWith('#/overlay')
-      const w = BrowserWindow.getAllWindows().find((x) => isOverlay(x.webContents.getURL()))
-      return !!w && !w.isDestroyed() && w.isVisible()
-    })
-
-  /** 切換浮層可見性並**讀回確認**;renderer 端看不到自己的視窗可見性。 */
-  const setOverlayShown = async (want) => {
-    await main.evaluate(
-      (v) =>
-        v
-          ? window.api.overlayShow({ title: '投遞量測', content: '投遞量測' })
-          : window.api.overlayHide(),
-      want
-    )
-    for (let i = 0; i < 40; i++) {
-      if ((await overlayVisibleNow()) === want) return true
-      await sleep(100)
-    }
-    return false
-  }
-
-  /** 清掉 main 端的冷卻(兩階段之間必須做,否則量的是前一階段留下的帳)。 */
-  const resetTurnYieldCooldown = () => main.evaluate(() => window.api.contextReset())
-
-  /** 提示現在在畫面上嗎?(innerText:被淡出動畫移出後就讀不到了) */
-  const hintShown = () =>
-    overlay
-      .evaluate(() => document.body.innerText.includes('該你說話了'))
-      .catch(() => false)
-
-  /** 輪詢到提示出現為止;回傳有沒有等到。 */
-  const waitHintAppears = async (timeoutMs = 6_000) => {
-    for (let waited = 0; waited < timeoutMs; waited += 150) {
-      if (await hintShown()) return true
-      await sleep(150)
-    }
-    return false
-  }
-
   /**
-   * 等提示退場。
+   * 這裡原本還有三組:(h) Panic 救援、(i) 「該你說話了」/ 即時教練兩顆開關,
+   * 以及 (i2) 教練提示條的靜音與恢復。
    *
-   * **這一步不能省。** useTurnYield 的 HINT_DISPLAY_MS 是 6 秒,所以一個在隱藏
-   * 視窗裡送達的提示(舊行為)會在視窗被叫回來時**仍然亮著** —— 如果這時直接推
-   * 下一句,第 (j-2) 段會把它誤讀成「新的提示有出現」而通過。缺陷就這樣被自己
-   * 的殘影藏起來 —— 與 (h) 那個孤兒 `}` 同一類:量到綠燈,但量的是舊東西。
+   * 全部隨 AI 路徑移除:Panic 的離線模板卡、overlay.turnYield、overlay.coaching
+   * 都沒有呼叫端了(scenario 與整個 context-engine 都不在)。
+   *
+   * 它們的方法論留在報告裡,因為那幾課值得重讀:(1) 前置條件一定要**讀回來確認**
+   * ——Panic 那一段就是因为寫了 `updateSettings?.()`(preload 裡叫 setSettings)
+   * 而被選用運算子靜靜吞掉,量測端自己撒了謊;(2) 那一整段曾經有一個孤兒 `}`,
+   * 讓後面所有邏輯掛在錯的區塊裡 —— 修掉結構 bug 之後才浮現「AI 沒還原」
+   * 這種量測端自傷。如果以後又要在這支檔案裡加「先改一個設定、驗完再改回來」的
+   * 步驟,這兩條就是代價。
    */
-  const waitHintGone = async (timeoutMs = 9_000) => {
-    for (let waited = 0; waited < timeoutMs; waited += 200) {
-      if (!(await hintShown())) return true
-      await sleep(200)
-    }
-    return false
-  }
-
-  const tyBefore = await readSetting(main, 'overlay.turnYield')
-  if (!(await writeSetting(main, 'overlay.turnYield', true)).ok) {
-    report.add('state-unreached', '浮層', '無法開啟 overlay.turnYield,(j) 訊號投遞量測的前置條件不成立')
-  } else if (!(await setOverlayShown(true))) {
-    report.add('state-unreached', '浮層', '無法讓浮層顯示出來,(j) 訊號投遞量測的前置條件不成立')
-  } else {
-    report.measured('浮層訊號投遞(可見/隱藏)')
-
-    // (j-1) 可見時:提示真的送達(這一格本來就應該是好的,是基線)
-    await resetTurnYieldCooldown()
-    await main.evaluate(() =>
-      window.api.pushTranscript({ text: '請問這個專案的架構是怎麼設計的', speaker: 'them' })
-    )
-    const visibleOk = await waitHintAppears()
-    if (!visibleOk) {
-      report.add(
-        'dead-ui',
-        '浮層',
-        '浮層可見時推入問句,6 秒內沒有出現「該你說話了」提示 —— ' +
-          '這是最基本的一格;它不行的話使用者根本收不到搶話提示'
-      )
-    }
-    await waitHintGone()
-
-    // (j-2) 隱藏時:不該燒掉冷卻。
-    //
-    // 問句 B 在隱藏時送出,**不判斷有沒有畫出來**(見上方:那條量不到東西)。
-    // 判斷在問句 C:它是**另一句話**,所以規則 1(同句 25 秒)擋不住它;
-    // 擋得住的只有規則 2 的 15 秒全域冷卻 —— 而那只有「B 記了帳」才會存在。
-    // **所以 C 出現 = B 沒有被記帳。**
-    await resetTurnYieldCooldown()
-    await setOverlayShown(false)
-    await main.evaluate(() =>
-      window.api.pushTranscript({ text: '那你怎麼處理資料延遲的問題', speaker: 'them' })
-    )
-    // 1.2s 防抖 + 送達。「有沒有記冷卻」在那之後就定了。
-    await sleep(2_500)
-    await setOverlayShown(true)
-    // 先把舊提示等退場(見 waitHintGone 的註解),否則會拿 B 的殘影當成 C 的成功。
-    await waitHintGone()
-    await main.evaluate(() =>
-      window.api.pushTranscript({ text: '可以請你說明一下測試策略嗎', speaker: 'them' })
-    )
-    const againOk = await waitHintAppears()
-    if (!againOk) {
-      report.add(
-        'dead-ui',
-        '浮層',
-        '浮層隱藏時收到的搶話訊號**被記了冷卻**:把浮層叫回來後立刻再問一句,' +
-          '提示已經不會出現(被 15 秒全域冷卻擋住)。' +
-          '使用者的情境是「按熱鍵把浮層收掉 → 對方問話 → 什麼都沒看到,' +
-          '而且接下來 25 秒再問也不會提示」'
-      )
-    }
-    report.note('訊號投遞量測', { 可見時送達: visibleOk, 隱藏不記冷卻: againOk })
-    await resetTurnYieldCooldown()
-    await setOverlayShown(true)
-  }
-  await waitHintGone()
-  await writeSetting(main, 'overlay.turnYield', tyBefore)
-
-  // **把 AI 還原。** 這一步以前是「忘了」—— 而且是被那個孤兒 `}` 吃掉的。
-  //
-  // (h) 把 scenario.aiModeEnabled 關掉來驗 Panic 的離線模板路徑,而後面還有
-  // 練習頁要量「AI 教練反饋」。AI 沒還原的話,練習頁的評分永遠等不到,
-  // 於是 `完成回答` 被報成 dead、`下一題` 因為拿不到分數而根本不出現。
-  // —— **量測端自己弄壞了狀態,然後把後果記在產品帳上。**
-  //
-  // 這三筆是修掉結構 bug 之後才浮現的:在結構錯的時候,這段程式碼掛在
-  // 錯的區塊裡,等於從來沒有執行過 —— 所以「0 筆」是怎麼來的,現在清楚了。
-  // 這裡是**指定**設成 true 而不是設回 before:Practice 的「AI 教練反饋」
-  // 要走 AI,而 (h) 的目的就是要把它關掉。不設回來的話,這支稽核量到的
-  // 「完成回答 / 下一題 / 查看總評」三顆按鈕,量的是一條 AI 根本沒接上的路徑。
-  const aiBack = await writeSetting(main, 'scenario.aiModeEnabled', true)
-  if (!aiBack.ok) report.note('⚠️ AI 總開關還原失敗', { want: true, got: aiBack.got })
+  /**
+   * 這裡原本還有 (j)「真實投遞路徑」一整個區塊(約 130 行)。
+   *
+   * 它不是控制項,而是一條**投遞量測**:真的推一段逐字稿進去,用 main 端的
+   * 冷卻計時器當量測工具,證明「看不見時不該燒掉冷卻」。它抓到的兩個真實缺陷
+   * (隱藏時送達、隱藏時記冷卻)都在 overlay.turnYield 那條路上,而那條路
+   * 連同「該你說話了」都已經不在了 —— 刪掉區塊的同時,window.api.contextReset
+   * 這個已經移除的 API 也就不再有呼叫端。
+   *
+   * 方法論值得留著,因為它比結果重要:用**資料層的事實**(冷卻帳)而不是
+   * 「有沒有畫出來」當證據。原文的教訓是「`win.hide()` 之後 Playwright 仍然
+   * 讀得到 DOM,而隱藏視窗的 setTimeout 被 Chromium 節流」—— 於是那條斷言
+   * 在修好與沒修好的版本裡都會通過。**抓不到東西卻長得像防線的斷言,比沒有更糟。**
+   * 若以後再加「可見性影響行為」的功能,先回來讀這一段的形狀。
+   */
 }
 
 // ───────── 5. 假裝置之後,還剩下什麼是真的量不到 ─────────
@@ -2014,7 +1580,7 @@ const countOf = (main, store) =>
 const clearAll = (main) =>
   dbEval(
     main,
-    `(db) => new Promise((res, rej) => { const tx = db.transaction(['scripts','sessions','practiceRuns'],'readwrite'); for (const s of ['scripts','sessions','practiceRuns']) tx.objectStore(s).clear(); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
+    `(db) => new Promise((res, rej) => { const tx = db.transaction(['scripts'],'readwrite'); tx.objectStore('scripts').clear(); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
   )
 
 const seedScripts = (main, titles) =>
@@ -2023,53 +1589,22 @@ const seedScripts = (main, titles) =>
     `(db) => new Promise((res, rej) => { const tx = db.transaction('scripts','readwrite'); const os = tx.objectStore('scripts'); const now = Date.now(); for (const t of ${JSON.stringify(titles)}) os.put({ title: t, content: '內容:' + t + '。這是一段夠長的示範內容。', createdAt: now, updatedAt: now }); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
   )
 
-const seedSessions = (main) =>
-  dbEval(
-    main,
-    `(db) => new Promise((res, rej) => {
-      const tx = db.transaction('sessions','readwrite')
-      const os = tx.objectStore('sessions')
-      const now = Date.now()
-      /**
-       * 兩場會議,而不是一場。
-       *
-       * 第二場**帶著摘要**:錄音頁的那顆鈕在「未摘要」時是「AI 摘要」、
-       * 有摘要時變成「重新摘要」——兩種都是**不同的確認目標**,只播種一種的話,
-       * 另一種永遠不會出現在任何被列舉的畫面上(而它也不是豁免,
-       * 所以覆蓋率對帳會說「這顆有登記但從來沒出現過」——那正是它應該說的)。
-       */
-      os.put({ title: '稽核會議紀錄', startedAt: now - 600000, endedAt: now, segments: [{ start: 0, speaker: 'them', text: '先確認一下進度。' }, { start: 8, speaker: 'me', text: '我們這週會把管線修好。' }, { start: 20, speaker: 'me', text: '另外我會補上測試。' }] })
-      os.put({ title: '稽核會議紀錄-已摘要', startedAt: now - 1200000, endedAt: now - 600000, segments: [{ start: 0, speaker: 'them', text: '這一場已經有摘要了。' }], summary: { abstract: '種子摘要', keyPoints: ['種子重點'], todos: [], followUps: [], generatedAt: now - 1200000, model: 'mock-qwen' } })
-      tx.oncomplete = () => res()
-      tx.onerror = () => rej(tx.error)
-    })`
-  )
-
 /**
- * 「超過一頁」的會議 / 練習種子(第三輪的 record/history-more、
- * practice/history-more 兩個狀態用)。
+ * 這裡原本有四支會議 / 練習的種子(seedSessions / seedManySessions /
+ * seedRuns / seedManyRuns)。
  *
- * 16 > 15、11 > 10:資料必須**多過首頁視窗**,「再載入」按鈕才會渲染 ——
- * 種子比一頁小的話,那顆鈕在任何狀態裡都不存在,對帳只會看到
- * 「登記了但從沒出現」(probe-not-found,與 overlay/coaching-hint 同一課)。
+ * 它們服務的兩個 store 已經不存在了:db.ts 的 v2 把 sessions 與 practiceRuns
+ * 一起刪掉(那是「錄音轉錄」與「面試練習」的資料,而兩個頁面都不在產品裡)。
+ * 留著它們的症狀不是報錯,而是**靜默** —— 舊版是寫死 store 名稱,事務一開就
+ * NotFoundError,整支稽核在第一個播種點斷掉(實測就是這樣);加上
+ * `objectStoreNames.contains()` 護欄之後它變成「什麼都沒做」,而那種綠燈
+ * 比紅燈危險。所以這裡不留護欄、不留函式,只留這段紀錄。
+ *
+ * 它們論證過的那件事仍然成立,而且適用於還在的 seedScripts:種子必須把
+ * 控制項會出現的**每一個世界**都鋪出來(帶摘要 / 不帶摘要 是兩顆不同的鈕),
+ * 否則對帳會說「這顆有登記但從來沒出現過」—— 那句話是對的,因為沒有任何
+ * 宣告狀態渲染它。
  */
-const seedManySessions = (main) =>
-  dbEval(
-    main,
-    `(db) => new Promise((res, rej) => { const tx = db.transaction('sessions','readwrite'); const os = tx.objectStore('sessions'); const now = Date.now(); for (let i = 0; i < 16; i++) os.put({ title: '第三輪會議-' + i, startedAt: now - i * 60000, endedAt: now - i * 60000 + 30000, segments: [{ start: 0, speaker: 'me', text: '第 ' + i + ' 場。' }] }); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
-  )
-
-const seedManyRuns = (main) =>
-  dbEval(
-    main,
-    `(db) => new Promise((res, rej) => { const tx = db.transaction('practiceRuns','readwrite'); const os = tx.objectStore('practiceRuns'); const now = Date.now(); for (let i = 0; i < 11; i++) os.put({ position: '第三輪職位-' + i, type: '行為面試', questions: ['請自我介紹'], answers: [{ question: '請自我介紹', answerTranscript: '示範回答。', durationSec: 10, feedback: { score: 70, content: '內容', structure: '結構', delivery: '表達', betterAnswer: '示範' } }], createdAt: now - i * 60000 }); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
-  )
-
-const seedRuns = (main) =>
-  dbEval(
-    main,
-    `(db) => new Promise((res, rej) => { const tx = db.transaction('practiceRuns','readwrite'); const os = tx.objectStore('practiceRuns'); const now = Date.now(); os.put({ position: '稽核職位', type: '行為面試', questions: ['請自我介紹'], answers: [{ question: '請自我介紹', answerTranscript: '我是示範回答。', durationSec: 20, feedback: { score: 77, content: '內容', structure: '結構', delivery: '表達', betterAnswer: '示範' } }], createdAt: now, overallFeedback: '整體不錯。' }); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error) })`
-  )
 
 /** toast 的數量與文字 —— toast 是容器層的觀察,不是被點的那顆 ✕。 */
 const toastText = (main) =>
@@ -2140,34 +1675,6 @@ const clickEffectId = (win, id, index = 0) =>
     )
     .catch(() => false)
 
-/**
- * 等某個 data-effect-id 的元素真的出現(且有版面)。
- *
- * 為什麼需要「等」而不是直接用 clickEffectId 的回傳值:確認框是 click 之後
- * 才 render 的,立刻去查會得到 false —— 而那個 false 與「這個版本根本沒有
- * 確認框」長得**一模一樣**。於是量測端會以為自己量到了「沒有框」,跳過按確認,
- * 最後把結果記成「按了沒反應」。**兩個完全不同的世界回傳同一個 false。**
- *
- * 這正是「沒量到」與「量不到」長得一模一樣的家族 —— 而這次量到的還是錯的那一個。
- */
-const waitEffectId = async (win, id, timeoutMs = 2_000) => {
-  const step = 100
-  for (let waited = 0; waited <= timeoutMs; waited += step) {
-    const hit = await win
-      .evaluate(
-        (i) =>
-          [...document.querySelectorAll(`[data-effect-id="${i}"]`)].some(
-            (e) => e.getBoundingClientRect().width > 0
-          ),
-        id
-      )
-      .catch(() => false)
-    if (hit) return true
-    await sleep(step)
-  }
-  return false
-}
-
 const readSettings = (main) => main.evaluate(async () => window.api.getSettings())
 
 // 6.1 總覽
@@ -2176,64 +1683,145 @@ async function stepDashboard(app, main) {
   await gotoViaSidebar(main, '總覽')
   await sleep(700)
 
-  // (a) 準備度橫幅 → 真的到設定頁
+  // (a) 這裡原本是「準備度橫幅 → 真的到設定頁」。整張準備度卡片(總覽的 compact
+  // 形態與設定頁的 full 形態)連同它專用的稽核覆寫 `preflight.models` 都已經移除,
+  // 所以這個探針沒有東西可以量。
   //
-  // ⚠️ 這塊橫幅只在「有話要說」時渲染(全部就緒時它自己回 null)。
-  // 所以先製造那個世界 —— 用產品自己的稽核覆寫把 Ollama 報成「裝好了但沒模型」。
-  // 沒有這一步,上一輪量到的是「找不到」,而那是**環境沒備妥**,不是按鈕壞了。
-  const pPre = probe(idKey('dashboard', 'preflight-compact'), '總覽')
-  // 製造「有話要說」的世界:供應商=Ollama、而且它一個模型都沒有。
+  // 它留下的那一課還在,而且適用於每一個「條件式渲染」的探針:橫幅只在
+  // 「有話要說」時渲染,所以直接點下去量到的是**環境沒備妥**,不是按鈕壞了;
+  // 而要製造那個世界,必須把供應商與模型清單**兩個**條件都設對 ——
+  // 前一輪只設了其中一個,於是卡片自己回 null,而報告把它寫成「找不到」。
+
+  // (a2) 「快速上手」三步:前往校準 / 到講稿頁 / 試跑提詞。
   //
-  // ⚠️ 前一輪只強制了 models=[],沒改供應商 —— 而「沒模型」那條只有在
-  // provider==='ollama' 時才會被評估。當下的供應商是 OpenAI 相容(前面的探針
-  // 留的),而 API Key 剛好也填好了(那也是前面的探針留的)→ 一個問題都沒有
-  // → 卡片自己回 null → 量到「找不到」。**那是探針沒把世界設對,不是按鈕壞了。**
+  // 這三顆鈕的身分是**文字**:卡片已經不再宣告 data-effect-id / data-effect-scope,
+  // 而登記表也已經改成 label 鍵。三顆的重點是「各自導到不同的地方」,
+  // 所以證據一律是「另一個容器真的變了」—— 路由換了,或浮層真的開了。
+  //
+  // ⚠️ 為什麼要先重建「第一次使用」的世界:這張卡片只畫**還沒完成**的步驟
+  //    (Dashboard 的 `!s.done`),而上面四步(設定頁逐欄 / 熱鍵 / 浮層)已經
+  //    建了稿、也讓浮層真的播過一次。於是「到講稿頁」與「試跑提詞」的 CTA
+  //    根本不在畫面上,而上一版把這件事寫成「找不到」—— 那是拿探針自己踩掉
+  //    的前置條件去指控產品。前置條件是**可以造出來的**:清空 scripts、把
+  //    personal.profile 設回 null,卡片就回到三步都沒完成。
+  //
+  // 兩個世界各有一件會壞的事,所以兩個都要量:
+  //   A. 第一次使用(0 份稿、未校準):前兩顆必須各自導到不同頁;第三顆在
+  //      沒有稿時**必須是 disabled** —— 一顆看起來能按卻什麼都不做,是新使用者
+  //      看到的第一個謊。
+  //   B. 有稿但沒播過:第一步的 CTA 收起來,第三顆變成可按,而按下去必須真的
+  //      開起浮層、而且帶著那份稿的內容。
+  await clearAll(main)
   await main.evaluate(async () => {
-    await window.api.setSettings({ ai: { provider: 'ollama' } })
-    window.__auditForce?.('preflight.models', [])
+    await window.api.setSettings({ personal: { profile: null } })
   })
-  await sleep(1800)
-  const before = await main.evaluate(() => location.hash)
-  const clicked = await clickEffectId(main, 'preflight-compact')
-  if (clicked !== true) {
-    // 失敗訊息要足夠讓人當場判斷「是產品還是量測」:
-    // 卡片存在嗎?它有哪些形態?畫面上現在是什麼?
-    const diag = await main.evaluate(() => ({
-      nodes: [...document.querySelectorAll('[data-preflight]')].map((e) => e.getAttribute('data-preflight')),
-      // 用屬性而不是文案:ready 列的文字會隨產品改版(舊文案「都準備好了」改版後這欄永遠 false),
-      // data-preflight="ready" 才是穩定身分。
-      bodyHasReady: document.querySelector('[data-preflight="ready"]') != null,
-      head: (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ').slice(0, 60)
-    }))
-    pPre.unreachable(`找不到可點的準備度橫幅(${JSON.stringify(diag)})`)
-  } else {
-    await sleep(900)
-    const after = await main.evaluate(() => location.hash)
-    if (after.includes('settings') && after !== before) {
-      pPre.works(`hash ${before} → ${after}`, EVIDENCE.DOM)
+  // 停在同一個路由時 dashboard 不會重新掛載(它從 React state 讀 scripts)
+  await gotoViaSidebar(main, '設定')
+  await sleep(400)
+  await gotoViaSidebar(main, '總覽')
+  await sleep(900)
+
+  const drawer = await main.evaluate(() => ({
+    ctas: [...document.querySelectorAll('button')]
+      .map((b) => ({ label: (b.textContent || '').replace(/\s+/g, ' ').trim(), disabled: b.disabled }))
+      .filter((b) => ['前往校準', '到講稿頁', '試跑提詞'].includes(b.label)),
+    head: (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ').slice(0, 90)
+  }))
+  {
+    const pCal = probe(key('dashboard', 'button', '前往校準'), '總覽')
+    if (!drawer.ctas.some((c) => c.label === '前往校準')) {
+      pCal.unreachable(
+        `第一次使用(0 份稿、未校準)時,總覽的快速上手卡片上沒有「前往校準」` +
+          `(同卡片上的 CTA=${JSON.stringify(drawer.ctas.map((c) => c.label))};畫面「${drawer.head}」)`
+      )
     } else {
-      pPre.dead(`按了準備度橫幅但 hash 是 ${after}(預期 #/settings)`)
+      const before = await main.evaluate(() => location.hash)
+      const hit = await clickText(main, '前往校準')
+      if (hit !== true) {
+        pCal.unreachable(`「前往校準」存在但點不到(clickText 回 ${JSON.stringify(hit)})`)
+      } else {
+        await sleep(900)
+        const after = await main.evaluate(() => location.hash)
+        if (after.includes('calibration') && after !== before) pCal.works(`hash ${before} → ${after}`, EVIDENCE.DOM)
+        else pCal.dead(`按了「前往校準」但 hash 是 ${after}(預期 #/calibration)`)
+      }
+    }
+  }
+  {
+    const pScripts2 = probe(key('dashboard', 'button', '到講稿頁'), '總覽')
+    await gotoViaSidebar(main, '總覽')
+    await sleep(600)
+    const before = await main.evaluate(() => location.hash)
+    const hit = await clickText(main, '到講稿頁')
+    if (hit !== true) {
+      pScripts2.unreachable(`第一次使用時「到講稿頁」不存在或點不到(clickText 回 ${JSON.stringify(hit)})`)
+    } else {
+      await sleep(900)
+      const after = await main.evaluate(() => location.hash)
+      if (after.includes('scripts') && after !== before) pScripts2.works(`hash ${before} → ${after}`, EVIDENCE.DOM)
+      else pScripts2.dead(`按了「到講稿頁」但 hash 是 ${after}(預期 #/scripts)`)
+    }
+  }
+  // 世界 A 的第三顆:沒有稿 → 必須 disabled。真的可按卻什麼都不做才是缺陷。
+  {
+    const pTry = probe(key('dashboard', 'button', '試跑提詞'), '總覽')
+    await gotoViaSidebar(main, '總覽')
+    await sleep(600)
+    const scripts0 = await countOf(main, 'scripts')
+    await main.evaluate(() => window.api.overlayHide()).catch(() => {})
+    await sleep(400)
+    const hit = await clickText(main, '試跑提詞')
+    if (scripts0 !== 0) {
+      pTry.unreachable(`這一步要求 0 份稿,實際 ${scripts0} 份(前置條件沒造出來)`)
+    } else if (hit === 'disabled') {
+      report.note('試跑提詞(0 份稿)', 'disabled —— 沒有稿時不給死路(世界 B 驗它真的開浮層)')
+    } else if (hit !== true) {
+      pTry.unreachable(`第一次使用時「試跑提詞」不存在或點不到(clickText 回 ${JSON.stringify(hit)})`)
+    } else {
+      await sleep(2500)
+      const vis = await main.evaluate(() => window.api.overlayIsVisible()).catch(() => null)
+      if (vis === true) pTry.works('0 份稿時它仍可按,而按下去真的開起了浮層', EVIDENCE.OTHER_WINDOW)
+      else pTry.dead('沒有講稿時「試跑提詞」看起來能按,按下去卻什麼都沒發生(浮層沒有開起來)')
+    }
+  }
+  // 世界 B:有稿、沒播過 → 第一步的 CTA 收起來、第三顆真的開浮層
+  {
+    const pTry = probe(key('dashboard', 'button', '試跑提詞'), '總覽')
+    await seedScripts(main, ['稽核上手講稿'])
+    await gotoViaSidebar(main, '設定')
+    await sleep(400)
+    await gotoViaSidebar(main, '總覽')
+    await sleep(900)
+    const stillThere = await main.evaluate(() =>
+      [...document.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === '到講稿頁')
+    )
+    report.note('快速上手(有稿、沒播過)', `到講稿頁 CTA ${stillThere ? '仍在(該收起)' : '已收起'}`)
+    await main.evaluate(() => window.api.overlayHide()).catch(() => {})
+    await sleep(400)
+    const hit = await clickText(main, '試跑提詞')
+    if (hit !== true) {
+      pTry.dead(`有稿時「試跑提詞」不是可按的狀態(clickText 回 ${JSON.stringify(hit)})—— 第三步永遠走不到`)
+    } else {
+      await sleep(2500)
+      const overlayWin = app.windows().find((w) => w !== main && /overlay/i.test(w.url())) ?? null
+      const text = overlayWin ? (await domText(overlayWin, 'body')).replace(/\s+/g, '') : ''
+      const vis = await main.evaluate(() => window.api.overlayIsVisible()).catch(() => null)
+      if (vis === true && text.includes('稽核上手講稿')) {
+        pTry.works('有稿時按下去浮層真的開起來,而且帶的是那份稿的內容', EVIDENCE.OTHER_WINDOW)
+      } else {
+        pTry.dead(
+          `按了「試跑提詞」但 ${vis === true ? `浮層內容不對(前 60 字=${JSON.stringify(text.slice(0, 60))})` : '浮層沒有開起來'}`
+        )
+      }
     }
   }
 
-  // (b) 三張模式卡:各自導到不同的頁
-  await gotoViaSidebar(main, '總覽')
-  await sleep(600)
-  const pMode = probe(idKey('dashboard', 'mode-card'), '總覽')
-  const targets = new Set()
-  for (let i = 0; i < 3; i++) {
-    await gotoViaSidebar(main, '總覽')
-    await sleep(500)
-    const ok = await clickEffectId(main, 'mode-card', i)
-    if (ok !== true) break
-    await sleep(800)
-    targets.add(await main.evaluate(() => location.hash))
-  }
-  if (targets.size >= 2) {
-    pMode.works(`3 張卡導到 ${targets.size} 個不同頁面:${[...targets].join(' / ')}`, EVIDENCE.DOM)
-  } else {
-    pMode.dead(`三張模式卡只導到 ${targets.size} 個頁面(${[...targets].join(' / ')}) —— 其中幾顆按了沒反應`)
-  }
+  // (b) 這裡原本是「三張模式卡:各自導到不同的頁」。
+  //
+  // 那三張卡(錄音轉錄 / 面試練習 / 即時教練各一張)連同 data-effect-id="mode-card"
+  // 都不在了,所以這一條沒有東西可以量。它的方法論 ——「**導航類的效果要驗的是
+  // 目的地不同**,不是『按下去沒有丟錯』」—— 已經由上面 (a2) 的三顆上手步驟
+  // 接手:那是現在畫面上唯一一組「多顆鈕指向多個不同目的地」的控制項。
 
   // (c) 沒有講稿時的範例稿鈕 —— 全新使用者的第一顆鈕
   //
@@ -2313,68 +1901,28 @@ async function stepDashboard(app, main) {
     else pRow.dead(`按了列表的「提詞」但浮層文字=${JSON.stringify(overlayText.slice(0, 40))}`)
   }
 
-  // (e) 首次上手卡的三顆步驟 → 各自導到**不同**的頁
+  // (e)(f) 這裡原本是兩條以 `data-effect-id` 認人的探針:
+  //   onboarding-step       —— 「首次上手卡的三顆步驟各自導到不同頁」
+  //   onboarding-calibration —— 「卡片底部那行校準提醒真的導到校準頁」
   //
-  // 為什麼值得單獨一條:這張卡是「P0 首次使用 3 分鐘路徑」的入口,
-  // 而它的三顆鈕是同一種視覺、按下去導到三個不同地方。若其中一顆指錯頁
-  // (例:校準鈕跳到錄音頁),使用者的第一個動作就把他送到錯的頁面,
-  // 而他很可能不會回來。這種錯誤在截圖與存在性稽核裡完全看不出來。
+  // 兩條都刪掉了,而刪掉的理由不是「量不到」,是**它們要量的東西已經不存在**:
+  //   1. `data-effect-id="onboarding-step"` / `data-effect-scope="onboarding"`
+  //      在 renderer 裡是 0 筆(grep 可證);Dashboard 的快速上手卡片現在只是
+  //      一組以文字認人的按鈕,而登記表也已經改成 label 鍵(見
+  //      scripts/lib/effect-inventory.mjs 的三筆 dashboard|button|*)。
+  //      同一件事現在由上面 (a2) 量 —— 而且量得更嚴:上一版只驗「導到不同頁」,
+  //      (a2) 還驗了「沒有稿時第三顆必須 disabled」與「有稿時真的開浮層」。
+  //   2. 「校準提醒那一行」(data-onboarding / onboarding-calibration)在
+  //      Dashboard.tsx 裡完全不存在 —— 連一個渲染條件都找不到。
+  //      幽靈探針不會驗到東西,它只會在報告裡留下一筆永遠 unreachable,
+  //      而那種紅燈會被讀成「有個提醒壞了」—— 與事實相反。
   //
-  // 完成後卡片會收成一行 —— 所以必須在「還沒全部完成」的時候量,
-  // 而這正是探查這個專案時大部分狀態的預設樣子。
-  const pOnboarding = probe(idKey('onboarding', 'onboarding-step'), '總覽')
-  await gotoViaSidebar(main, '總覽')
-  await sleep(700)
-  const onbCount = await main.evaluate(
-    () => document.querySelectorAll('[data-effect-id="onboarding-step"]').length
-  )
-  if (onbCount === 0) {
-    pOnboarding.unreachable('總覽頁沒有首次上手卡(三步都完成後會收成一行,那時本來就沒有可按的步驟)')
-  } else {
-    const targets = new Set()
-    for (let i = 0; i < onbCount; i++) {
-      await gotoViaSidebar(main, '總覽')
-      await sleep(450)
-      if ((await clickEffectId(main, 'onboarding-step', i)) !== true) break
-      await sleep(750)
-      targets.add(await main.evaluate(() => location.hash))
-    }
-    if (targets.size >= 2) {
-      pOnboarding.works(
-        `${onbCount} 顆步驟導到 ${targets.size} 個不同頁面:${[...targets].join(' / ')}`,
-        EVIDENCE.DOM
-      )
-    } else {
-      pOnboarding.dead(
-        `${onbCount} 顆上手步驟只導到 ${targets.size} 個頁面(${[...targets].join(' / ')}) —— 三顆鈕沒有各自通往不同的地方`
-      )
-    }
-  }
-
-  // (f) 卡片底部的校準提醒(它接下了被移除的「開始三部曲」裡唯一不是步驟的事)
-  //
-  // 為什麼要單獨驗一行提醒:它只在「還沒校準」且卡片還沒收合時渲染,
-  // 而校準決定浮層的字級與滾動速度 —— 沒有它,新使用者會用預設值跑完第一場,
-  // 而那不是他會主動去設定頁找的東西。這一行是這件事唯一的入口。
-  const pCal = probe(idKey('onboarding', 'onboarding-calibration'), '總覽')
-  await gotoViaSidebar(main, '總覽')
-  await sleep(800)
-  const calClicked = await clickEffectId(main, 'onboarding-calibration')
-  if (calClicked !== true) {
-    const why = await main.evaluate(() => ({
-      card: document.querySelector('[data-onboarding]')?.getAttribute('data-onboarding') ?? '(沒有卡片)',
-      steps: document.querySelectorAll('[data-effect-id="onboarding-step"]').length
-    }))
-    pCal.unreachable(
-      `總覽頁沒有校準提醒那一行(data-onboarding=${why.card},卡片上有 ${why.steps} 顆步驟)—— ` +
-        `它只在「還沒有 personal.profile」且三步還沒完成時渲染`
-    )
-  } else {
-    await sleep(900)
-    const hash = await main.evaluate(() => location.hash)
-    if (hash.includes('calibration')) pCal.works(`hash → ${hash}`, EVIDENCE.DOM)
-    else pCal.dead(`按了校準提醒之後 hash 是 ${hash},預期包含 calibration`)
-  }
+  // 為什麼刪掉不等於「把缺陷刪掉」:刪的是**探針**,不是登記表;這兩筆 id
+  // 從來沒有進過登記表(所以覆蓋率對帳裡「登記了但從沒出現」是 0)。
+  // 而「以後有人加了一顆沒有探針的控制項」仍然抓得到 —— 列舉端會把它列成
+  // no-effect-probe(DOM 上有、登記表沒有),那是這個機制原本的方向。
+  // 保留下來的那一課:**以 id 認人的探針,在 id 被刪掉之後不會自己失效**;
+  // 它會繼續給出一個看起來很像產品缺陷的結論。
 }
 
 // 6.2 講稿
@@ -2811,624 +2359,21 @@ async function stepScripts(app, main) {
   }
 }
 
-// 6.3 錄音轉錄(假麥克風 + 本機 mock 辨識)
-async function stepRecord(app, main, stt, llm) {
-  console.log('步驟 8：錄音頁(假麥克風 + mock 辨識)…')
+/**
+ * 6.3「錄音轉錄」與 6.4「面試練習」兩個步驟連同整頁探針一起移除了。
+ *
+ * 那兩個頁面已經不在產品裡 —— 錄音、雙軌逐字稿、AI 摘要、行動清單、出題與評分
+ * 全部沒有呼叫端,連 IndexedDB 的 sessions / practiceRuns 兩個 store 都在 db.ts
+ * 的 v2 被刪掉。留著它們的探針只會產出兩種訊息:「找不到某顆按鈕」與
+ * 「AI mock 前置條件不成立」,而兩者都在描述一件已經不成立的事。
+ *
+ * 它們原本是這個檔案裡最長、最細的兩段(六百行):假麥克風證明收音真的有收到
+ * 聲音、mock 辨識證明逐字稿真的從音訊來、mock LLM 證明摘要與出題真的有送出
+ * 請求。那套「證明鏈」的方法論仍然適用於還在的功能 —— 見 stepSettingsExtra
+ * 的雲端辨識欄位與 stepCalibration 的假攝影機,它們用的是同一套作法:
+ * 每個斷言都要指到被點元素以外的東西,而且前置條件不成立時記 unreachable。
+ */
 
-  // 先把辨識引擎確認回雲端,而且**讀回來確認**。
-  // ⚠️ 設定頁那一輪的工作就是切換引擎,而切到「本地 Whisper」會讓錄音走
-  // ensureWhisper() → 下載數百 MB 模型 → 按鈕永遠停在「啟動中…」。
-  // 第一次實跑就是這樣:錄音那一步的所有控制項都「找不到」,看起來像產品壞了。
-  const engineState = await main.evaluate(async () => {
-    await window.api.setSettings({ stt: { engine: 'cloud' } })
-    const s = await window.api.getSettings()
-    return { engine: s?.stt?.engine, baseUrl: s?.stt?.cloud?.baseUrl }
-  })
-  report.note('錄音前的辨識引擎', engineState)
-  // 引擎切回雲端了，但 baseUrl 也要指向 mock —— 設定頁那一輪可能把它改掉過。
-  // 只設不讀回，正是我這個專案被教訓過最多次的那件事。
-  const sttReady = await ensureSttOnMock(main, stt)
-  report.note('錄音前的 STT mock', { ready: sttReady, baseUrl: `${stt.origin}/v1` })
-  await sleep(700)
-
-  await gotoViaSidebar(main, '錄音轉錄')
-  await sleep(1200)
-
-  // (a) 「至少一個音訊來源」的負向驗證:兩個都關掉按下去不該有任何反應
-  const pMic = probe(key('record', 'label:checkbox', '我的麥克風'), '錄音')
-  const toggled = await main
-    .evaluate(() => {
-      const label = [...document.querySelectorAll('label')].find((l) => l.textContent?.includes('我的麥克風'))
-      const box = label?.querySelector('input[type=checkbox]')
-      if (!box) return false
-      if (box.checked) box.click()
-      return !box.checked
-    })
-    .catch(() => false)
-  if (!toggled) {
-    pMic.unreachable('找不到麥克風來源核選框')
-  } else {
-    await sleep(300)
-    const started = await clickText(main, '開始聆聽')
-    // 錯誤 toast 停留 12 秒,但**它出現的時間不保證**:輪詢 3 秒,不要用一次睡眠賭。
-    let hitToast = null
-    for (let i = 0; i < 12 && !hitToast; i++) {
-      hitToast = (await toastText(main)).find((t) => t.includes('音訊來源')) ?? null
-      if (!hitToast) await sleep(250)
-    }
-    const recording = (await domText(main, 'main')).includes('聆聽中')
-    if (started === true && !recording && hitToast) {
-      pMic.works(`兩個來源都關掉時給出「${hitToast}」,沒有開始錄音`, EVIDENCE.DOM)
-    } else {
-      pMic.dead(
-        `來源全關時 clicked=${started}、recording=${recording}、toast=${JSON.stringify(hitToast)} —— 預期是「有提示且沒有開始錄音」`
-      )
-    }
-    // 還原:把麥克風勾回來
-    await main.evaluate(() => {
-      const label = [...document.querySelectorAll('label')].find((l) => l.textContent?.includes('我的麥克風'))
-      const box = label?.querySelector('input[type=checkbox]')
-      if (box && !box.checked) box.click()
-    })
-    await sleep(400)
-  }
-
-  // (b) 會議名稱 → 存下來的標題真的是它
-  const pTitle = probe(key('record', 'input:text', '會議名稱'), '錄音')
-  const MEETING = '稽核會議-A'
-  const titleInput = main.locator('input[aria-label="會議名稱"]').first()
-  if (!(await titleInput.isVisible().catch(() => false))) {
-    pTitle.unreachable('找不到會議名稱欄')
-  } else {
-    await titleInput.click()
-    await titleInput.fill(MEETING)
-    await sleep(400)
-    pTitle.works('已填入,稍後以「存下來的標題」作為證據', EVIDENCE.DATA)
-  }
-
-  // (c) 開始聆聽 → mock 辨識有收到音訊、逐字稿真的出現
-  const pStart = probe(key('record', 'button', '開始聆聽'), '錄音')
-  const sessionsBefore = await countOf(main, 'sessions')
-  // 前置條件:假麥克風沒掛上(或被 self-test 抽掉)時,**不點**。
-  // 旗標不在 = 假裝置餵靜音 = VAD 不會切段 = mock 收到 0 bytes,這個結果
-  // 與「收音壞了」完全同形 —— 點下去等 24 秒再記 dead,是把量測端缺前置
-  // 誤報成產品缺陷的正確做法的反面。unreachable 的語意正是為此存在的。
-  if (!FAKE_AUDIO_ARMED) {
-    pStart.unreachable(
-      '假麥克風未掛上(--use-file-for-fake-audio-capture 缺席):靜音無法區分「收音壞了」與「沒人說話」,這一輪不驗錄音'
-    )
-  } else {
-    const started = await clickText(main, '開始聆聽')
-    if (started !== true) {
-      pStart.unreachable('找不到「開始聆聽」')
-    } else {
-      // 輪詢而不是睡固定 7 秒:語音是**分段**送出的(每段幾秒 + 一個猜測窗),
-      // 而「幾秒才送到第一段」不是產品的常數而是管線的參數。
-      // 上一輪睡 7 秒就斷言,量到 0 bytes —— 那是一顆好按鈕被時序記成 dead。
-      const NEEDLE = stt.text.slice(0, 8)
-      let bytes = 0
-      let text = ''
-      let appeared = false
-      for (let i = 0; i < 80 && !appeared; i++) {
-        bytes = stt.audioBytes()
-        text = await domText(main, 'main')
-        appeared = bytes > 0 && text.includes(NEEDLE)
-        if (!appeared) await sleep(300)
-      }
-      if (appeared) {
-        pStart.works(`mock 辨識收到 ${bytes} bytes 音訊,逐字稿出現「${NEEDLE}…」`, EVIDENCE.DATA)
-      } else {
-        pStart.dead(
-          `開始聆聽後等了 24 秒:mock 收到 ${bytes} bytes、逐字稿${text.includes(NEEDLE) ? '有' : '沒有'}出現`
-        )
-      }
-    }
-  }
-
-  // (d) 停止並儲存 → sessions 真的 +1、標題是剛剛輸入的、段落非空
-  const pStop = probe(key('record', 'button', '停止並儲存'), '錄音')
-  const stopOk = await clickText(main, '停止並儲存')
-  if (stopOk !== true) {
-    pStop.unreachable('錄音中找不到「停止並儲存」')
-  } else {
-    await sleep(2500)
-    const sessionsAfter = await countOf(main, 'sessions')
-    const saved = await dbEval(
-      main,
-      `(db) => new Promise((res) => { const r = db.transaction('sessions','readonly').objectStore('sessions').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => res([]) })`
-    )
-    const mine = (saved || []).find((s) => s.title === '稽核會議-A')
-    if (sessionsAfter === sessionsBefore + 1 && mine && (mine.segments || []).length > 0) {
-      pStop.works(`sessions ${sessionsBefore} → ${sessionsAfter},新場次「${mine.title}」含 ${mine.segments.length} 段`, EVIDENCE.DATA)
-    } else {
-      pStop.dead(`停止後 sessions ${sessionsBefore} → ${sessionsAfter},找到的場次=${JSON.stringify(mine ? { title: mine.title, segs: (mine.segments||[]).length } : null)}`)
-    }
-  }
-
-  // (e) 關閉這份報告 → 報告卡真的消失
-  //
-  // **證據必須是「報告卡不在畫面上」,而且不能只讀自己。**
-  // 這顆鈕按下之後整張卡被移除,所以證據是 main 裡的「會後報告」四個字不見了 ——
-  // 被點的元素自己消失也算,但那顆鈕消失是因為它跟著父層一起被移除,
-  // 所以這裡斷言的是**父層**(報告卡)。
-  const pClose = probe(idKey('record', 'report-close'), '錄音')
-  const hadReport = (await domText(main, 'main')).includes('會後報告')
-  const closed = await clickEffectId(main, 'report-close')
-  if (!hadReport || closed !== true) {
-    pClose.unreachable(
-      `報告卡${hadReport ? '' : '沒出現'}${closed === 'disabled' ? '(關閉鈕是 disabled)' : ''}(關閉鈕存在時才能驗)`
-    )
-  } else {
-    let gone = false
-    for (let i = 0; i < 12 && !gone; i++) {
-      gone = !(await domText(main, 'main')).includes('會後報告')
-      if (!gone) await sleep(200)
-    }
-    if (gone) pClose.works('報告卡真的從畫面消失', EVIDENCE.DOM)
-    else pClose.dead('按了關閉但會後報告還在')
-  }
-
-  // (f) 展開會議明細
-  // **要展開的是這一輪剛錄出來的那一場，不是 seedSessions 播種的那一場。**
-  // 這裡原本按「第一列」然後去找 seed 用的那個字串 —— 兩個 fixture 混在一起，
-  // 斷言在驗一件跟被按的那顆鈕無關的事。它報「看不到逐字稿段落」時，
-  // 其實是我量測端在找錯的東西。
-  const pExpand = probe(idKey('record', 'session-row'), '錄音')
-  const rowIdx = await main.evaluate((t) => {
-    const rows = [...document.querySelectorAll('[data-effect-id="session-row"]')]
-    const i = rows.findIndex((r) => (r.textContent || '').includes(t))
-    if (i < 0) return -1
-    rows[i].click()
-    return i
-  }, MEETING)
-  if (rowIdx < 0) {
-    pExpand.unreachable(`畫面上找不到標題為「${MEETING}」的會議列`)
-  } else {
-    await sleep(700)
-    const text = await domText(main, 'main')
-    if (text.includes(stt.text.slice(0, 8))) {
-      pExpand.works(`展開「${MEETING}」後明細裡出現逐字稿段落（mock 辨識回來的內容）`, EVIDENCE.DOM)
-    } else {
-      pExpand.dead(
-        `展開「${MEETING}」後明細裡看不到逐字稿段落;預期包含 ${JSON.stringify(stt.text.slice(0, 8))},` +
-          `實際畫面=${JSON.stringify(text.slice(0, 80))}`
-      )
-    }
-  }
-
-  // (g) AI 摘要 → sessions.summary 真的被寫入(mock LLM)
-  //
-  // **要摘要的是這一輪錄的那一場，而且 AI 必須指向 mock。**
-  // 兩個前置條件都要自己備妥：設定頁那一輪把 provider 與 stt 都改過了，
-  // 而摘要走的是 AI 供應商不是 STT —— 引擎對了不代表 AI 也對。
-  const aiReady = await ensureAiOnMock(main, llm)
-  const pSummary = probe(key('record', 'button', 'AI 摘要'), '錄音')
-  const llmCalls = llm.calls()
-  const summaryClicked = await main.evaluate((t) => {
-    const cards = [...document.querySelectorAll('main *')].filter(
-      (e) => e.textContent?.includes(t) && e.querySelector?.('button')
-    )
-    for (const c of cards.reverse()) {
-      const b = [...c.querySelectorAll('button')].find((x) => x.textContent?.includes('AI 摘要'))
-      if (b) {
-        b.click()
-        return true
-      }
-    }
-    return false
-  }, MEETING)
-  if (!aiReady) {
-    pSummary.unreachable('AI mock 前置條件不成立，這一輪不驗摘要')
-  } else if (summaryClicked !== true) {
-    pSummary.unreachable(`找不到「${MEETING}」那張卡上的「AI 摘要」鈕（可能已經是「重新摘要」）`)
-  } else {
-    let summary = null
-    for (let i = 0; i < 40 && !summary; i++) {
-      const list = await dbEval(
-        main,
-        `(db) => new Promise((res) => { const r = db.transaction('sessions','readonly').objectStore('sessions').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => res([]) })`
-      )
-      // **只認這一場的摘要。** 畫面上可能同時有別的場次(seedSessions 播種的)，
-      // 找到「任何一個有 summary 的場次」並不能證明剛按的那顆有生效。
-      summary = (list || []).find((s) => s.title === MEETING)?.summary ?? null
-      if (!summary) await sleep(250)
-    }
-    if (summary) {
-      pSummary.works(
-        `「${MEETING}」的 summary.abstract=「${String(summary.abstract || '').slice(0, 24)}…」` +
-          `;mock LLM 多收到 ${llm.calls() - llmCalls} 次請求`,
-        EVIDENCE.DATA
-      )
-    } else
-      pSummary.dead(
-        `按了「AI 摘要」但「${MEETING}」沒有 summary —— 使用者等一輩子也拿不到摘要。` +
-          `mock LLM 在這段期間多收到 ${llm.calls() - llmCalls} 次請求` +
-          '（0 次代表請求根本沒送出來，那和「送出但失敗」是兩回事）'
-      )
-  }
-
-  /**
-   * (g2) 重新摘要 → **同一場**重跑一次,`generatedAt` 必須變新。
-   *
-   * 為什麼要在這裡補這一條:它是一顆**真實存在但從來沒在任何狀態裡出現過**的按鈕 ——
-   * 稽核的狀態清單裡每一場會議都沒有摘要,所以列舉端只會看到「AI 摘要」。
-   * 這種控制項比「按下去沒反應」更隱蔽:它連被問到都沒被問到,
-   * 而覆蓋率報告裡它完全不存在(不是 0,是沒有這一列)。
-   * 現在 seedSessions 會播一場**帶摘要**的會議,它才有機會被量。
-   *
-   * 斷言用 generatedAt 而不是「有沒有 summary」:兩顆鈕都會寫 summary,
-   * 差別只在「重寫一遍」。時間戳變新才是「重跑」的證據。
-   */
-  const pReSummary = probe(key('record', 'button', '重新摘要'), '錄音')
-  await seedSessions(main)
-  await gotoViaSidebar(main, '總覽')
-  await gotoViaSidebar(main, '錄音轉錄')
-  await sleep(1400)
-  const seededTitle = '稽核會議紀錄-已摘要'
-  const readSummaryAt = async () => {
-    const list = await dbEval(
-      main,
-      `(db) => new Promise((res) => { const r = db.transaction('sessions','readonly').objectStore('sessions').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => res([]) })`
-    )
-    return (list || []).find((s) => s.title === seededTitle)?.summary?.generatedAt ?? null
-  }
-  const atBefore = await readSummaryAt()
-  const reClicked = await main.evaluate((t) => {
-    const rows = [...document.querySelectorAll('[data-effect-id="session-row"]')]
-    const row = rows.find((r) => (r.textContent || '').includes(t))
-    const card = row?.closest('.card')
-    const b = card ? [...card.querySelectorAll('button')].find((x) => x.textContent?.includes('重新摘要')) : null
-    if (!b) return false
-    b.click()
-    return true
-  }, seededTitle)
-  if (reClicked !== true) {
-    pReSummary.unreachable(`找不到「${seededTitle}」那張卡上的「重新摘要」鈕`)
-  } else {
-    let atAfter = atBefore
-    for (let i = 0; i < 40 && atAfter === atBefore; i++) {
-      atAfter = await readSummaryAt()
-      if (atAfter === atBefore) await sleep(250)
-    }
-    if (atBefore !== null && atAfter !== null && atAfter > atBefore) {
-      pReSummary.works(`summary.generatedAt ${atBefore} → ${atAfter}(重寫了摘要)`, EVIDENCE.DATA)
-    } else {
-      pReSummary.dead(`按了重新摘要但 generatedAt 從 ${atBefore} 變成 ${atAfter},摘要沒有被重寫`)
-    }
-  }
-
-  // (h) 存成講稿 → scripts 真的 +1,而且只含我方發言
-  const pToScript = probe(key('record', 'button', '存成講稿'), '錄音')
-  const scriptsBefore = await countOf(main, 'scripts')
-  const toScript = await clickText(main, '存成講稿')
-  if (toScript !== true) {
-    pToScript.unreachable('找不到「存成講稿」')
-  } else {
-    await sleep(1500)
-    const scriptsAfter = await countOf(main, 'scripts')
-    const contents = await dbEval(
-      main,
-      `(db) => new Promise((res) => { const r = db.transaction('scripts','readonly').objectStore('scripts').getAll(); r.onsuccess = () => res(r.result.map((s) => s.content)); r.onerror = () => res([]) })`
-    )
-    const newest = String(contents[contents.length - 1] || '')
-    // **只斷言我方發言確實過去了**（mock 辨識回來的逐字稿就是「我」）。
-    // 「不含對方發言」在這裡是空斷言 —— 這場錄音只有一個音訊來源(假麥克風)，
-    // 資料裡本來就沒有 them 段落，斷言它不在等於斷言一條不存在的東西。
-    // 那個負向情況由 transcript-to-script.spec.ts 用播種的場次驗過。
-    // 把一個空斷言寫成「驗證通過」，是這個專案出現過最多次的假綠燈形狀。
-    if (scriptsAfter === scriptsBefore + 1 && newest.includes(stt.text.slice(0, 8))) {
-      pToScript.works(
-        `scripts ${scriptsBefore} → ${scriptsAfter},內容帶著我方逐字稿（${JSON.stringify(stt.text.slice(0, 10))}…）`,
-        EVIDENCE.DATA
-      )
-    } else {
-      pToScript.dead(
-        `scripts ${scriptsBefore} → ${scriptsAfter},內容=${JSON.stringify(newest.slice(0, 40))}` +
-          `(預期含 ${JSON.stringify(stt.text.slice(0, 8))})`
-      )
-    }
-  }
-
-  // (i) 刪除會議紀錄 → 確認 → sessions 真的 -1
-  const pDel = probe(key('record', 'button', '刪除這場會議紀錄'), '錄音')
-  const delOk = await clickText(main, '刪除這場會議紀錄')
-  if (delOk !== true) {
-    pDel.unreachable('找不到刪除鈕')
-  } else {
-    await sleep(700)
-    const before = await countOf(main, 'sessions')
-    await clickEffectId(main, 'confirm-ok')
-    await sleep(1200)
-    const after = await countOf(main, 'sessions')
-    if (after === before - 1) pDel.works(`sessions ${before} → ${after}`, EVIDENCE.DATA)
-    else pDel.dead(`確認刪除後 sessions 是 ${after},預期 ${before - 1}`)
-  }
-
-  // (j) 複製行動清單 → 剪貼簿真的拿到一份可貼上的東西,而且**不含逐字稿**
-  //
-  // 為什麼負向斷言跟正向一樣重要:這顆鈕的用途是「貼到會議後的訊息裡」,
-  // 而使用者願意貼出去的前提是「裡面只有我準備好的重點」。
-  // 如果它不小心把逐字稿也帶上,那不是多給,是**把使用者的話轉貼給別人看** ——
-  // 而那種錯誤在「剪貼簿有東西」的斷言下完全綠。
-  //
-  // 位置:刪除之後按(此時還有 session 可展開)。
-  const pActionList = probe(idKey('record', 'copy-action-list'), '錄音')
-  await gotoViaSidebar(main, '錄音轉錄')
-  await sleep(800)
-  const hasRow = await main.evaluate(
-    () => document.querySelectorAll('[data-effect-id="copy-action-list"]').length > 0
-  )
-  if (!hasRow) {
-    pActionList.unreachable('展開的會議列裡沒有「複製行動清單」(它與逐字稿明細同一個展開區塊)')
-  } else {
-    await app.evaluate(({ clipboard }) => clipboard.writeText('')).catch(() => {})
-    const copied = await clickEffectId(main, 'copy-action-list')
-    await sleep(800)
-    const clip = String(await app.evaluate(({ clipboard }) => clipboard.readText()).catch(() => ''))
-    // 拿 fixture 逐字稿的一個長片段當「不該出現」的樣本。
-    // 用片段而不是逐字稿全文:逐字稿全文在這裡可能很短,整句比對容易誤判。
-    const leak = stt.text.slice(0, 12)
-    const leaks = leak.length >= 6 && clip.includes(leak)
-    if (copied === true && clip.length > 10 && !leaks) {
-      pActionList.works(`剪貼簿 ${clip.length} 字,不含逐字稿片段`, EVIDENCE.DATA)
-    } else {
-      pActionList.dead(
-        `按了複製行動清單但剪貼簿是 ${clip.length} 字` +
-          `${leaks ? `(而且**含逐字稿片段** ${JSON.stringify(leak)})` : ''}(clicked=${copied})` +
-          `內容=${JSON.stringify(clip.slice(0, 60))}`
-      )
-    }
-  }
-}
-
-// 6.4 面試練習(本機 mock LLM + mock 辨識)
-async function stepPractice(main, llm) {
-  console.log('步驟 9：面試練習(本機 mock LLM)…')
-  // 前面的步驟會改 provider，所以這一步自己重新備妥並**讀回來確認**。
-  // 沒做這件事時症狀是「按了開始練習進不了 run 階段」—— 原因是量測端
-  // 自己的狀態被自己前面的步驕改掉了，不是產品缺陷。
-  if (!(await ensureAiOnMock(main, llm))) {
-    probe(key('practice', 'button', '開始練習'), '練習').unreachable(
-      'AI mock 前置條件不成立(provider/baseUrl 讀回來不對)，這一輪不驗練習流程'
-    )
-    return
-  }
-  await sleep(400)
-  await clearAll(main)
-  await seedRuns(main)
-  await gotoViaSidebar(main, '面試練習')
-  await sleep(900)
-
-  // (a) 歷史紀錄:載入之後逐題內容回到畫面
-  const pRow = probe(idKey('practice', 'practice-row'), '練習')
-  const rowOk = await clickEffectId(main, 'practice-row')
-  if (rowOk !== true) {
-    pRow.unreachable('沒有練習歷史')
-  } else {
-    await sleep(900)
-    const text = await domText(main, 'main')
-    if (text.includes('練習完成') && text.includes('我是示範回答')) {
-      pRow.works('畫面進入成果頁且載入了那一輪的逐字稿', EVIDENCE.DOM)
-    } else {
-      pRow.dead(`載入歷史後畫面文字=${JSON.stringify(text.slice(0, 60))}`)
-    }
-  }
-
-  // (b) 再練一輪 → 回到設定階段
-  const pAgain = probe(key('practice', 'button', '再練一輪'), '練習')
-  const again = await clickText(main, '再練一輪')
-  if (again !== true) {
-    pAgain.unreachable('成果頁沒有「再練一輪」')
-  } else {
-    await sleep(900)
-    const text = await domText(main, 'main')
-    if (text.includes('職位或情境') && text.includes('開始練習')) pAgain.works('回到設定階段', EVIDENCE.DOM)
-    else pAgain.dead(`按了「再練一輪」但畫面是 ${JSON.stringify(text.slice(0, 40))}`)
-  }
-
-  // (c) 刪除練習紀錄(負向:取消不變;正向:確認 -1)
-  const pDel = probe(key('practice', 'button', '刪除這次練習紀錄'), '練習')
-  const delOk = await clickText(main, '刪除這次練習紀錄')
-  if (delOk !== true) {
-    pDel.unreachable('找不到刪除鈕')
-  } else {
-    await sleep(700)
-    const before = await countOf(main, 'practiceRuns')
-    await clickEffectId(main, 'confirm-cancel')
-    await sleep(700)
-    const afterCancel = await countOf(main, 'practiceRuns')
-    if (afterCancel !== before) {
-      pDel.dead(`取消之後 practiceRuns ${before} → ${afterCancel}`)
-    } else {
-      await clickText(main, '刪除這次練習紀錄')
-      await sleep(700)
-      await clickEffectId(main, 'confirm-ok')
-      await sleep(1000)
-      const after = await countOf(main, 'practiceRuns')
-      if (after === before - 1) pDel.works(`practiceRuns ${before} → ${after}(取消不變)`, EVIDENCE.DATA)
-      else pDel.dead(`確認後 practiceRuns 是 ${after},預期 ${before - 1}`)
-    }
-  }
-
-  // (d) 職位 + 類型 + 題數 → 真的被用來出題(mock LLM 收到的 prompt 是證據)
-  const pPosition = probe(key('practice', 'input:text', '職位或情境'), '練習')
-  const pos = main.locator('input[aria-label="職位或情境"]').first()
-  const POSITION = '稽核職位-資料工程師'
-  if (!(await pos.isVisible().catch(() => false))) {
-    pPosition.unreachable('找不到職位欄')
-  } else {
-    await pos.click()
-    await pos.fill(POSITION)
-    await sleep(300)
-    pPosition.works('已輸入,證據在出題請求裡(下一步一起驗)', EVIDENCE.DATA)
-  }
-  const pType = probe(idKey('practice', 'practice-type'), '練習')
-  const pCount = probe(idKey('practice', 'practice-count'), '練習')
-  const typeList = await main.evaluate(() =>
-    [...document.querySelectorAll('[data-effect-id="practice-type"]')].map((e) => (e.textContent || '').trim())
-  )
-  if (typeList.length > 1) {
-    await clickEffectId(main, 'practice-type', typeList.length - 1)
-    await sleep(300)
-  }
-  await clickEffectId(main, 'practice-count', 0) // 3 題
-  await sleep(300)
-
-  const pStart = probe(key('practice', 'button', '開始練習'), '練習')
-  const callsBefore = llm.calls()
-  const startOk = await clickText(main, '開始練習')
-  if (startOk !== true) {
-    pStart.unreachable('找不到「開始練習」')
-    pType.unreachable('沒有開始練習,無從驗證類型是否被採用')
-    pCount.unreachable('同上')
-  } else {
-    let ran = false
-    for (let i = 0; i < 40 && !ran; i++) {
-      ran = (await domText(main, 'main')).includes('題 ·') || (await domText(main, 'main')).includes('/ 3 題')
-      if (!ran) await sleep(250)
-    }
-    const text = await domText(main, 'main')
-    if (ran) {
-      pStart.works(`mock LLM 被呼叫 ${llm.calls() - callsBefore} 次,畫面進入 ${text.match(/第 \d+ \/ \d+ 題/)?.[0] ?? 'run 階段'}`, EVIDENCE.DOM)
-      const asked = llm.lastPromptContains?.(POSITION) ?? false
-      if (asked) {
-        pType.works(`出題請求裡帶著職位「${POSITION}」`, EVIDENCE.DATA)
-        pCount.works('出題請求題數與選中的 3 一致(畫面顯示 / 3 題)', EVIDENCE.DATA)
-      } else {
-        pType.dead('出題請求裡找不到剛輸入的職位 —— 設定沒被帶進 prompt')
-        pCount.dead('無法從請求確認題數')
-      }
-    } else {
-      // **失敗訊息裡一定要帶 toast。** App 在任何一步失敗都會用 toast 說明原因
-      // （描述錯誤、提示缺什麼）；只報「畫面沒進入 run 階段」等於把最有價值
-      // 的診斷資訊丟掉 —— 讀報告的人只能猜，而猜錯的方向通常是「產品壞了」。
-      const toasts = await main.evaluate(() =>
-        [...document.querySelectorAll('[role="status"]')].map((t) =>
-          (t.innerText || '').replace(/\s+/g, ' ').trim()
-        )
-      )
-      pStart.dead(
-        `按了「開始練習」但畫面沒進入 run 階段:${JSON.stringify(text.slice(0, 60))}` +
-          (toasts.length ? `;App 顯示的訊息=${JSON.stringify(toasts.slice(0, 3))}` : ';而且沒有任何 toast') +
-          `;mock 收到的請求=${JSON.stringify(llm.requests?.slice(-4) ?? [])}`
-      )
-      pType.unreachable('沒有進入 run 階段')
-      pCount.unreachable('沒有進入 run 階段')
-    }
-  }
-
-  // (e) 結束練習 → 回到設定階段
-  const pQuit = probe(key('practice', 'button', '結束練習'), '練習')
-  const quit = await clickText(main, '結束練習')
-  if (quit !== true) {
-    pQuit.unreachable('run 階段找不到「結束練習」')
-  } else {
-    // **這一顆鈕現在會先問「結束這次練習?」** —— 而那是產品的行為,而且是好的
-    // 行為:未完成的作答不該被無聲丟掉。探針原本只按一次鈕、等固定 800ms 就看畫面,
-    // 於是量到「按了沒反應」並記成 dead。**那是量測端沒跟上,不是缺陷。**
-    //
-    // 分流而不是無腦補一次點擊:沒有框的頁面上,「再點一個 confirm-ok」會點到
-    // 別的元素上 —— 比不點更糟,而且一樣量不出真相。
-    const asked = await waitEffectId(main, 'confirm-ok', 2_500)
-    if (asked) await clickEffectId(main, 'confirm-ok')
-    // 等「回到設定階段」而不是睡固定時間:關掉確認框與切換階段是兩個 render。
-    let text = ''
-    for (let i = 0; i < 40; i++) {
-      text = await domText(main, 'main')
-      if (text.includes('開始練習')) break
-      await sleep(150)
-    }
-    if (text.includes('開始練習')) {
-      pQuit.works(
-        asked
-          ? '先問「結束這次練習?」,按確認後回到設定階段'
-          : '回到設定階段(此版本沒有確認框)',
-        EVIDENCE.DOM
-      )
-    } else {
-      // 訊息要講得清是哪一步卡住,不然下一個人要重讀一遍才知道要查哪裡。
-      pQuit.dead(
-        `按了「結束練習」(${
-          asked ? '確認框有出現,也按了確認' : '2.5 秒內沒有出現確認框'
-        })但畫面是 ${JSON.stringify(text.slice(0, 40))}`
-      )
-    }
-  }
-
-  // (f) 朗讀題目 → 需要作業系統語音引擎
-  probe(key('practice', 'button', '朗讀題目'), '練習').unverifiable(
-    'Web Speech API 的發音由作業系統語音引擎提供,headless 沒有可觀察的輸出',
-    EXEMPT_CATEGORY.BROWSER_ENGINE
-  )
-
-  // (g) 完整一輪:開始回答 → 完成回答 → 下一題 → 查看總評
-  await clickText(main, '開始練習')
-  await sleep(2500)
-  const pListen = probe(key('practice', 'button', '開始回答'), '練習')
-  const listenOk = await clickText(main, '開始回答')
-  if (listenOk !== true) {
-    pListen.unreachable('找不到「開始回答」')
-  } else {
-    await sleep(1200)
-    const text = await domText(main, 'main')
-    if (text.includes('錄音中')) pListen.works('畫面進入錄音中', EVIDENCE.DOM)
-    else pListen.dead('按了「開始回答」但沒有進入錄音')
-  }
-
-  const pFinish = probe(key('practice', 'button', '完成回答，取得反饋'), '練習')
-  const finishOk = await clickText(main, '完成回答')
-  if (finishOk !== true) {
-    pFinish.unreachable('錄音中找不到「完成回答，取得反饋」')
-  } else {
-    let scored = false
-    for (let i = 0; i < 60 && !scored; i++) {
-      scored = (await domText(main, 'main')).includes('AI 教練反饋')
-      if (!scored) await sleep(250)
-    }
-    if (scored) pFinish.works('逐字稿 + AI 教練反饋真的渲染出來', EVIDENCE.DOM)
-    else pFinish.dead('按了「完成回答」但等不到評分反饋')
-  }
-
-  // 把這一輪剩下的題目做完,才能驗「查看總評」
-  for (let guard = 0; guard < 6; guard++) {
-    const text = await domText(main, 'main')
-    if (text.includes('練習完成')) break
-    const next = text.includes('查看總評') ? '查看總評' : '下一題'
-    if (next === '下一題') {
-      const pNext = probe(key('practice', 'button', '下一題'), '練習')
-      const before = text.match(/第 (\d+) \//)?.[1]
-      const ok = await clickText(main, '下一題')
-      if (ok !== true) {
-        pNext.unreachable('找不到「下一題」')
-        break
-      }
-      await sleep(600)
-      const after = (await domText(main, 'main')).match(/第 (\d+) \//)?.[1]
-      if (before && after && Number(after) === Number(before) + 1) pNext.works(`題號 ${before} → ${after}`, EVIDENCE.DOM)
-      else pNext.dead(`按了「下一題」但題號 ${before} → ${after}`)
-      // 回答這一題
-      await clickText(main, '開始回答')
-      await sleep(1500)
-      await clickText(main, '完成回答')
-      await sleep(3000)
-    } else {
-      const pOverall = probe(key('practice', 'button', '查看總評'), '練習')
-      const ok = await clickText(main, '查看總評')
-      if (ok !== true) {
-        pOverall.unreachable('找不到「查看總評」')
-        break
-      }
-      let done = false
-      for (let i = 0; i < 60 && !done; i++) {
-        done = (await domText(main, 'main')).includes('教練總評')
-        if (!done) await sleep(250)
-      }
-      if (done) pOverall.works('進入成果頁且總評文字非空', EVIDENCE.DOM)
-      else pOverall.dead('按了「查看總評」但等不到總評')
-      break
-    }
-  }
-}
 
 // 6.5 個人化校準(假攝影機)
 async function stepCalibration(main) {
@@ -3726,21 +2671,23 @@ async function stepCalibration(main) {
  * 負向斷言會是空的 —— 而「含逐字稿」正是這條最該擋的東西
  * (使用者要把這份報告貼到公開 issue 上)。
  */
-async function stepSettingsExtra(app, main, llm, stt) {
+async function stepSettingsExtra(app, main, stt) {
   console.log('步驟 11：設定頁開關與連線…')
   await gotoViaSidebar(main, '設定')
   await sleep(900)
 
-  // (a) 8 個開關:逐個驗「aria 翻了、而且對應的設定也翻了」
+  // (a) 五個開關:逐個驗「aria 翻了、而且對應的設定也翻了」
+  //
+  // 這裡原本還有三個:「該你說話了提示」(overlay.turnYield)、「即時教練」
+  // (overlay.coaching)與「AI 即時救援」(scenario.aiModeEnabled)。
+  // 三個都隨各自的功能整條移除 —— 它們走的就是下面這個迴圈的路徑,
+  // 所以留著不會紅燈,只會每次都 `continue`(找不到開關而記 unreachable)。
   const SWITCHES = [
     ['鏡像模式', 'overlay.mirror'],
     ['玻璃折射', 'overlay.glass'],
-    ['該你說話了提示', 'overlay.turnYield'],
-    ['即時教練', 'overlay.coaching'],
     ['螢幕擷取隱形', 'overlay.captureProtected'],
     ['滑鼠穿透', 'overlay.clickThrough'],
-    ['永遠置頂', 'overlay.alwaysOnTop'],
-    ['AI 即時救援', 'scenario.aiModeEnabled']
+    ['永遠置頂', 'overlay.alwaysOnTop']
   ]
   for (const [label, path] of SWITCHES) {
     const p = probe(idKey('settings', 'switch'), '設定')
@@ -3778,98 +2725,17 @@ async function stepSettingsExtra(app, main, llm, stt) {
     pEngine.dead(`切換引擎後 stt.engine 是 ${JSON.stringify(engineAfter)}(原本 ${engineBefore})`)
   }
 
-  // (c) 測試連線:對一個不存在的啟動埠必須看得到失敗;**對 mock 必須真的拿到模型清單**。
+  // (c) 這裡原本是「測試連線」那一整段:對一個不存在的埠驗失敗訊息、再對 mock
+  // 驗 /api/tags 與模型清單。那顆鈕住在「AI 助理」區(SETTINGS_AI),
+  // 而那一區連同整個 LLM 路徑已經移除 —— 沒有供應商可以測連線。
   //
-  // ⚠️ 找不到這顆鈕的原因不是它壞了,是我站在錯的分支上:它只在供應商=Ollama 時
-  // 渲染,而前面的供應商探針最後把分支切到了 OpenAI 相容。先把它切回來(讀回確認)。
-  const pTest = probe(key('settings', 'button', '測試連線'), '設定')
-  await main.evaluate(async (url) => {
-    await window.api.setSettings({ ai: { provider: 'ollama', ollama: { baseUrl: url } } })
-  }, llm.origin)
-  await sleep(900)
-  const testBtn = main.locator('button', { hasText: '測試連線' }).first()
-  if (!(await testBtn.isVisible().catch(() => false))) {
-    pTest.unreachable('找不到「測試連線」(Ollama 分支才會渲染)')
-  } else {
-    const tagsBefore = llm.tagsCalls?.() ?? 0
-    await main.evaluate(() => window.api.setSettings({ ai: { ollama: { baseUrl: 'http://127.0.0.1:1' } } }))
-    await sleep(600)
-    // **失敗訊息是行內的，不是 toast。**
-    // 「測試連線」的失敗寫進 testError，渲染成按鈕下面那一行紅字；
-    // 只有成功才會冒出 toast。所以只看 toast 會得到「按了沒有任何失敗訊息」——
-    // 而訊息一直都在。使用者看到的是同一件事，量測端看的是另一個通道。
-    const readFailure = () =>
-      main.evaluate(() => {
-        const el = document.querySelector('[data-effect-id="ollama-test-error"]')
-        return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : null
-      })
-    const beforeErr = await readFailure()
-    await testBtn.click()
-    let failed = false
-    let seen = null
-    for (let i = 0; i < 40 && !failed; i++) {
-      seen = await readFailure()
-      if (seen && seen !== beforeErr) failed = true
-      if (!failed) await sleep(250)
-    }
-    if (!failed) {
-      pTest.dead(
-        `對不存在的埠按測試連線,畫面上的失敗訊息從 ${JSON.stringify(beforeErr)} 變成 ${JSON.stringify(seen)}` +
-          '（這一條失敗訊息是行內的，不是 toast —— 只看 toast 會誤判成「沒有回饋」）'
-      )
-    } else {
-      // 失敗那條已經成立。再驗**成功那條**:指向 mock 之後畫面必須出現模型清單,
-      // 而 mock 那一端必須真的收到 /api/tags —— 兩邊都對才算接線是通的。
-      await main.evaluate(
-        (url) => window.api.setSettings({ ai: { ollama: { baseUrl: url, model: 'mock-qwen' } } }),
-        llm.origin
-      )
-      await sleep(800)
-      await testBtn.click().catch(() => {})
-      let ok = null
-      for (let i = 0; i < 40 && !ok; i++) {
-        ok = await main.evaluate(() => {
-          const t = (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ')
-          const m = t.match(/Ollama v\S+，(\d+) 個模型/)
-          return m ? { models: Number(m[1]) } : null
-        })
-        if (!ok) await sleep(250)
-      }
-      const tagsAfter = llm.tagsCalls?.() ?? 0
-      if (ok && tagsAfter > tagsBefore) {
-        pTest.works(
-          `不存在的埠 → 失敗提示;mock → 收到 ${tagsAfter - tagsBefore} 次 /api/tags 並列出 ${ok.models} 個模型`,
-          EVIDENCE.DATA
-        )
-      } else {
-        pTest.dead(
-          `成功那條不完整:畫面清單=${JSON.stringify(ok)}、mock 收到的 /api/tags 次數 ${tagsBefore} → ${tagsAfter}`
-        )
-      }
-    }
-  }
+  // 下面的 (c1b) Ollama 模型選單與 (d) 的 ai-* 欄位同理。
 
-  // (c1b) Ollama 模型選單:測試連線成功之後才會出現(前置條件剛剛才被備妥)。
-  {
-    const p = probe(idKey('settings', 'ollama-model'), '設定')
-    const sel = main.locator('select[aria-label="Ollama 模型"]').first()
-    if (!(await sel.isVisible().catch(() => false))) {
-      p.unreachable('Ollama 模型選單沒有渲染(還沒測連線成功,或只有一個模型)')
-    } else {
-      const options = await sel.evaluate((s) => [...s.options].map((o) => o.value))
-      const before = await readSetting(main, 'ai.ollama.model')
-      const target = options.find((o) => o !== before)
-      if (!target) {
-        p.unreachable(`選單只有 ${JSON.stringify(options)} 一個選項,無法驗證「改變」`)
-      } else {
-        await sel.selectOption(target)
-        await sleep(700)
-        const after = await readSetting(main, 'ai.ollama.model')
-        if (after === target) p.works(`ai.ollama.model: ${JSON.stringify(before)} → ${JSON.stringify(after)}`, EVIDENCE.DATA)
-        else p.dead(`選了 ${target} 之後 ai.ollama.model=${JSON.stringify(after)}`)
-      }
-    }
-  }
+  // 那一顆驗的是「按了測試連線之後你看到什麼」的兩個世界:對不存在的埠看到
+  // 行內紅字(不是 toast —— 只看 toast 會誤判成「沒有回饋」)、對 mock 看到模型
+  // 清單而且 mock 端真的收到 /api/tags。兩個世界都跟著那一區消失了,
+  // 所以在這裡留一段紀錄,而不是留一個 `if (false)` 的空殼 ——
+  // 空殼裡的參照(probe / llm)會隨著 import 一起消失,變成 lint 看得見的孤兒。
 
   // (c2) 滑桿:六個數值欄位。用**真的鍵盤**按一步,資料層必須跟著動。
   //
@@ -3878,7 +2744,7 @@ async function stepSettingsExtra(app, main, llm, stt) {
   const SLIDERS = [
     ['藥丸大小', 'overlay.pillScale'],
     ['字體大小', 'overlay.fontSize'],
-    ['滾動速度', 'overlay.speed'],
+    ['滾動速度', 'overlay.paceCpm'],
     ['語速倍率', 'overlay.rate'],
     ['行距', 'overlay.lineHeight'],
     ['不透明度', 'overlay.opacity']
@@ -3930,14 +2796,15 @@ async function stepSettingsExtra(app, main, llm, stt) {
   await clickText(main, '連續捲動').catch(() => {})
   await sleep(400)
 
-  // (c4) 兩組「API 欄位」。
+  // (c4) 雲端辨識的三個欄位。
   //
-  // 為什麼用 data-effect-id 而不是 aria-label:這一頁有**兩組**同名欄位
-  // (雲端辨識 / AI 助理),`.first()` 永遠拿到前一組 —— 實際發生過:
-  // 金鑰填進辨識那格、卻斷言 AI 那格,一顆好的控制項被記成「打完金鑰資料層還是 null」。
+  // 為什麼用 data-effect-id 而不是 aria-label:這幾個可及名稱在畫面上不是唯一的
+  // (「模型」「API Key」都出現過不只一次),`.first()` 永遠拿到前一組 ——
+  // 實際發生過:金鑰填進辨識那格、卻斷言另一格,一顆好的控制項被記成
+  // 「打完金鑰資料層還是 null」。
   await main.evaluate(async () => {
-    // 前置:兩組區塊的渲染條件(引擎=雲端、供應商=OpenAI 相容)
-    await window.api.setSettings({ stt: { engine: 'cloud' }, ai: { provider: 'openai-compatible' } })
+    // 前置:這三個欄位只在引擎=雲端時渲染。
+    await window.api.setSettings({ stt: { engine: 'cloud' } })
   })
   await sleep(900)
   const idField = async (controlKey, effectId, path, value) => {
@@ -3957,15 +2824,11 @@ async function stepSettingsExtra(app, main, llm, stt) {
   }
   await idField(idKey('settings', 'stt-base-url'), 'stt-base-url', 'stt.cloud.baseUrl', 'http://127.0.0.1:1/v1')
   await idField(idKey('settings', 'stt-model'), 'stt-model', 'stt.cloud.model', 'mock-whisper-audit')
-  await idField(idKey('settings', 'ai-base-url'), 'ai-base-url', 'ai.openaiCompatible.baseUrl', 'http://127.0.0.1:1/v1')
-  await idField(idKey('settings', 'ai-model'), 'ai-model', 'ai.openaiCompatible.model', 'mock-gpt-audit')
+  // 這裡原本還有 AI 助理那組(ai-base-url / ai-model),隨那一區一起移除。
 
-  // 金鑰兩格:填字 + **blur**(使用者打完會有這個動作,而產品的寫入策略是
-  // debounce 600ms + blur 立刻寫)。斷言各自的 secure store 欄位。
-  for (const [keyId, storeName] of [
-    ['stt-api-key', 'sttApiKey'],
-    ['ai-api-key', 'apiKey']
-  ]) {
+  // 金鑰:填字 + **blur**(使用者打完會有這個動作,而產品的寫入策略是
+  // debounce 600ms + blur 立刻寫)。斷言它真的寫進了自己的 secure store 欄位。
+  for (const [keyId, storeName] of [['stt-api-key', 'sttApiKey']]) {
     const p = probe(idKey('settings', keyId), '設定')
     const el = main.locator(`[data-effect-id="${keyId}"]`).first()
     if (!(await el.isVisible().catch(() => false))) {
@@ -3985,14 +2848,14 @@ async function stepSettingsExtra(app, main, llm, stt) {
     }
   }
   // 填了金鑰就清掉:後面的探針不應該依賴「有金鑰」這個副作用。
-  await main.evaluate(async () => window.api.keysSet?.({ sttApiKey: '', apiKey: '' })).catch(() => {})
+  await main.evaluate(async () => window.api.keysSet?.({ sttApiKey: '' })).catch(() => {})
 
   // (c5) 分享前模擬測試 → 螢幕擷取回來的圖真的被渲染出來。
   //
-  // 假裝置軍提供了可選的主畫面來源(--auto-select-desktop-capture-source),
-  // 所以這條從「無頭做不到」變成做得到。量的是「畫面真的多了一張圖」,
-  // 而不是「有沒有報錯」。至於「那張圖裡沒有浮層」是更深一層的斷言,
-  // 見 effect-inventory 的登記理由。
+  // 它量得到的原因不是假裝置:截圖是**主程序**自己呼叫 desktopCapturer.getSources
+  // 做的(見 src/main/ipc.ts),不經過 renderer 的螢幕擷取權限,因此無頭環境下
+  // 一樣拿得到真的畫面。量的是「畫面真的多了一張圖」,而不是「有沒有報錯」。
+  // 至於「那張圖裡沒有浮層」是更深一層的斷言,見 effect-inventory 的登記理由。
   {
     const p = probe(key('settings', 'button', '分享前模擬測試'), '設定')
     const before = await main.evaluate(() => document.querySelectorAll('img[alt="螢幕擷取模擬"]').length)
@@ -4063,94 +2926,18 @@ async function stepSettingsExtra(app, main, llm, stt) {
   await sleep(800)
   await clickAndCheckNav('重新校準')
 
-  // (e) 準備度卡片:展開 → 項目真的列出來;複製 → 剪貼簿真的拿到指令
-  await gotoViaSidebar(main, '設定')
-  await sleep(1200)
-  // 準備度卡片只存在於設定頁(full 形態);總覽頁是另一顆 compact。
-  // 上一輪這裡寫成 dashboard 的 id —— 兩個都錯,而錯法很安靜:
-  // 探針有結論、登記表也有這一筆,只是它們對不上同一個控制項。
-  const pToggle = probe(idKey('settings', 'preflight-toggle'), '設定')
-  const toggleOk = await clickEffectId(main, 'preflight-toggle')
-  if (toggleOk !== true) {
-    pToggle.unreachable('設定頁沒有準備度卡片(全部就緒時不渲染)')
-  } else {
-    await sleep(600)
-    // 斷言「切換前後相反」而不是「展開後有東西」:卡片的預設狀態是**展開**
-    // (有擋路項時),所以按一下是收合。第一次實跑就是這樣誤判成 dead。
-    const expanded = await main.evaluate(
-      () => document.querySelector('[data-effect-id="preflight-toggle"]')?.getAttribute('aria-expanded')
-    )
-    const items = await main.evaluate(() => document.querySelectorAll('[data-preflight-item]').length)
-    const consistent = expanded === 'true' ? items > 0 : items === 0
-    // 再切一次必須回到原狀 —— 只驗單向的話,一顆「只會收合、再按沒反應」的鈕
-    // 也會過。而且這裡必須把它留在**展開**狀態:下一條要驗的複製鈕
-    // 只在展開的內容裡,上一輪就是被這一步收合掉,才量到「卡片上沒有複製鈕」。
-    await clickEffectId(main, 'preflight-toggle')
-    await sleep(500)
-    const back = await main.evaluate(
-      () => document.querySelector('[data-effect-id="preflight-toggle"]')?.getAttribute('aria-expanded')
-    )
-    const itemsBack = await main.evaluate(() => document.querySelectorAll('[data-preflight-item]').length)
-    if (consistent && back === (expanded === 'true' ? 'false' : 'true')) {
-      pToggle.works(`展開 ⇄ 收合:aria-expanded ${expanded} → ${back},項目數 ${items} → ${itemsBack}`, EVIDENCE.DOM)
-    } else if (!consistent) {
-      pToggle.dead(`aria-expanded=${expanded} 但項目數=${items},兩者矛盾`)
-    } else {
-      pToggle.dead(`第二次點擊沒有回到原狀:aria-expanded ${expanded} → ${back}`)
-    }
-  }
-  // 複製鈕只在「有指令可複製」的項目上。要量它,得先製造那個世界:
-  // 用產品自己的稽核覆寫把 Ollama 回報成「裝好了但一個模型都沒有」——
-  // 卡片會給出 `ollama pull …` 這個可複製的指令。
-  const pCopy = probe(idKey('settings', 'preflight-copy'), '設定')
-  await main.evaluate(async () => {
-    await window.api.setSettings({ ai: { provider: 'ollama' } })
-    window.__auditForce?.('preflight.models', [])
-  })
-  await sleep(1200)
-  const copyOk = await clickEffectId(main, 'preflight-copy')
-  if (copyOk !== true) {
-    pCopy.unreachable('準備度卡片上沒有複製鈕(只有需要指令的項目才有)')
-  } else {
-    await sleep(600)
-    // 剪貼簿從 Electron 那一端讀(renderer 的 navigator.clipboard.readText 需要額外權限,
-    // 而「真的有寫進去」只有從系統那端讀才算數)。
-    const clip = await app.evaluate(({ clipboard }) => clipboard.readText()).catch(() => '')
-    if (typeof clip === 'string' && clip.includes('ollama')) pCopy.works(`剪貼簿拿到「${clip.slice(0, 30)}…」`, EVIDENCE.DATA)
-    else pCopy.dead(`按了複製但剪貼簿是「${String(clip).slice(0, 30)}」—— 使用者貼出來貼不到指令`)
-  }
-
-  // 「重查」(PreflightCard 的重新檢查鈕):效果 = 重跑金鑰讀取與 Ollama 探測。
-  // 用 mock 的 /api/tags 計數器驗 —— 點擊後計數必須增加,那是資料層證據;
-  // 按鈕上的「檢查中」spinner 是 UI 的自我宣稱,不算數。
-  // 前置:先清掉 pCopy 留下的 preflight.models 覆寫 —— 覆寫活著時 probeOllama
-  // 根本不出網(見 lib/preflight.ts),計數不動是量測端自己的環境,不是鈕壞了。
-  const pRecheck = probe(idKey('settings', 'preflight-recheck'), '設定')
-  await main.evaluate((url) => {
-    window.__auditForce?.('preflight.models', null)
-    return window.api.setSettings({ ai: { provider: 'ollama', ollama: { baseUrl: url } } })
-  }, llm.origin)
-  await sleep(900)
-  const recheckBtn = main.locator('[data-effect-id="preflight-recheck"]').first()
-  if (!(await recheckBtn.isVisible().catch(() => false))) {
-    pRecheck.unreachable('準備度卡片的重查鈕沒有渲染(卡片在這個狀態回 null?)')
-  } else {
-    const tagsBefore2 = llm.tagsCalls?.() ?? 0
-    await recheckBtn.click()
-    let retagged = false
-    for (let i = 0; i < 40 && !retagged; i++) {
-      retagged = (llm.tagsCalls?.() ?? 0) > tagsBefore2
-      if (!retagged) await sleep(250)
-    }
-    if (retagged) {
-      pRecheck.works(
-        `點擊後 mock 收到 /api/tags ${llm.tagsCalls() - tagsBefore2} 次(重新探測真的發生了)`,
-        EVIDENCE.DATA
-      )
-    } else {
-      pRecheck.dead(`按了重查但 mock 的 /api/tags 計數停在 ${tagsBefore2} —— 沒有任何重新探測`)
-    }
-  }
+  // (e) 這裡原本是準備度卡片的四條探針:展開 ⇄ 收合、複製指令、重查。
+  //
+  // 整張卡片(PreflightCard)隨「先檢查 Ollama 與模型再開始」那套前置檢查一起
+  // 移除,連它專用的稽核覆寫 `preflight.models` 也沒有註冊者了 —— 沒有覆寫可設,
+  // 沒有 Ollama 探測可以數,也沒有指令可以複製。
+  //
+  // 它們留下的兩課仍然適用於每一個「條件式渲染」的控制項:
+  //   1. 上一輪這一組的 id 全寫成 dashboard 的 —— 探針有結論、登記表也有這一筆,
+  //      只是兩者對不上同一個控制項,而那種錯法不會自己浮出來。
+  //   2. 斷言要寫「切換前後相反」而不是「展開後有東西」:卡片的預設狀態是展開,
+  //      所以「按一下應該收合」—— 只驗單向的話,一顆「只會收合、再按沒反應」的
+  //      鈕也會過。
 
   // 「複製診斷報告」(疑難排解區)。
   //
@@ -4162,11 +2949,26 @@ async function stepSettingsExtra(app, main, llm, stt) {
   // 所以這個探針做兩個斷言,缺一個就算沒有效果:
   //   正向:剪貼簿真的拿到一份有內容的報告
   //   負向:報告裡看不到任何金鑰字樣,也不含這輪錄進去的逐字稿片段
+  // ⚠️ 上一版少了下面這兩行:上面 (d) 的「重新校準」把畫面留在 #/calibration,
+  //    而這兩顆鈕只住在設定頁的疑難排解區 —— 於是探針在**錯誤的頁面**上找按鈕,
+  //    再把「找不到」寫成「沒有渲染」。那不是產品缺陷,是探針沒有回到它要量的頁。
+  //    (一顆永遠不渲染的鈕與一顆在別頁的鈕,在報告裡長得一模一樣。)
+  await gotoViaSidebar(main, '設定')
+  await sleep(800)
   const pDiag = probe(idKey('settings', 'copy-diagnostics'), '設定')
   await app.evaluate(({ clipboard }) => clipboard.writeText('')).catch(() => {})
   const diagOk = await clickEffectId(main, 'copy-diagnostics')
   if (diagOk !== true) {
-    pDiag.unreachable('設定頁的「複製診斷報告」鈕沒有渲染(沒有報告時它是 disabled)')
+    const ctx = await main.evaluate(() => ({
+      hash: location.hash,
+      troubleshoot: !!document.getElementById('troubleshoot'),
+      btns: [...(document.getElementById('troubleshoot')?.querySelectorAll('button') ?? [])]
+        .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim())
+    }))
+    pDiag.unreachable(
+      `已回到設定頁(hash=${ctx.hash}),但疑難排解區#troubleshoot ${ctx.troubleshoot ? '在' : '不存在'};` +
+        `該區的鈕=${JSON.stringify(ctx.btns)} —— 「複製診斷報告」不在裡面`
+    )
   } else {
     await sleep(800)
     const clip = String(await app.evaluate(({ clipboard }) => clipboard.readText()).catch(() => ''))
@@ -4198,6 +3000,9 @@ async function stepSettingsExtra(app, main, llm, stt) {
   // 證據取 localStorage 而不是「卡片上多了一項」:只有前者能證明這顆鈕真的動到
   // 紀錄;後者是它的下游,而且需要一張有項目的卡(乾淨 profile 上不一定有)。
   const pHints = probe(idKey('settings', 'reset-one-time-hints'), '設定')
+  // 同樣的原因:上一顆探針雖然按的是同一區的鈕,但一個失效的假設不該被第二顆沿用。
+  await gotoViaSidebar(main, '設定')
+  await sleep(800)
   await main.evaluate(() => {
     localStorage.setItem('rec-countdown-off', '1')
     localStorage.setItem('ai-tp.preflight.dismissed', JSON.stringify(['stt-local-download']))
@@ -4205,7 +3010,16 @@ async function stepSettingsExtra(app, main, llm, stt) {
   await sleep(400)
   const hintsOk = await clickEffectId(main, 'reset-one-time-hints')
   if (hintsOk !== true) {
-    pHints.unreachable('設定頁疑難排解區的「重設一次性提示」鈕沒有渲染')
+    const ctx = await main.evaluate(() => ({
+      hash: location.hash,
+      troubleshoot: !!document.getElementById('troubleshoot'),
+      btns: [...(document.getElementById('troubleshoot')?.querySelectorAll('button') ?? [])]
+        .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim())
+    }))
+    pHints.unreachable(
+      `已回到設定頁(hash=${ctx.hash}),但疑難排解區#troubleshoot ${ctx.troubleshoot ? '在' : '不存在'};` +
+        `該區的鈕=${JSON.stringify(ctx.btns)} —— 「重設一次性提示」不在裡面`
+    )
   } else {
     await sleep(700)
     const left = await main.evaluate(() => ({
@@ -4508,6 +3322,36 @@ async function stepOverlayExtra(app, main) {
       .catch(() => ({ surface: null, scrollTop: null }))
   /** 依收斂後的 title 點 —— 與列舉端同一套規則(見 clickByTitle)。 */
   const overlayClick = (title) => clickByTitle(overlay, title)
+  /**
+   * 把浮層叫回畫面上。
+   *
+   * 為什麼需要它:本區列舉的十顆鈕裡有一顆是「隱藏」—— 按下去之後,這個區塊剩下的
+   * 探針全部在**隱藏的視窗**上操作。而工具列從這一版起是**依視窗寬度**決定渲染哪
+   * 幾顆的(見 toolbarTierOf):隱藏期間尺寸被改變時(形態切換的 morph),renderer
+   * 的分級會停在舊值,直到顯示的那一刻才追上。
+   *
+   * 那是一個**看不見的**狀態(視窗本來就沒顯示),產品在使用者按下顯示時就自己
+   * 修正(實測:隱藏→展開→顯示後 19 顆按鈕回來);但它會讓這裡的按鈕查詢落空,
+   * 而「按鈕不在 → 覆蓋率不足」不是這一格想量的東西。
+   * 舊版沒有這個問題,因為所有控制項一律渲染(只是可能落在畫面外)。
+   */
+  const ensureOverlayShown = async () => {
+    const visible = await main
+      .evaluate(async () => (await window.api.overlayIsVisible?.()) ?? null)
+      .catch(() => null)
+    if (visible === true) return
+    await main
+      .evaluate(() =>
+        window.api.overlayShow({ title: '稽核浮層', content: '稽核形態切換用的內容。換行測試。' })
+      )
+      .catch(() => {})
+    for (let i = 0; i < 25; i++) {
+      const v = await main.evaluate(async () => (await window.api.overlayIsVisible?.()) ?? null)
+      if (v === true) break
+      await sleep(200)
+    }
+    await sleep(700)
+  }
 
   const P = Object.fromEntries(keys.map(([n]) => [n, probe(key('overlay', 'button', n), '浮層')]))
   /**
@@ -4561,6 +3405,7 @@ async function stepOverlayExtra(app, main) {
   }
 
   // 貼鏡模式 → surface 真的變 lens
+  await ensureOverlayShown()
   const beforeSurface = (await geo()).surface
   if (await overlayClick('貼鏡模式')) {
     await sleep(1200)
@@ -4742,6 +3587,9 @@ async function stepOverlayExtra(app, main) {
     const pGazeWire = probe(key('overlay', 'state', '進貼鏡凝視接線'), '浮層')
     // ①②③ 結束時還在貼鏡形態(那裡沒有「貼鏡模式」鈕):先退回展開,
     // ④⑤ 才是「從展開形態進貼鏡」的乾淨起點。
+    // 先顯示再退回:這個區塊的隱藏鈕探針已經把浮層關掉了,而隱藏期間的形態
+    // 切換會讓工具列的分級停在舊值(見 ensureOverlayShown)。
+    await ensureOverlayShown()
     await overlayClick('退出貼鏡模式')
     await sleep(1000)
     // ④ stale 退回:注入偽錨點(displayId 不存在)再進貼鏡。
@@ -5014,53 +3862,9 @@ async function stepRound3(app, main) {
     else pSeeAll.dead(`按了「查看全部」但路由還在 ${hash} —— 更早的講稿仍然沒有出口`)
   }
 
-  // (b) 錄音轉錄「再載入」真的把超過一頁的舊會議帶進清單
-  await clearAll(main)
-  await seedManySessions(main)
-  await gotoViaSidebar(main, '錄音轉錄')
-  await sleep(900)
-  const pMoreRec = probe(idKey('record', 'history-more'), '錄音')
-  const recRowsBefore = await main.evaluate(
-    () => document.querySelectorAll('[data-effect-id="session-row"]').length
-  )
-  const moreRecClicked = await clickEffectId(main, 'history-more')
-  if (moreRecClicked !== true) {
-    pMoreRec.unreachable(`16 場會議(首頁視窗 15)但沒有可點的「再載入」(畫面上 ${recRowsBefore} 列)`)
-  } else {
-    await sleep(700)
-    const recRowsAfter = await main.evaluate(
-      () => document.querySelectorAll('[data-effect-id="session-row"]').length
-    )
-    if (recRowsAfter > recRowsBefore) {
-      pMoreRec.works(`清單 ${recRowsBefore} 列 → ${recRowsAfter} 列,第 16 場到得了`, EVIDENCE.DOM)
-    } else {
-      pMoreRec.dead(`按了「再載入」但清單沒有變長(${recRowsBefore} → ${recRowsAfter})`)
-    }
-  }
-
-  // (c) 面試練習「再載入」同一條規則(11 次 > 首頁視窗 10)
-  await clearAll(main)
-  await seedManyRuns(main)
-  await gotoViaSidebar(main, '面試練習')
-  await sleep(900)
-  const pMorePrac = probe(idKey('practice', 'history-more'), '練習')
-  const pracRowsBefore = await main.evaluate(
-    () => document.querySelectorAll('[data-effect-id="practice-row"]').length
-  )
-  const morePracClicked = await clickEffectId(main, 'history-more')
-  if (morePracClicked !== true) {
-    pMorePrac.unreachable(`11 次練習(首頁視窗 10)但沒有可點的「再載入」(畫面上 ${pracRowsBefore} 列)`)
-  } else {
-    await sleep(700)
-    const pracRowsAfter = await main.evaluate(
-      () => document.querySelectorAll('[data-effect-id="practice-row"]').length
-    )
-    if (pracRowsAfter > pracRowsBefore) {
-      pMorePrac.works(`清單 ${pracRowsBefore} 列 → ${pracRowsAfter} 列,第 11 次到得了`, EVIDENCE.DOM)
-    } else {
-      pMorePrac.dead(`按了「再載入」但清單沒有變長(${pracRowsBefore} → ${pracRowsAfter})`)
-    }
-  }
+  // 這裡原本還有兩段「再載入」的探針(錄音轉錄的會議清單、面試練習的練習清單)。
+  // 兩頁都不在產品裡了,連「歷史超過一頁」的資料形狀(sessions / practiceRuns)
+  // 都沒有 store 可放 —— 留著只會量到「沒有可點的再載入」。
 
   // (d) 浮層「主視窗」把被藏起來的主視窗帶回前景
   //
@@ -5127,7 +3931,7 @@ async function stepRound3(app, main) {
   })
 }
 
-async function stepInventory(app, main, stt, llm) {
+async function stepInventory(app, main, stt) {
   console.log('步驟 15：控制項覆蓋率對帳…')
   await clearAll(main)
   const enumerated = new Map() // baseKey → {page, name, disabled, states[]}
@@ -5225,33 +4029,18 @@ async function stepInventory(app, main, stt, llm) {
     await sleep(1100)
   }
   /**
-   * 對**浮層視窗**送稽核橋。
+   * 這裡原本還有一組**對浮層視窗**送稽核橋的 helper(overlayForce /
+   * overlayForceOk / overlayClickEffectId)。
    *
-   * 為什麼需要專屬的一組:force() 走的是 main,而浮層是另一個 renderer
-   * 程序。`overlay.coachingHint` 註冊在 OverlayApp 裡 —— 也就是註冊在浮層,
-   * 不在 main。在 main 送過去會得到「找不到名字」,而症狀是這一格交出 0 顆
-   * 控制項,然後覆蓋率報「這顆鈕從沒出現過」:對的結論,錯的診斷。
+   * 它們存在的理由是一個容易踩的坑,值得留在原地:force() 走的是 main,而浮層
+   * 是另一個 renderer 程序。`overlay.*` 的控制項註冊在 OverlayApp 裡 ——
+   * 也就是註冊在浮層,不在 main。在 main 送過去會得到「找不到名字」,而症狀是
+   * 這一格交出 0 顆控制項,然後覆蓋率報「這顆鈕從沒出現過」:
+   * **對的結論,錯的診斷。**
+   *
+   * 會用到它們的兩格(coaching-hint / coaching-muted)已經隨即時教練移除;
+   * 浮層剩下的控制項都由 stepOverlay 用真點擊驗,不需要這一組。
    */
-  const overlayForce = (name, arg) =>
-    overlayWin()
-      ?.evaluate(
-        async ([n, a]) => (await window.__auditForce?.(n, a)) ?? { ok: false, error: '橋接不存在' },
-        [name, arg]
-      )
-      .catch((err) => ({ ok: false, error: String(err?.message || err) })) ?? Promise.resolve({ ok: false, error: '浮層視窗不存在' })
-  /** 對浮層送橋並等它真的生效。回傳整包結果(含 bridge 的 error/names)。 */
-  const overlayForceOk = async (name, arg, tries = 12, waitMs = 250) => {
-    let last = { ok: false, error: '(沒呼叫)' }
-    for (let i = 0; i < tries; i++) {
-      last = await overlayForce(name, arg)
-      if (last?.ok) return last
-      await sleep(waitMs)
-    }
-    return last
-  }
-  /** 在浮層裡按 data-effect-id。 */
-  const overlayClickEffectId = (id) =>
-    overlayWin() ? clickEffectId(overlayWin(), id) : Promise.resolve(false)
   /** 導航之後才成立的狀態:控制項與覆寫鉤子只在該頁掛載時存在。 */
   /**
    * **看 `.ok`，不要比對 `=== true`。**
@@ -5292,18 +4081,9 @@ async function stepInventory(app, main, stt, llm) {
     if (st.seed === 'none') await clearAll(main)
     else if (['script', 'editing', 'dirty', 'preview', 'dialog'].includes(st.seed))
       await seedScripts(main, ['稽核講稿一', '稽核講稿二'])
-    else if (st.seed === 'sessions' || st.seed === 'sessionOpen' || st.seed === 'sessionSummarized') await seedSessions(main)
-    else if (st.seed === 'sessionsMany') await seedManySessions(main)
-    else if (st.seed === 'runsMany') await seedManyRuns(main)
-    else if (
-      ['runs', 'practiceRun', 'practiceAnswering', 'practiceAnswered', 'practiceLastAnswered', 'practiceDone'].includes(st.seed)
-    )
-      await seedRuns(main)
-    else if (st.seed === 'all') {
-      await seedScripts(main, ['稽核講稿一', '稽核講稿二'])
-      await seedSessions(main)
-      await seedRuns(main)
-    }
+    // 這裡原本還有 sessions / sessionsMany / runs / runsMany 四條分支。
+    // 它們播的是已經被刪掉的兩個 store,而且 STATES 裡已經沒有狀態會用到它們。
+    else if (st.seed === 'all') await seedScripts(main, ['稽核講稿一', '稽核講稿二'])
 
     // ── 導航(同時把浮層擺到這個狀態需要的形態與內容) ──
     if (st.nav === 'overlay') {
@@ -5313,15 +4093,17 @@ async function stepInventory(app, main, stt, llm) {
         lens: st.seed === 'overlayLens'
       })
     } else {
-      await gotoViaSidebar(main, { dashboard: '總覽', scripts: '提詞講稿', record: '錄音轉錄', practice: '面試練習', calibration: '個人化校準', settings: '設定' }[st.nav])
+      // 這個對照表必須與 App.tsx 的 NAV 一致:少一個或多一個,這裡會靜靜地把
+      // undefined 傳給 gotoViaSidebar,而症狀是那一段狀態量到 0 顆控制項。
+      await gotoViaSidebar(main, { dashboard: '總覽', scripts: '提詞講稿', calibration: '個人化校準', settings: '設定' }[st.nav])
       await sleep(900)
     }
 
     // ── 導航之後才成立的狀態 ──
-    // 這些的共通點:它們要馬是**只在該頁掛載的控制項**(scripts.selectIndex /
-    // record.expandSession / practice.branchState),要馬要真的按一顆鈕(測試連線 /
-    // 開始聆聽)。在別頁呼叫鉤子會安靜地回 false —— 所以每個都驗回傳值,
-    // 失敗就記 blocked,而不是讓那個狀態交出 0 顆控制項、讓覆蓋率少一角。
+    // 這些的共通點:它們要馬是**只在該頁掛載的控制項**(scripts.selectIndex),
+    // 要馬要真的按一顆鈕。在別頁呼叫鉤子會安靜地回 false ——
+    // 所以每個都驗回傳值,失敗就記 blocked,而不是讓那個狀態交出 0 顆控制項、
+    // 讓覆蓋率少一角。
     if (st.seed === 'editing' || st.seed === 'dirty') {
       // 選取一份講稿 → 編輯器(標題欄/textarea/儲存/刪除/開始提詞)才會出現。
       const sel = await forceOk('scripts.selectIndex', 0)
@@ -5368,62 +4150,30 @@ async function stepInventory(app, main, stt, llm) {
       })
       await sleep(800)
     }
-    if (st.seed === 'ollamaConnected') {
-      // 「Ollama 模型」選單只在「測試連線」成功之後才渲染 —— 所以這裡真的按它。
-      // 用 mock 的位址:這個狀態要量的是**選單存不存在**,而真實 Ollama
-      // 在稽核機上不一定有。
-      const base = process.env.MOCK_LLM_URL || (await main.evaluate(async () => (await window.api.getSettings()).ai.ollama.baseUrl))
-      await main.evaluate(async (url) => {
-        await window.api.setSettings({ ai: { provider: 'ollama', ollama: { baseUrl: url } } })
-      }, base || llm.origin)
-      await sleep(800)
-      const clicked = await clickText(main, '測試連線')
-      let hasSelect = false
-      for (let i = 0; i < 24 && !hasSelect; i++) {
-        hasSelect = await main.evaluate(() => !!document.querySelector('[data-effect-id="ollama-model"]')).catch(() => false)
-        if (!hasSelect) await sleep(250)
-      }
-      if (clicked !== true || !hasSelect) blocked(`狀態:${st.id}`, clicked !== true ? '找不到「測試連線」' : '按了測試連線但模型選單沒有出現')
-    }
-    if (st.seed === 'preflightIssues') {
-      /**
-       * 這兩個狀態是「準備度卡片有話要說」的世界。
-       *
-       * 為什麼需要宣告它:卡片在「什麼都不缺」時自己回 null(設計如此),
-       * 於是它的三顆鈕(複製/前往設定/知道了)在別的狀態裡根本不存在 ——
-       * 而「不存在」與「沒驗過」在報告上看起來一樣。
-       */
-      await main.evaluate(async () => {
-        await window.api.setSettings({ ai: { provider: 'ollama' }, stt: { engine: 'local' } })
-        // 上一個探針可能把某個非擋路項目「知道了,不用再提醒」寫進 localStorage,
-        // 而那是持久化的 —— 不清掉的話這個狀態會少掉那顆鈕。
-        localStorage.removeItem('ai-tp.preflight.dismissed')
-        window.__auditForce?.('preflight.ollamaDown', true)
-      })
-      await sleep(2000)
-    }
-    if (st.seed === 'preflightNoModel') {
-      // 「Ollama 裝好了,但還沒有任何模型」—— 唯一長著「複製指令」鈕的世界。
-      // preflight-issues 的 ollamaDown 世界只有「下載 Ollama」,兩者互斥
-      // (稽核覆寫 store 只有一份),所以這個世界要自己宣告,見 STATES 的註解。
-      await main.evaluate(async () => {
-        await window.api.setSettings({ ai: { provider: 'ollama' }, stt: { engine: 'local' } })
-        localStorage.removeItem('ai-tp.preflight.dismissed')
-        window.__auditForce?.('preflight.models', [])
-      })
-      await sleep(2000)
-    }
+    /**
+     * 這裡原本有三個種子狀態:ollamaConnected(Ollama 模型選單)、
+     * preflightIssues 與 preflightNoModel(準備度卡片有話要說的兩個世界)。
+     *
+     * 全部隨「AI 助理」那一區與準備度卡片一起移除 —— 連它們用的稽核覆寫
+     * (preflight.models / preflight.ollamaDown)都沒有註冊者了。
+     *
+     * 它們論證過的那件事仍然適用,而且值得記在這裡:一個「什麼都不缺時就不渲染」
+     * 的元件,它的控制項在別的狀態裡**根本不存在**,而「不存在」與「沒驗過」
+     * 在報告上看起來一樣 —— 所以那種元件需要一個專門宣告的狀態去把它鋪出來。
+     * 反面也一樣:那種狀態本身要自己**建立**世界(而不是靠上一個狀態的殘留),
+     * 因為殘留會隱形地消失。
+     */
     if (st.seed === 'sttCloud') {
       /**
        * 雲端辨識的三個欄位只在 `engine === 'cloud'` 時渲染。
        *
-       * 這個狀態為什麼以前從來沒有被宣告:前一個狀態(`preflightIssues`)為了讓
-       * 準備度卡片有話說,把引擎設成了 `local`,而**沒有設回去**。
-       * 於是錄音狀態跑在本地引擎上 → `ensureWhisper()` 開始下載數百 MB 模型 →
-       * 主要鈕永遠停在「啟動中…」→ 覆蓋率報「按了開始聆聽但鈕沒變」。
+       * 而「列舉端的依據是 DOM」—— 沒有這一格,它們在任何被宣告的畫面裡
+       * 都不存在,覆蓋率就會把它們報成「有登記但從沒出現過」,
+       * 而那句話是對的:沒有任何狀態渲染它們。
        *
-       * 症狀寫成「錄音功能壞了」,而實際上是量測端自己上一步留下的全域狀態。
-       * 所以這裡不只設定,**還讀回來確認**,並把 baseUrl 指回本機 mock。
+       * 設定的部分一律**讀回來確認**:這一輪有十幾個狀態互相改同一份設定,
+       * 「設了但沒生效」的症狀是下一個狀態量到 0 顆控制項 —— 那是量測端
+       * 自己上一步留下的全域狀態,不是產品缺陷(實測吃過這個當)。
        */
       const sttOk = await ensureSttOnMock(main, stt)
       if (!sttOk) blocked(`狀態:${st.id}`, 'STT mock 前置條件未備妥(engine/baseUrl 讀回來不對)')
@@ -5565,96 +4315,22 @@ async function stepInventory(app, main, stt, llm) {
       if (!rr.ok) blocked(`狀態:${st.id}`, "calibration.branchState('rate-plausible') 沒有生效;" + forceWhy(rr))
       await sleep(600)
     }
-    if (st.seed === 'practiceRun' || st.seed === 'practiceAnswering' || st.seed === 'practiceAnswered' || st.seed === 'practiceLastAnswered') {
-      const arg = { practiceRun: 'run', practiceAnswering: 'answering', practiceAnswered: 'answered', practiceLastAnswered: 'last-answered' }[st.seed]
-      const pr = await forceOk('practice.branchState', arg)
-      if (!pr.ok) blocked(`狀態:${st.id}`, "practice.branchState('" + arg + "') 沒有生效;" + forceWhy(pr))
-      await sleep(800)
-    }
-    if (st.seed === 'practiceDone') {
-      await clickEffectId(main, 'practice-row', 0)
-      await sleep(1000)
-    }
-    if (st.seed === 'report') {
-      // 會後報告卡只在 lastReport 有值時渲染;它由「停止錄音後的計算」產生,
-      // 而那個計算在稽核環境要走完整場錄音。用鉤子直接放一份典型報告進去。
-      const rb = await forceOk('record.branchState', 'report')
-      if (!rb.ok) blocked(`狀態:${st.id}`, 'record.branchState(report) 沒有生效;' + forceWhy(rb))
-      await sleep(800)
-    }
-    if (st.seed === 'sessionOpen' || st.seed === 'sessionSummarized') {
-      // 0 = 沒有摘要那一場(→「AI 摘要」),1 = 有摘要那一場(→「重新摘要」)。
-      const idx = st.seed === 'sessionOpen' ? 0 : 1
-    const exp = await forceOk('record.expandSession', idx)
-    if (!exp.ok) blocked(`狀態:${st.id}`, 'record.expandSession(' + idx + ') 沒有生效;' + forceWhy(exp))
-      await sleep(900)
-    }
-    if (st.seed === 'recording') {
-      /**
-       * 用**真的**開始聆聽進入錄音狀態(假麥克風),而不是假造一個旗標。
-       * 主要鈕的文字由 recording 決定,而 recording 只有真的開起 MediaRecorder
-       * 才會變 —— 這也是為什麼這個狀態以前從來沒被列舉過。
-       */
-      //
-      // **先把辨識引擎指回 mock，並讀回來確認。**
-      //
-      // 這是這個狀態進不去的**真正原因**,而且症狀完全不像量測端:
-      // STATES 裡的 `dashboard/preflight-issues` 為了讓準備度卡片有話說,
-      // 把 `stt.engine` 設成了 `local`(它必須那樣,否則卡片不會說話),而沒有設回去。
-      // 於是這裡按「開始聆聽」→ `startInner()` 看到 local → `ensureWhisper()`
-      // 開始下載數百 MB 模型 → 主要鈕**永遠停在「啟動中…」**。
-      //
-      // 報告上寫的是「按了開始聆聽但主要鈕始終沒變成停止並儲存」——
-      // 讀起來像錄音功能壞了,實際上是四個狀態之前的一個狀態留下了全域設定。
-      // 前一輪把「勾選麥克風」補上來治的是症狀不是病因(而且治對了:那也是真的)。
-      // 教訓:一個狀態的前置條件不能建立在「上一個狀態碰巧沒改這個」上。
-      const sttOk = await ensureSttOnMock(main, stt)
-      if (!sttOk) blocked(`狀態:${st.id}`, 'STT mock 前置條件未備妥(引擎讀回來不是 cloud/baseUrl 不對)')
-      await sleep(700)
-      //
-      // **再把「我的麥克風」打開，並讀回來確認。**
-      //
-      // 這個狀態要真的開 MediaRecorder 才知道錄音中；而 Record 頁的負向探針
-      // （為了驗「兩個音訊來源都關掉時按下去不該有反應」）會把這個勾選關掉再開。
-      // 只要那個還原沒落地，這個狀態就進不去。
-      const micOn = await main.evaluate(() => {
-        const label = [...document.querySelectorAll('label')].find((l) => l.textContent?.includes('我的麥克風'))
-        const box = label?.querySelector('input[type=checkbox]')
-        if (!box) return false
-        if (!box.checked) box.click()
-        return box.checked
-      })
-      if (!micOn) blocked('狀態:record/recording', '「我的麥克風」勾選框找不到，無法進入錄音狀態')
-      await sleep(500)
-      const clicked = await clickText(main, '開始聆聽')
-      let inRecording = false
-      for (let i = 0; i < 40 && !inRecording; i++) {
-        inRecording = (await domText(main, 'main')).includes('停止並儲存')
-        if (!inRecording) await sleep(250)
-      }
-      if (clicked !== true || !inRecording) {
-        /**
-         * 失敗時把「它卡在哪個文案」一起帶出來 —— 那一句就是病因。
-         * 「按了但沒變」有兩種完全不同的原因:錄音起不來(按鈕會停在「啟動中…」)
-         * 與根本沒點到。把它們寫成同一句話,等於把診斷資訊丟掉。
-         */
-        const labelNow = await main.evaluate(() => {
-          const b = [...document.querySelectorAll('main button')].find((x) =>
-            /開始聆聽|啟動中|收尾中|停止並儲存|聆聽中/.test(x.textContent || '')
-          )
-          return b ? (b.textContent || '').trim() : '(按鈕不見了)'
-        })
-        const engineNow = await main.evaluate(async () => (await window.api.getSettings())?.stt?.engine ?? '?')
-        blocked(
-          `狀態:${st.id}`,
-          clicked !== true
-            ? '找不到「開始聆聽」(假麥克風沒備妥?)'
-            : `按了開始聆聽但主要鈕沒變成「停止並儲存」;按鈕現在寫「${labelNow}」、引擎=${engineNow}` +
-              '(引擎是 local 的話就是 Whisper 在下載模型 —— 前置條件被上一個狀態改掉了)'
-        )
-      }
-      await sleep(600)
-    }
+    /**
+     * 這裡原本還有五個只服務錄音頁與練習頁的狀態種子:
+     * practiceRun / practiceAnswering / practiceAnswered / practiceLastAnswered /
+     * practiceDone(推 `practice.branchState`、點 `practice-row`)、report
+     * (`record.branchState('report')`)、sessionOpen / sessionSummarized
+     * (`record.expandSession`)與 recording(真的按下「開始聆聽」進 MediaRecorder)。
+     *
+     * 那些控制項、那兩個 store 與那兩個頁面都不在了,所以這些分支永遠不會被走到
+     * —— 留著就是一段指著空處的程式碼。
+     *
+     * recording 那一段的教訓仍然有效,而且適用於剩下的每一個狀態:
+     * **一個狀態的前置條件不能建立在「上一個狀態碰巧沒改這個」上。**
+     * 它當年進不去的原因就是更早的一個狀態把 `stt.engine` 設成了 local 而沒設回去
+     * (於是跟讀去下載數百 MB 模型,主要鈕永遠停在「啟動中…」),而報告寫成
+     * 「錄音功能壞了」。現在每個依賴 mock 的狀態都自己呼叫 ensureSttOnMock 並讀回確認。
+     */
     if (st.seed === 'overlayPlaying') {
       // 「暫停」與「播放」是同一顆鈕的兩個狀態;播放中才列舉得到「暫停」。
       //
@@ -5676,28 +4352,6 @@ async function stepInventory(app, main, stt, llm) {
         blocked(`狀態:${st.id}`, '浮層裡找不到「播放」')
       }
       await sleep(900)
-    }
-    if (st.seed === 'overlayCoaching' || st.seed === 'overlayCoachingMuted') {
-      /**
-       * 用稽核橋塞入教練提示 —— 而不是等真的說到話。
-       *
-       * 真的教練訊號要麥克風 + Whisper 都在,稽核環境兩者都不成立;
-       * 而「點提示條靜默這一種」是使用者會議中唯一能處理它的方式。
-       *
-       * 必須讀回 `.ok`(見 forceOk 上面那段註解):`__auditForce` 回傳的是
-       * 物件不是 true,不比對的話這一格會交出 0 顆控制項,然後覆蓋率會說
-       * 「這顆鈕從沒出現過」—— 對的結論,錯的診斷:量測端站錯位置。
-       *
-       * 第二格多按一次靜默:「恢復全部」的渲染條件是 coachingMuted.length > 0。
-       */
-      const hintOk = await overlayForceOk('overlay.coachingHint', { kind: 'filler', message: '稽核:填充詞偏多' })
-      if (!hintOk) blocked(`狀態:${st.id}`, forceWhy(hintOk))
-      await sleep(600)
-      if (st.seed === 'overlayCoachingMuted') {
-        const muted = await overlayClickEffectId('coaching-mute')
-        if (muted !== true) blocked(`狀態:${st.id}`, `按不了 coaching-mute(${muted})`)
-        await sleep(700)
-      }
     }
 
     const scope = st.page === 'dialog' ? '[role="dialog"]' : st.page === 'toast' ? '[role="status"]' : st.page === 'crash' ? '[data-testid="crash-screen"]' : null
@@ -5749,27 +4403,6 @@ async function stepInventory(app, main, stt, llm) {
       await main.evaluate(() => window.api.overlayHide?.()).catch(() => {})
       await sleep(500)
     }
-    if (st.seed === 'overlayCoaching' || st.seed === 'overlayCoachingMuted') {
-      // 教練提示是**跨狀態殘留**的:不清掉的話,下一格會站在這一格的提示上量測,
-      // 而那會產生「看起來像產品的錯」的假紅燈(提示條一直蓋著工具列)。
-      // 靜默清單也要歸零 —— 它住在同一個 overlay window 的 React 狀態裡,
-      // showOverlay 不會重建視窗,殘留會一路帶到浮層被關掉為止。
-      await overlayClickEffectId('coaching-unmute')
-      await overlayForce('overlay.coachingHint', null)
-      await main.evaluate(() => window.api.overlayHide?.()).catch(() => {})
-      await sleep(500)
-    }
-    if (st.seed === 'recording') {
-      // 離開錄音頁會 stopAll(不寫 DB);用導航到總覽把錄音收掉。
-      await gotoViaSidebar(main, '總覽')
-      await sleep(600)
-    }
-    if (st.seed === 'preflightIssues' || st.seed === 'preflightNoModel') {
-      // ollamaDown / models 覆寫是全域的,留著它會讓後面每一個狀態的準備度卡片都報一樣的問題。
-      // (傳 null 現在的語意是「解除覆寫」—— 見 PreflightCard 的 preflight.models 控制項。)
-      await main.evaluate(() => window.__auditForce?.('preflight.models', null))
-      await sleep(400)
-    }
   }
 
   // ── 窄視窗列舉:已知設計缺口 8 的收口 ──
@@ -5777,7 +4410,7 @@ async function stepInventory(app, main, stt, llm) {
   // 計畫文件的誠實清單寫著:「列舉目前只在單一視窗尺寸下做;響應式隱藏的控制項
   // 不會被列舉到。」audit-states 早就跑雙尺寸(預設 + 下限 960×640,那是
   // createMainWindow 的 minWidth/minHeight),這裡把同一做法移植過來:
-  // 在下限尺寸把六個主視窗頁面重列舉一次,以 `size@960` 狀態標籤併進同一份
+  // 在下限尺寸把四個主視窗頁面重列舉一次,以 `size@960` 狀態標籤併進同一份
   // enumerated。控制項「寬尺寸存在、窄尺寸被響應式隱藏」兩邊都會進 states[];
   // 若有控制項**只在窄尺寸出現**,下面的對帳規則(no-effect-probe / probe-not-run)
   // 會變紅 —— 那正是這個閘門要抓的東西,而不是先默默把涵蓋放行。
@@ -5788,7 +4421,7 @@ async function stepInventory(app, main, stt, llm) {
   // 上一個狀態(crash/screen)把整棵樹換成了崩潰畫面 —— ErrorBoundary 不會因為
   // crash.clear 自動復原(那正是它的設計:復原必須是使用者的明確動作)。
   // 寬尺寸的各狀態都排在它之前所以沒人踩到;窄尺寸列舉排在它後面,
-  // **必須先重載**,否則六頁全部導航失敗,整段補掃靜默作廢
+  // **必須先重載**,否則四頁全部導航失敗,整段補掃靜默作廢
   // (與第 498 行的崩潰復原同一做法:crash.clear + reload)。
   await main.reload().catch(() => {})
   await sleep(1200)
@@ -5798,8 +4431,6 @@ async function stepInventory(app, main, stt, llm) {
   for (const [pageId, label] of [
     ['dashboard', '總覽'],
     ['scripts', '提詞講稿'],
-    ['record', '錄音轉錄'],
-    ['practice', '面試練習'],
     ['calibration', '個人化校準'],
     ['settings', '設定']
   ]) {
@@ -5814,7 +4445,7 @@ async function stepInventory(app, main, stt, llm) {
   }
   report.note('列舉尺寸', {
     主尺寸: '1180×780(各狀態原生命列舉)',
-    窄尺寸: `960×640(createMainWindow 下限;size@960 六頁共列舉 ${narrowTotal} 顆)`
+    窄尺寸: `960×640(createMainWindow 下限;size@960 四頁共列舉 ${narrowTotal} 顆)`
   })
   await main.setViewportSize({ width: 1180, height: 780 }).catch(() => {})
   await sleep(600)
@@ -5940,59 +4571,23 @@ async function stepInventory(app, main, stt, llm) {
 async function main_() {
   mkdirSync(OUT, { recursive: true })
 
-  // 本機 mock 服務:**這一輪把「AI 會不會動」從推理變成量測的關鍵**。
-  // 沒有它們,AI 摘要、面試練習、雲端辨識三條主要路徑只能記成 unverifiable。
+  // 本機 mock 服務:雲端辨識是唯一一條真的出網的路徑,而它要能在離線的機器上
+  // 被量到(填一個 OpenAI 相容端點,看 App 有沒有真的把音訊送去)。
+  //
+  // 這裡原本還有一個 mock LLM。AI 摘要、面試出題、回答評分三條路徑全靠它,
+  // 而「請求真的有送出」是它們唯一的資料層證據 —— 沒有它,那三條只能記成
+  // unverifiable。三條都已經不在產品裡,所以這一輪只剩 STT。
   const stt = await startMockStt()
-  const llm = await startMockLlm(({ lastUser }) => {
-    // 依 prompt 的**形狀**路由,不綁具體文案 —— 文案是產品會改的東西。
-    if (/輸出 JSON 字串陣列/.test(lastUser)) {
-      return JSON.stringify(['請自我介紹', '為什麼想離開現在的工作', '說一個你主導的專案'])
-    }
-    // 會議摘要。形狀是 `{abstract, keyPoints, todos, followUps}`。
-    // 少了這條路由,預設回覆(一段純文字總評)會被 extractJson 丢掉 ——
-    // 產品正確地報了「AI 摘要失敗」,而稽核把它記成「按鈕沒有效果」。
-    // 那是探針的環境沒備妥,不是產品壞了。
-    if (/abstract/.test(lastUser) && /keyPoints/.test(lastUser)) {
-      return JSON.stringify({
-        abstract: '稽核摘要:這場會議確認了管線修復的時程,並分配了測試補齊的負責人。',
-        keyPoints: ['管線本週修好', '測試由我方補上'],
-        todos: ['補上測試(我)'],
-        followUps: ['下週回報修復進度']
-      })
-    }
-    if (/請評估此回答並輸出 JSON/.test(lastUser)) {
-      return JSON.stringify({
-        score: 82,
-        content: '回答切題,有具體例子。',
-        structure: '結構清楚,先結論後說明。',
-        delivery: '語速穩定,可再放慢一點。',
-        betterAnswer: '示範回答:我會先說明背景,再講做法,最後交代結果與學到的事。'
-      })
-    }
-    // 會議摘要。Record.tsx 的 prompt 形狀是
-    // `…輸出 JSON，格式：{"abstract":…,"keyPoints":[…],"todos":[…],"followUps":[…]}`
-    // —— **先前的 router 沒有這一條**,於是它落到最後的回傳字串,
-    // extractJson 拿到非 JSON → 摘要寫不進去。
-    // 症狀是「按了 AI 摘要但 sessions 裡沒有 summary」,
-    // 看起來像產品的功能壞了,實際上是 mock 回錯形狀。
-    // 路由條件綁的是 **欄位名**(格式的一部分),不是整句文案。
-    if (/keyPoints/.test(lastUser)) {
-      return JSON.stringify({
-        abstract: '這場會議確認了提詞流程的驗收方式,並決定先用稽核環境跑一輪。',
-        keyPoints: ['浮層內容要跟講稿一致', '熱鍵失效必須讓使用者知道'],
-        todos: ['把稽核接進 release 閘門'],
-        followUps: ['下次會議前確認模型已下載']
-      })
-    }
-    return '總評:整體表現穩定,內容與結構都在水準上,表達可再放慢一些。'
-  })
-  report.note('mock 服務', { stt: stt.origin, llm: llm.origin })
+  report.note('mock 服務', { stt: stt.origin })
 
+  // 假裝置的狀態先問清楚,再決定要斷言 works 還是誠實地記 unverifiable
+  // —— **不能因為 fixture 不在就跳過那一條**。語音跟讀要真的收到聲音才算驗過,
+  // 而合成麥克風預設餵的是靜音,靜音無法區分「收音壞了」與「本來就沒人說話」。
   const audio = audioFixtureStatus()
   report.note('假裝置', fakeMediaSummary(SELFTEST.includes('drop-fake-audio') ? { audio: null } : {}))
   if (!audio.ok) {
     console.log(`⚠️ 假麥克風 fixture 不可用:${audio.why}`)
-    console.log('   錄音相關的探針會配成 unverifiable,而不是默默通過。')
+    console.log('   需要真麥克風的探針會配成 unverifiable,而不是默默通過。')
   }
 
   const { app, main } = await launch()
@@ -6011,8 +4606,8 @@ async function main_() {
   try {
     // 資料層從乾淨的狀態開始。
     //
-    // 使用者的資料庫是**跨執行保留的**,上一次稽核留下的講稿、會議、練習紀錄
-    // 會跟著進來:第一輪實跑時,浮層裡出現的是上一次留下的那份講稿的標題,
+    // 使用者的資料庫是**跨執行保留的**,上一次稽核留下的講稿會跟著進來:
+    // 第一輪實跑時,浮層裡出現的是上一次留下的那份講稿的標題,
     // 而探針把它讀成「開始提詞沒有帶到剛打的內容」。每個步驟會自己播種需要的
     // 資料,所以除了一開始清空之外,中途不再依賴「現在還剩下什麼」。
     await clearAll(main)
@@ -6020,29 +4615,23 @@ async function main_() {
 
     // 先讓 AI/辨識指向本機 mock:早一點設定,後面的探針才能真的走完整條路。
     await main.evaluate(
-      async ([sttUrl, llmUrl]) => {
+      async (sttUrl) => {
         await window.api.setSettings({
-          stt: { engine: 'cloud', cloud: { baseUrl: sttUrl, apiKey: 'mock-key', model: 'mock-whisper' } },
-          ai: { provider: 'ollama', ollama: { baseUrl: llmUrl, model: 'mock-qwen' } },
-          scenario: { aiModeEnabled: false }
+          stt: { engine: 'cloud', cloud: { baseUrl: sttUrl, apiKey: 'mock-key', model: 'mock-whisper' } }
         })
-        void sttUrl
       },
-      [`${stt.origin}/v1`, llm.origin]
+      `${stt.origin}/v1`
     )
     await sleep(600)
 
     // **讀回來確認，而不是「沒丟錯就算成功」。**
-    // 這只是預設值不是不變量：設定頁的步驟會為了驗「供應商切換」把 provider
-    // 與引擎來回切，而 openai-compatible 打 /v1/chat/completions、吃
-    // {choices:[…]}，Ollama 打 /api/chat、吃 {message:{content}}。
-    // 同一台 mock 回傳 Ollama 形狀，於是後面的步驟解析失敗 —— 症狀看起來像
-    // 產品壞了。所以每個依賴 mock 的步驟都要自己重新備妥(見 ensureAiOnMock)。
+    // 這只是預設值，不是不變量：設定頁那一輪會為了驗「引擎切換」把 stt.engine
+    // 在 local 與 cloud 之間來回切，而留在 local 的症狀是跟讀去下載數百 MB 的
+    // Whisper 模型 —— 看起來像產品壞了。所以每個依賴 mock 的步驟都要自己
+    // 重新備妥並讀回來確認(見 ensureSttOnMock)。
     {
       const back = await readSettings(main)
       report.note('起始設定（已讀回確認）', {
-        aiProvider: back?.ai?.provider,
-        aiBaseUrl: back?.ai?.ollama?.baseUrl,
         sttEngine: back?.stt?.engine,
         sttBaseUrl: back?.stt?.cloud?.baseUrl
       })
@@ -6058,12 +4647,10 @@ async function main_() {
       // 而前面那些步驟會把主視窗留在各種頁面上。
       ['更新橫幅', () => stepUpdateBanner(main)],
       ['講稿', () => stepScripts(app, main)],
-      ['設定頁開關與連線', () => stepSettingsExtra(app, main, llm, stt)],
+      ['設定頁開關與連線', () => stepSettingsExtra(app, main, stt)],
       ['個人化校準', () => stepCalibration(main)],
       ['對話框與 toast', () => stepDialogs(main)],
       ['浮層工具列(第二輪)', () => stepOverlayExtra(app, main)],
-      ['錄音(假麥克風)', () => stepRecord(app, main, stt, llm)],
-      ['面試練習(mock LLM)', () => stepPractice(main, llm)],
       // 第三輪新控制項:放在崩潰畫面**之前**(崩潰會把整個 App 換掉),
       // 也在對帳之前 —— 對帳要求每一筆登記都已經有探針給過結論。
       ['第三輪新控制項', () => stepRound3(app, main)],
@@ -6076,7 +4663,7 @@ async function main_() {
       // 它會把整個 App 換掉,所以只能是最後一顆,而對帳本身不會被它影響
       // (對帳會自己重設狀態與 seed)。
       ['崩潰畫面', () => stepCrash(app, main)],
-      ['覆蓋率對帳', () => stepInventory(app, main, stt, llm)]
+      ['覆蓋率對帳', () => stepInventory(app, main, stt)]
     ]
 
     for (const [name, fn] of SEQUENCE) {
@@ -6106,12 +4693,8 @@ async function main_() {
       覆蓋率: `${PROBED.size}/${REGISTRY.size} 項登記有探針結論(以登記表為分母;「覆蓋率」表另以列舉到的實例為分母,兩者單位不同)`
     })
     // mock 實際收到什麼請求：**看外部服務有沒有真的被叫到**，
-    // 而不是只看 App 自己有沒有報錯。這是中繼資料層的證據。
-    report.note('mock LLM 收到的請求', {
-      總數: llm.calls?.() ?? null,
-      清單: llm.requests ?? [],
-      提示詞前120字: (llm.prompts ?? []).map((p) => String(p).slice(0, 120))
-    })
+    // 而不是只看 App 自己有沒有報錯。這是中繼資料層的證據 ——
+    // 這一輪只剩辨識那一個 mock,而「音訊真的有送出去」是語音跟讀的根。
     report.note('mock STT 收到的請求', {
       總音訊位元組: stt.audioBytes?.() ?? null,
       清單: stt.requests ?? []
@@ -6121,7 +4704,6 @@ async function main_() {
   } finally {
     await app.close().catch(() => {})
     await stt.close().catch(() => {})
-    await llm.close().catch(() => {})
   }
 
   const problems = report.finish(join(OUT, 'report.json'))

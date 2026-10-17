@@ -30,7 +30,7 @@ import {
 } from '../lib/domAudit'
 
 /**
- * 標記掃描的元素數上限。列出數千列時(會議逐字稿)逐元素量測會拖慢畫面,
+ * 標記掃描的元素數上限。列出數千列時(長講稿的逐句清單)逐元素量測會拖慢畫面,
  * 而除錯工具把 App 拖慢本身就是一種汙染 —— 寧可少標,也不要改變被觀察的行為。
  */
 const MAX_SCAN_ELEMENTS = 3000
@@ -151,23 +151,38 @@ const CSS = `
 /* 外框只改 outline,不動 background-color / box-shadow / 尺寸:
    除錯層若改變了被觀察元素的繪製,量到的就不是原本的畫面。 */
 html.dbg-outline * {
-  outline: 1px solid rgba(143, 140, 250, 0.5) !important;
+  outline: 1px solid rgba(110, 113, 124, 0.55) !important;
   outline-offset: -1px;
 }
-html.dbg-outline [data-dbg-small] { outline: 2px solid #f56a8a !important; outline-offset: 0 !important; }
-html.dbg-outline [data-dbg-clipped] { outline: 2px dashed #f5b04d !important; outline-offset: 0 !important; }
-html.dbg-hits [data-dbg-small] { outline: 2px solid #f56a8a !important; outline-offset: 0 !important; }
-html.dbg-overflow [data-dbg-clipped] { outline: 2px dashed #f5b04d !important; outline-offset: 0 !important; }
+html.dbg-outline [data-dbg-small] { outline: 2px solid #c0392b !important; outline-offset: 0 !important; }
+html.dbg-outline [data-dbg-clipped] { outline: 2px dashed #8a5a12 !important; outline-offset: 0 !important; }
+html.dbg-hits [data-dbg-small] { outline: 2px solid #c0392b !important; outline-offset: 0 !important; }
+html.dbg-overflow [data-dbg-clipped] { outline: 2px dashed #8a5a12 !important; outline-offset: 0 !important; }
+
+/* 這一層也掛在浮層(攝影棚,黑底)上:紙面上讀得清楚的深墨色框到了黑底上
+   會直接消失,而黃土色更差。所以棚內換成亮一階的同一組語意色 ——
+   只換顏色,幾何、屬性名、規則完全同一份(否則兩個視窗的除錯層會給出
+   不同的答案,那正是這個檔案要避免的漂移)。 */
+html.studio.dbg-outline * { outline-color: rgba(255, 255, 255, 0.26) !important; }
+html.studio.dbg-outline [data-dbg-small],
+html.studio.dbg-hits [data-dbg-small] { outline-color: #e8594b !important; }
+html.studio.dbg-outline [data-dbg-clipped],
+html.studio.dbg-overflow [data-dbg-clipped] { outline-color: #e0a44e !important; }
 .dbg-picker-box {
   position: fixed; left: 0; top: 0; z-index: 2147483646;
-  pointer-events: none; border: 1px solid #8f8cfa; background: rgba(143, 140, 250, 0.14);
+  pointer-events: none; border: 1px solid #6e717c; background: rgba(110, 113, 124, 0.14);
 }
 .dbg-picker-label {
   position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none;
-  font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #e9ecf5; background: rgba(10, 12, 17, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 4px;
+  font: 10px/1.5 'Noto Sans TC Variable', system-ui, sans-serif;
+  color: #12131a; background: rgba(251, 251, 249, 0.96);
+  border: 1px solid rgba(18, 19, 26, 0.16); border-radius: 4px;
   padding: 2px 6px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+}
+/* 檢視器同樣要在黑底上讀得到(見上方棚內那一組)。 */
+html.studio .dbg-picker-label {
+  color: #f2f2f5; background: rgba(16, 16, 20, 0.94);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 `
 

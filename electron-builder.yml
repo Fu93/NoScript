@@ -21,6 +21,20 @@ compression: maximum
 extraResources:
   - from: assets/packs
     to: packs
+  # 系統匣圖示(main/tray.ts)。放在 resources/ 裡的 icon.ico 只給安裝程式/exe 用
+  # (win.icon),**不會**自動進 resources/ —— 少了這一筆,安裝版的匣圖示在
+  # app.asar/out/main/../../resources 找不到,而症狀是「匣裡什麼都沒有」:
+  # ic 載不到不會丟錯,只在 main.log 留一行 WARN。dev 跑得到、安裝版看不到的
+  # 差異正是這個專案反覆在防的那一種。
+  - from: resources/icon.ico
+    to: icon.ico
+  # 「錄音中」的匣圖示(main/tray.ts)。由 `npm run make-tray-icons` 產生 ——
+  # 兩個檔案都要帶(@2x 是 Electron 的 nativeImage 慣例,少了它 200% 縮放會是糊的):
+  # scripts/lib/__tests__/tray-icon.test.mjs 會確保磁碟上的資產等於產生器輸出。
+  - from: resources/tray-recording.png
+    to: tray-recording.png
+  - from: resources/tray-recording@2x.png
+    to: tray-recording@2x.png
 win:
   target: nsis
   icon: resources/icon.ico

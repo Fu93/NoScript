@@ -1,5 +1,5 @@
 // 能量 VAD + 音訊分段器：把 MediaStream 切成一段段語音（Float32 @ 16kHz）
-// 不依賴第三方 VAD 模型，在 mic 與系統音訊 loopback 上都能用。
+// 不依賴第三方 VAD 模型，麥克風來源（跟讀、錄影、校準量測）都走這一條。
 
 export interface AudioSegmentMetadata {
   /** 有聲 frame 數，不包含前置、尾端或段內靜音 */

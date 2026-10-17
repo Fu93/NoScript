@@ -7,14 +7,15 @@
  *   `toast.error(err.message)`,等於把 "Permission denied" 直接丟給中文介面,
  *   4 秒後消失,使用者既不知道發生什麼事,也不知道要去哪裡改。
  *
- *   同一個專案裡 AI 那條路徑卻寫得很好(「請先在設定頁填入 Base URL 與模型」),
+ *   同一個專案裡「雲端金鑰沒填」那條路徑卻寫得很好(「請先在設定頁填入 Base URL 與模型」),
  *   所以問題從來不是能力不足,而是**沒有共用層**:各頁各自決定要不要翻譯,
  *   結果好壞參半、同一個錯誤在不同頁面說法不一致。
  *
  * 設計原則:只翻譯「我們真的知道該怎麼處理」的情況,其餘一律回退到原始訊息。
  *   寧可顯示英文原文(至少是真實的),也不要給一個自信但錯誤的診斷。
- *   呼應 Record 停止時那個反例:把「辨識失敗」說成「沒有偵測到語音」,
- *   會讓使用者跑去查麥克風硬體,浪費的是他的時間。
+ *   連線類的那條規則是這個原則最具體的形狀:同一句 `fetch failed` 在
+ *   「我們的模型下載」與「你填的雲端端點」上是兩件完全不同的事,
+ *   所以它必須看 ctx.provider 才決定要說什麼。
  *
  * ── 這一輪的形狀變更 ──
  *   規則表原本**同時**負責「比對」與「寫文案」,所以每條規則自己帶一段中文。
@@ -23,8 +24,8 @@
  *   為什麼要拆:錯誤碼是跨進程的識別碼(renderer 產生、main 落盤、日誌裡 grep),
  *   而文案是給人看的。兩者綁在一起時,想給同一個錯誤加一句更好的話,
  *   就得順手發一個新代碼;想讓日誌有代碼,就得順手決定文案。拆開之後
- *   「同一個診斷、三種供應商目的地」這種情況(連線失敗)可以用**一個** match
- *   表達,而不是三條各自重寫的 regex。
+ *   「同一個診斷、不同目的地」這種情況(連線失敗)可以用**一個** match
+ *   表達,而不是兩條各自重寫的 regex。
  *
  *   `describeError()`(字串版)保留,是給不需要按鈕的地方用的包裝 ——
  *   8 個既有呼叫點與 11 條既有測試都不需要改。
@@ -124,8 +125,8 @@ const MATCH_RULES: MatchRule[] = [
     // 對一個磁碟滿的人說「確認外網/代理」,他會去查一個沒有問題的東西。
     //
     // 注意這條**只認明確的字樣**:一般化的猜測(例如「有 fetch 就是網路」)留在
-    // 下面那條。空間不足但錯誤字串沒有線索時,由 renderer 量到的剩餘空間補上
-    // (見 lib/audio/modelDownloadSpace.ts 的 downloadFailureMessage)。
+    // 下面那條。空間不足而錯誤字串沒有線索時,這裡會把它歸到模型下載失敗 ——
+    // 那條訊息至少會叫他「確認外網/代理」,而不是完全沒有指引。
     test: /ENOSPC|QuotaExceeded|quota.*exceed|disk.*(full|space)|no space left|磁碟.*(滿|空間不足)|空間不足/i,
     code: 'E_MODEL_DISK_FULL'
   },
@@ -160,31 +161,16 @@ const MATCH_RULES: MatchRule[] = [
     code: (ctx) => (ctx.device === 'camera' ? 'E_CAMERA_BUSY' : 'E_MIC_BUSY')
   },
   {
-    // 雲端 STT / AI 的金鑰問題
+    // 雲端 STT 的金鑰問題
     test: /\b401\b|\b403\b|invalid[_ -]?api[_ -]?key|incorrect api key|unauthorized|authentication/i,
     code: 'E_AUTH_INVALID_KEY'
   },
   {
-    // 連線失敗:訊息本身分不出供應商,靠 ctx.provider 決定要說「啟動 Ollama」
-    // 還是「檢查 Base URL」。沒有 ctx 就不猜(見 ErrorContext 的註解)。
+    // 連線失敗:訊息本身分不出是哪一個服務,靠 ctx.provider 決定要說
+    // 「檢查『設定 → 語音辨識』的 Base URL」還是「確認網路可用」。
+    // 沒有 ctx 就不猜(見 ErrorContext 的註解)。
     test: /ECONNREFUSED|ECONNRESET|fetch failed|Failed to fetch|NetworkError|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|network.*error|連線.*(失敗|被拒|拒絕|中斷)|無法連線|網路/i,
-    code: (ctx) => {
-      switch (ctx.provider) {
-        case 'ollama':
-          return 'E_NETWORK_OLLAMA'
-        case 'openai-compatible':
-          return 'E_NETWORK_AI_API'
-        case 'cloud-api':
-          return 'E_NETWORK_CLOUD_STT'
-        default:
-          return 'E_NETWORK_GENERIC'
-      }
-    }
-  },
-  {
-    // 本地模型沒下載 —— 第一次使用 Whisper/Ollama 都會撞到
-    test: /model.*not found|404.*model|尚未下載|模型未下載|not found.*model/i,
-    code: 'E_MODEL_MISSING'
+    code: (ctx) => (ctx.provider === 'cloud-api' ? 'E_NETWORK_CLOUD_STT' : 'E_NETWORK_GENERIC')
   }
 ]
 

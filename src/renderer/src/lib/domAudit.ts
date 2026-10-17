@@ -54,6 +54,12 @@ import type { DomFinding } from '@shared/types'
  *   9. animation-unsettled  有限次動畫在量測時仍在跑(量到的是過渡態)
  *  10. h-overflow-container 意外的橫向捲動容器
  *  11. tiny-text            字級低於可讀下限(對比公式抓不到的那一類)
+ *  12. low-ui-contrast      邊界的**非文字對比**低於 3:1(WCAG 1.4.11)。文字對比
+ *                            量的是 color vs 底色,而邊界的顏色從來不是文字色 ——
+ *                            這個設計的結構(平塗面板 + 1px 細線)完全由邊線承載
+ *  13. studio-scope-missing 深色表面落在 `.studio` 作用域之外 —— 裡面的控制項
+ *                            會拿到**紙面**的按鈕樣式,在深底上變成一顆看不見的
+ *                            按鈕(墨 #12131a 擱在黑 #0e0e11 上 = 1.04:1)
  */
 
 /** 可點擊目標下限(px)。除錯面板的標記層與離線稽核共用同一個數值。 */
@@ -338,6 +344,20 @@ export function domAudit(): DomFinding[] {
     }
     return [10, 12, 17]
   }
+  /**
+   * 這個底色是不是「棚內的黑」:不透明(alpha > 0.9)且相對亮度 < 0.06。
+   *
+   * 為什麼不認 class 名、不寫死色票:規則 13 要擋的是「深色表面沒接上 .studio
+   * 作用域」,而深不深是量得出來的。寫死 #0e0e11 這類值的話,配色一改規則
+   * 就靜默失效 —— 而「從不觸發的規則」與「很有用的規則」在報告裡長得一模一樣,
+   * 那是這個檔案已經踩過一次的坑(見 thin-slider)。
+   *
+   * 不透明是必要條件:半透明的底(浮層玻璃)要合成過才知道實際顏色,而它們的
+   * 可見性靠的是填色與陰影,不是這一條。
+   */
+  const isStudioDark = (c: { rgb: number[]; a: number } | null): boolean =>
+    !!c && c.a > 0.9 && lum(c.rgb) < 0.06
+
   // 往上找第一個會真的切掉內容的祖先(overflow 非 visible)。
   // 這一段與模組層級的 clipperOf 同語意,但必須內聯(見檔頭序列化契約第 1 條)。
   const clipperOfInner = (el: Element): Element => {
@@ -420,6 +440,34 @@ export function domAudit(): DomFinding[] {
   // 只收集「本身有文字」的元素,後面重疊檢查要用
   const textEls: Array<{ el: Element; r: DOMRect }> = []
 
+  /**
+   * 會被主題決定外觀的控制項。規則 13 用(見該節)。
+   *
+   * 寫成函式內的常數而不是模組層級:它的原始碼要跟著函式一起被序列化
+   * (見檔頭序列化契約)。
+   */
+  const CONTROL_SELECTOR =
+    'button, input, select, textarea, .btn, .btn-primary, .btn-outline, .btn-ghost, .segmented, .chip'
+
+  /**
+   * 「這個元素裡面有沒有可操作的控制項」——**先掃一遭建起來**,不在迴圈裡逐元素
+   * 呼叫 querySelector。
+   *
+   * 為什麼不是每個元素自己查:querySelector 要跑一次子樹,而 `all` 又包含所有
+   * 子孫 —— 在列表/設定這種深層巢狀的頁面上就是 O(n²),而這支函式在除錯面板
+   * 裡是互動式反覆執行的。走法改成:找出控制項,再從每個控制項往上把祖先標記
+   * 一次(每個控制項只走一次自己的深度)。
+   */
+  const holdsControls = new Set<Element>()
+  for (const el of all) {
+    if (!el.matches(CONTROL_SELECTOR)) continue
+    let n: Element | null = el.parentElement
+    while (n) {
+      holdsControls.add(n)
+      n = n.parentElement
+    }
+  }
+
   for (const el of all) {
     const r = el.getBoundingClientRect()
     if (r.width === 0 || r.height === 0) continue
@@ -463,6 +511,112 @@ export function domAudit(): DomFinding[] {
           out.push({
             kind: 'tiny-text',
             text: `${cs.fontSize} (下限 10px) class="${String(el.className).slice(0, 60)}"`
+          })
+        }
+      }
+    }
+
+    // 12. 邊界的非文字對比(WCAG 1.4.11)。
+    //
+    //     **這一條是被自己做出來的缺陷寫下來的。** 重設計把整頁的結構交给
+    //     「平塗面板 + 1px 細線」:card 的邊界、輸入框的框、分段控制的外框、
+    //     按鈕的輪廓,全部畫在同一條線(token ink-800 = #e8e8e2)上。而它對
+    //     頁面 #f5f5f1 只有 **1.19:1**、對面板 #fbfbf9 只有 **1.24:1** ——
+    //     也就是說那條線在真實螢幕上等於不存在,面板與頁面塌成同一片。
+    //
+    //     為什麼既有的稽核全綠:規則 1 只量**文字**對比(WCAG AA 4.5:1),
+    //     而邊界的可辨識性屬於另一條規範(WCAG 1.4.11 非文字對比,3:1)。
+    //     兩個規則看的是不同的東西,所以文字全過、結構全塌是完全可能的 ——
+    //     這次就是。
+    //
+    //     門檻 3:1。邊界(每一條都為了不誤報):
+    //       · 只量**四邊都有邊線**的元素。那才是「框」;只有單邊的是被當成
+    //         分隔線用的細線(表格列、區塊分節),它不是元件的邊界。
+    //       · 元素自己要有**不透明的底**才量。浮層的玻璃面(藥丸/面板)的輪廓
+    //         是 box-shadow 的內光,而它們靠填色與陰影與桌面分離 —— 那既不是
+    //         border,也永遠不會走到這裡。
+    //       · 半透明的邊線跳過(alpha ≤ 0.5):那是「很輕的框」的意圖,而實際
+    //         顏色要靠合成才拿得到。寧可漏報也不誤報。
+    //       · 三條邊只看**最強的一條**:框對自己的底、框對外底、底對外底。
+    //         任何一條 ≥3:1,這個元件的輪廓就找得到 —— 墨底配墨框、但底與頁面
+    //         差 17.88:1 的東西是**看得到**的,要求「三條都要過」會把正確的設計
+    //         報成缺陷(第一版的規則就是這樣,實測撞到 2 筆)。三條都不過,才是
+    //         「使用者在畫面上找不到這個元件」。
+    //
+    //     刻意**不**量的:沒有框、只有填色的控制項(例如 .btn-primary 與側欄的
+    //     選取項)。它們的填色與父層只差 1.05:1,但那裡承載狀態的是**文字**
+    //     (墨字 vs 灰字、字重),填色只是輔助 —— 把「填色也要 3:1」寫成規則
+    //     會把正確的設計報成缺陷,而這正是這個專案拒絕做的事(見 thin-slider 的註解)。
+    if (
+      effectivelyVisible(el) &&
+      el.matches(
+        'button, input, select, textarea, [role="button"], .card, .panel, .chip, .segmented, .btn-outline'
+      )
+    ) {
+      // 計數算「這條規則看過幾個元素」,不是「中了幾個」—— 後者為 0 才是問題
+      // (見檔頭對 tally 的說明)。真正的門檻在下面的 boxed 檢查。
+      tally['low-ui-contrast'] = (tally['low-ui-contrast'] || 0) + 1
+      const sides = [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(
+        (w) => parseFloat(w) || 0
+      )
+      const border = parse(cs.borderTopColor)
+      const own = parse(cs.backgroundColor)
+      const boxed = sides[0] >= 1 && sides[1] >= 1 && sides[2] >= 1 && sides[3] >= 1
+      if (boxed && border && border.a > 0.5 && own && own.a > 0.9) {
+        const Lb = lum(border.rgb)
+        const Lown = lum(own.rgb)
+        const Lout = lum(bgOf(el.parentElement || el))
+        const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const rBorderOwn = ratio(Lb, Lown)
+        const rBorderOut = ratio(Lb, Lout)
+        const rFillOut = ratio(Lown, Lout)
+        const best = Math.max(rBorderOwn, rBorderOut, rFillOut)
+        if (best < 3) {
+          const key = 'uicontrast:' + el.className + ':' + Math.round(best * 100)
+          if (!seen.has(key)) {
+            seen.add(key)
+            out.push({
+              kind: 'low-ui-contrast',
+              text: `邊界 ${best.toFixed(2)}:1(需 3)—— 框對自己的底 ${rBorderOwn.toFixed(2)}、框對外底 ${rBorderOut.toFixed(2)}、底對外底 ${rFillOut.toFixed(2)} border=${cs.borderTopColor} class="${String(el.className).slice(0, 60)}"`
+            })
+          }
+        }
+      }
+    }
+
+    // 13. 深色表面落在 `.studio` 作用域之外。
+    //
+    //     為什麼需要它:`.studio` 那一組覆寫(白底黑字的 .btn-primary、深底用的
+    //     studio-300 文字、邊線 studio-rule)原本只綁在浮層視窗的 `<html class="studio">`
+    //     上,而**主視窗裡也有棚內表面**(個人化校準的攝影機格 = bg-studio-900)。
+    //     那裡的按鈕於是拿到紙面的 .btn-primary:墨 #12131a 擱在黑 #0e0e11 上
+    //     ——1.04:1,一顆**看不見的按鈕**,而文字本身過 16.8:1,所以文字對比
+    //     規則不會響。
+    //
+    //     這一條不檢查任何 class 名(改配色不會讓它靜默失效):深不深是**量**
+    //     出來的(luminance < 0.06),有沒有害是**看內容**的(裡面有可操作控制項),
+    //     而且元素本身**不是**控制項。
+    //
+    //     最後那一條邊界是實測撞出來的:第一版把「深色的東西」都當成表面,
+    //     結果 8 筆全部是 .btn-primary —— **墨黑的按鈕在紙面上完全正確**,它自己
+    //     就是那塊深色。要報的是「深色的**面**裡面裝著控制項」:面本身沒有
+    //     控制項的樣式類別,卻會決定裡面每一個控制項拿到哪一套主題。
+    //     深底上沒有控制項的裝飾面(例如影片畫面)也不會被報。
+    //
+    //     參考(不是門檻):studio-800/900/950 的相對亮度分別是 0.009 / 0.006 / 0.003。
+    if (effectivelyVisible(el) && isStudioDark(parse(cs.backgroundColor))) {
+      // 計數算「這一頁上有幾塊深色表面」(浮層視窗裡每一塊都算,所以它不會是 0)。
+      // 命中則要再過兩個條件:不在 .studio 裡、而且裡面真的有控制項要畫。
+      tally['studio-scope-missing'] = (tally['studio-scope-missing'] || 0) + 1
+      // 兩個條件都不能少:元素本身不能是控制項(墨黑的 .btn-primary 在紙面上
+      // 完全正確),而且它真的包住至少一個控制項(深色影片畫面不必報)。
+      if (!el.matches(CONTROL_SELECTOR) && holdsControls.has(el) && !el.closest('.studio')) {
+        const key = 'studioscope:' + el.className
+        if (!seen.has(key)) {
+          seen.add(key)
+          out.push({
+            kind: 'studio-scope-missing',
+            text: `深色表面(<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 50)}">)不在 .studio 作用域內,裡面的控制項會拿到紙面主題`
           })
         }
       }
@@ -686,10 +840,10 @@ export function domAudit(): DomFinding[] {
   //  - 覆蓋者面積必須大於被蓋元素的 60%。icon 疊在文字邊角、chevron 壓在
   //    邊框上這類都會被這條篩掉。
   //  - 覆蓋者要看得見,否則 display:none 的層會把底下所有東西都「蓋住」。
-  //  - 覆蓋者若自己宣告了 data-overlay-card(故意蓋住內容的暫態卡片,例如浮層的
-  //    Panic 救援卡)或 data-modal-backdrop(模態對話框的滿版遮罩),則不算缺陷。
+  //  - 覆蓋者若自己宣告了 data-overlay-card(故意蓋住內容的暫態卡片,例如 bottom-center
+  //    的 toast)或 data-modal-backdrop(模態對話框的滿版遮罩),則不算缺陷。
   //    與 data-allow-h-scroll 同一套思路:工具分不出
-  //   意圖,由元素自己宣告。貼鏡視窗只有 170px 高,救援卡不可能不蓋到正文 ——
+  //   意圖,由元素自己宣告。主視窗下限(960×640)時那張卡片必然壓住底下兩列列表 ——
   //   一個設計上必然的覆蓋若永遠留在報告裡,只會訓練人忽略報告。
   //
   // ── 為什麼只量中心點就夠了(這一條被「改善」過一次,結果是白做的)──
@@ -736,7 +890,7 @@ export function domAudit(): DomFinding[] {
       if (a === el || a.contains(el)) return false
       if (!effectivelyVisible(a)) return false
       // 故意蓋住內容的暫態卡片、以及模態對話框的滿版遮罩,自己宣告豁免。
-      // 兩者的理由相同:覆蓋是設計要的 —— 救援卡在 170px 的貼鏡視窗裡不可能不蓋到正文,
+      // 兩者的理由相同:覆蓋是設計要的 —— 暫態卡片本來就疊在內容上(它就是那樣被讀的),
       // 而「對話框蓋住背景」正是模態的定義。工具分不出意圖,由元素宣告。
       if (a.closest && a.closest('[data-overlay-card]')) return false
       if (a.closest && a.closest('[data-modal-backdrop]')) return false

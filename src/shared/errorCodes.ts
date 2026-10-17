@@ -30,13 +30,9 @@ export type ErrorCode =
   | 'E_CAMERA_PERMISSION_DENIED'
   | 'E_CAMERA_NOT_FOUND'
   | 'E_CAMERA_BUSY'
-  | 'E_SYSTEM_AUDIO_UNAVAILABLE'
   | 'E_AUTH_INVALID_KEY'
-  | 'E_NETWORK_OLLAMA'
-  | 'E_NETWORK_AI_API'
   | 'E_NETWORK_CLOUD_STT'
   | 'E_NETWORK_GENERIC'
-  | 'E_MODEL_MISSING'
   | 'E_MODEL_DOWNLOAD_FAILED'
   | 'E_MODEL_DISK_FULL'
   | 'E_UNKNOWN'
@@ -44,12 +40,16 @@ export type ErrorCode =
 /**
  * 這個請求實際的接收端。
  *
- * 存在的原因是不可省的:不論是 Ollama 沒開還是雲端 API 被防火牆擋,底層
- * (Node undici / Chromium)給的訊息都是同一句 `fetch failed` —— 連 ECONNREFUSED
- * 都只藏在 cause 裡,過了 IPC 就沒了。所以「看錯誤訊息猜供應商」在原理上做不到:
- * 少了這個參數就只能二選一,而選錯就是把「你的網路不通」說成「去啟動 Ollama」。
+ * 存在的原因是不可省的:底層(Node undici / Chromium)對「連不上」給的訊息
+ * 都是同一句 `fetch failed` —— 連 ECONNREFUSED 都只藏在 cause 裡,過了 IPC
+ * 就沒了。所以「看錯誤訊息猜供應商」在原理上做不到,得由呼叫端告訴我們。
+ *
+ * 目前只剩一個成員:這個 App 從外面拿東西的地方只剩雲端語音辨識(使用者
+ * 自己填的 OpenAI 相容端點)。這條軸刻意**留著**而不是退化成「有沒有 provider」
+ * ——它的形狀決定了 `describeError` 的連線規則怎麼長,而下一個外部服務的
+ * 失敗診斷一定又會需要它。
  */
-export type ErrorProvider = 'ollama' | 'openai-compatible' | 'cloud-api'
+export type ErrorProvider = 'cloud-api'
 
 /**
  * 出問題的**裝置**。
@@ -78,7 +78,7 @@ export interface ErrorAction {
   /** 按鈕上顯示的字。已經用使用者的語言寫好,不是從代碼推出來的。 */
   label: string
   /** kind==='goto' 時的目的頁 */
-  page?: 'settings' | 'record' | 'practice' | 'scripts'
+  page?: 'settings' | 'scripts'
   /**
    * kind==='goto' 且 page==='settings' 時,要**順便跳到哪一區**。
    *
@@ -110,33 +110,30 @@ export interface ErrorCodeInfo {
   retryable: boolean
 }
 
-/** 可以直接跳到「教學」的兩個地方。
+/** 可以直接跳到「教學」的地方。
  *
- *  只有兩處,不是因為懶得寫第三處:連結必須是**真的存在且不會壞**的頁面。
+ *  只有一處,不是因為懶得寫第二處:連結必須是**真的存在且不會壞**的頁面。
  *  放一堆沒人維護的錨點,結果是使用者點進去看見 404 —— 那比沒有教學更糟,
  *  因為它會讓他對這份指引失去信心。
  *
- *  這兩個常數是**全專案唯一的**出處:`preflight.ts` 原本自己定義了一份
- *  OLLAMA_DOWNLOAD_URL,兩份網址可以各自漂移,而漂移之後使用者按「下載」
- *  會被帶到一個跟這裡描述的不一樣的地方 —— 那屬於「承諾與行為不一致」,
- *  是這個專案反覆記載的失敗模式。 */
+ *  它是**全專案唯一的**出處:任何地方要給「查看教學」的按鈕都指到這裡。
+ *  兩份各自寫的網址會漂移,而漂移之後使用者按下去看到的是跟描述不一樣的
+ *  地方 —— 那屬於「承諾與行為不一致」,是這個專案反覆記載的失敗模式。 */
 export const REPO_URL = 'https://github.com/Fu93/ai-teleprompter'
 export const DOCS_URL = `${REPO_URL}#常見問題`
-export const OLLAMA_DOWNLOAD_URL = 'https://ollama.com/download/windows'
 
 /**
- * 「前往設定」的三種目的地。
+ * 「前往設定」的目的地。
  *
- * 為什麼不是全部共用一個常數:訊息自己已經寫了**哪一區**
- * (「檢查『設定 → AI 助理』的 Base URL」、「檢查『設定 → 語音辨識』」),
- * 而設定頁是九個區塊、1300+ 行的長捲動頁。只把人送到最頂端的結果是使用者
- * 自己往下找(或懷疑自己看錯頁)—— 建議與按鈕必須指向同一個地方。
+ * 為什麼不共用一個常數:訊息自己已經寫了**哪一區**
+ * (「檢查『設定 → 語音辨識』的 Base URL」),而設定頁是七個區塊、1400 行的
+ * 長捲動頁。只把人送到最頂端的結果是使用者自己往下找(或懷疑自己看錯頁)
+ * —— 建議與按鈕必須指向同一個地方。
  *
  * 沒有把握是哪一區時就用 SETTINGS_PAGE(只到設定頁):猜一個比不猜更糟,
  * 因為猜錯的成本是「他照著做了一次,而問題沒解决」。
  */
 const SETTINGS_PAGE = { kind: 'goto', label: '前往設定', page: 'settings' } as const
-const SETTINGS_AI = { kind: 'goto', label: '前往 AI 助理設定', page: 'settings', section: 'ai' } as const
 const SETTINGS_STT = {
   kind: 'goto',
   label: '前往語音辨識設定',
@@ -164,8 +161,8 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
   E_MIC_NOT_FOUND: {
     code: 'E_MIC_NOT_FOUND',
     title: '找不到麥克風',
-    message: '找不到可用的麥克風。請確認麥克風已接上並在「錄音轉錄」頁勾選「我的麥克風」。',
-    actions: [{ kind: 'goto', label: '前往錄音設定', page: 'record' }, SETTINGS_PAGE],
+    message: '找不到可用的麥克風。請確認麥克風已接上,然後在設定頁重試。',
+    actions: [SETTINGS_PAGE],
     retryable: true
   },
   E_MIC_BUSY: {
@@ -207,57 +204,30 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     actions: [{ kind: 'docs', label: '查看教學', url: DOCS_URL }],
     retryable: true
   },
-  /**
-   * 系統音訊擷取失敗**不是**麥克風問題。
+  /*
+   * 這裡以前有一個 E_SYSTEM_AUDIO_UNAVAILABLE(無法擷取系統音訊)。
    *
-   * 為什麼要獨立一個碼:main 的 setDisplayMediaRequestHandler 核准不到來源時,
-   * Chromium 丟出來的也是 `NotAllowedError`,與麥克風權限被拒**同一個錯誤名**。
-   * 原本它會被第一條規則接走,於是使用者被導去「Windows 設定 → 麥克風」——
-   * 而他真正要改的是螢幕擷取授權。診斷錯了,代價是他的時間。
+   * 它存在的理由是「螢幕擷取被拒也是 NotAllowedError,不能被當成麥克風權限
+   * 被拒」。而它的唯一來源是 main 端那支 setDisplayMediaRequestHandler ——
+   * 那支 handler 與整條雙軌轉錄一起移除了(見 permissions.ts 與 ipc.ts),
+   * 產品裡再也没有地方會拿到那個錯誤。留著一個永遠不會被產生的碼,只會讓
+   * 「錯誤統計裡有這個碼」與「有人真的撞到它」無法分辨。
    */
-  E_SYSTEM_AUDIO_UNAVAILABLE: {
-    code: 'E_SYSTEM_AUDIO_UNAVAILABLE',
-    title: '無法擷取系統音訊',
-    message:
-      '無法擷取系統音訊。請確認有可擷取的螢幕與音訊輸出,或先只用「我的麥克風」開始。',
-    actions: [{ kind: 'docs', label: '查看教學', url: DOCS_URL }],
-    retryable: true
-  },
 
   // ---- 認證 ----
   E_AUTH_INVALID_KEY: {
     code: 'E_AUTH_INVALID_KEY',
     title: 'API 金鑰無效或過期',
     message: 'API 金鑰無效或過期。請到「設定」頁重新填寫 API Key 後再試。',
-    // 刻意的例外:AI 與語音辨識**各自**有一欄 API Key,而這個碼是共用的 ——
-    // 不知道是哪一顆金錀就別猜(猜錯會讓使用者重填一顆本來就對的金錀)。
+    // 只到設定頁而不是直接帶到「語音辨識」那一區:同一個 401 也可能來自
+    // 使用者自己填的其他相容端點,猜錯會讓他去重填一顆本來就對的金鑰。
     actions: [SETTINGS_PAGE],
     // 重試有意義:金鑰換好之後,同一個請求本來就會成功。但按下去之前要先修金鑰,
     // 所以 UI 應該把「前往設定」排在「重試」之前(順序由 actions 決定)。
     retryable: true
   },
 
-  // ---- 連線:同一句 fetch failed,三種不同診斷 ----
-  E_NETWORK_OLLAMA: {
-    code: 'E_NETWORK_OLLAMA',
-    title: '無法連線到 Ollama',
-    message:
-      '無法連線到 Ollama。請確認已安裝並啟動(終端機執行 ollama serve,或直接開啟 Ollama 應用程式)。',
-    actions: [
-      { kind: 'external', label: '下載 Ollama', url: OLLAMA_DOWNLOAD_URL },
-      // 位址欄(「Ollama 位址」)與「測試連線」都在 AI 助理那一區
-      SETTINGS_AI
-    ],
-    retryable: true
-  },
-  E_NETWORK_AI_API: {
-    code: 'E_NETWORK_AI_API',
-    title: '無法連線到 AI API',
-    message: '無法連線到設定的 AI API。請確認網路可用,並檢查「設定 → AI 助理」的 Base URL 是否正確。',
-    // 訊息指名 AI 助理那一區,按鈕就該到那一區
-    actions: [SETTINGS_AI],
-    retryable: true
-  },
+  // ---- 連線:同一句 fetch failed,要靠 provider 才分得出是哪一種 ----
   E_NETWORK_CLOUD_STT: {
     code: 'E_NETWORK_CLOUD_STT',
     title: '無法連線到雲端語音 API',
@@ -305,8 +275,10 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
    * 換小模型或改用雲端 —— 叫一個磁碟滿的人去查他的網路,等於讓他白忙一场
    * (而那正是修這條之前的行為:所有下載失敗都說「確認網路」)。
    *
-   * 這也是 renderer 唯一一個**查得到**的失敗原因:剩餘空間是我們自己在這台機器上
-   * 量到的(見 renderer/src/lib/audio/modelDownloadSpace.ts),不是從錯誤字串猜的。
+   * 它的判準完全來自錯誤字串(`ENOSPC` / `QuotaExceededError`)—— 也就是說
+   * 「磁碟滿了,但底層只吐出一句沒有線索的 Failed to fetch」這種情況現在會被
+   * 歸到模型下載失敗。在那種情況下多查一次剩餘空間是下一個可以做的事,
+   * 而現在沒有任何人查它。
    */
   E_MODEL_DISK_FULL: {
     code: 'E_MODEL_DISK_FULL',
@@ -315,16 +287,6 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
       '這台電腦的磁碟空間不足,語音模型下載失敗。請清出空間後再按一次「開始」,或到「設定 → 語音辨識」改用 tiny（約 75MB）或改用雲端辨識。',
     actions: [SETTINGS_STT],
     retryable: true
-  },
-  E_MODEL_MISSING: {
-    code: 'E_MODEL_MISSING',
-    title: '找不到本地模型',
-    message: '找不到對應的本地模型。請先下載模型(或執行 ollama pull qwen2.5:7b)後再試。',
-    // 模型下拉選單與「測試連線」都在 AI 助理那一區
-    actions: [SETTINGS_AI],
-    // 刻意 false:重試再多次也不會讓模型出現。要的是「下載」,而下載發生在
-    // 設定頁/第一次錄音,不是按一次重試。
-    retryable: false
   },
 
   /**

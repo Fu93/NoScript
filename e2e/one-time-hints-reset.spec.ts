@@ -5,9 +5,8 @@
  *
  *   這個 App 有兩個提示的**關閉點長在提示自己身上**:
  *     1. 錄影前的 3-2-1 倒數:「這次之後不再顯示倒數」那顆 checkbox 在倒數浮層裡;
- *     2. 開始前檢查卡的「知道了,不用再提醒」——把項目 id 寫進 localStorage。
  *
- *   兩者都會讓使用者在做了當下正確的決定之後**再也回不去**:倒數浮層不再出現,
+ *   這個關閉點會讓使用者在做了當下正確的決定之後**再也回不去**:倒數浮層不再出現,
  *   於是那顆唯一的取消勾選框也不再出現;被忽略的提醒沒有任何地方可以叫回來
  *   (除非自己開 DevTools 或重裝)。修法是設定頁疑難排解的一顆「重設一次性提示」
  *   (見 lib/oneTimeHints.ts 的檔頭)。
@@ -41,7 +40,6 @@ import type { Page } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
 
 const REC_COUNTDOWN_OFF_KEY = 'rec-countdown-off'
-const PREFLIGHT_DISMISSED_KEY = 'ai-tp.preflight.dismissed'
 
 /** 側欄導航(不靠文字 regex 找元素的地方只有側欄這一顆,它每一頁都在) */
 async function navTo(main: Page, label: string): Promise<void> {
@@ -53,74 +51,6 @@ async function navTo(main: Page, label: string): Promise<void> {
   }, label)
   await main.waitForTimeout(600)
 }
-
-test('被關掉的一次性提示可以從設定頁叫回來,而且卡片當場就變', async () => {
-  test.setTimeout(90_000)
-  const { app, main } = await launchMain()
-  try {
-    await navTo(main, '設定')
-
-    // ── 1. 用**產品自己的鈕**關掉一項提醒:檢查卡的「知道了,不用再提醒」 ──
-    //    只有非擋路項目有這顆鈕;本地語音模型的下載提示永遠存在,所以它一定在。
-    const item = main.locator('[data-preflight-item="stt-local-download"]')
-    await expect(item, '本地 STT 的下載提示必須存在(這是本條測試的前提)').toBeVisible({
-      timeout: 15_000
-    })
-    const dismiss = item.locator('[data-effect-id="preflight-dismiss"]')
-    await expect(dismiss, '非擋路項目必須有「知道了,不用再提醒」').toBeVisible()
-    await dismiss.click()
-
-    await expect(item, '按了「知道了」之後,這一項就該從卡片上消失').toHaveCount(0)
-    const dismissed = await main.evaluate((k) => localStorage.getItem(k), PREFLIGHT_DISMISSED_KEY)
-    expect(JSON.parse(dismissed ?? '[]'), '忽略紀錄必須真的寫進 localStorage').toContain(
-      'stt-local-download'
-    )
-
-    // 那行狀態必須**當場**反映剛剛的忽略(它讀的是同一份 localStorage,而設定頁
-    // 上的卡片就是同一張卡)。少了事件通知,這裡會停在「沒有任何提示被你關掉」——
-    // 那比沒有這顆鈕更早:使用者會先看到它說沒東西可重設。
-    await expect(main.locator('text=目前有 1 項被你關掉了')).toBeVisible({ timeout: 10_000 })
-
-    // 倒數那一項以 localStorage 模擬(理由見檔頭的量測邊界)。直接寫 localStorage
-    // 不會走產品的事件 —— 它本來就是「另一個世界留下的紀錄」,所以下面那行狀態
-    // 不重算它不是缺陷;重設鈕該不該認它才是這一條要量的。
-    await main.evaluate((k) => localStorage.setItem(k, '1'), REC_COUNTDOWN_OFF_KEY)
-
-    // ── 2. 重設 ──
-    const reset = main.locator('[data-effect-id="reset-one-time-hints"]')
-    await expect(reset, '疑難排解區必須有「重設一次性提示」').toBeVisible({ timeout: 10_000 })
-    await reset.click()
-
-    // 回饋必須點出**哪些**被清掉:只說「已重設」會讓使用者不確定倒數有沒有回來
-    await expect(main.locator('.toast-item'), '重設結果必須點出被清掉的項目').toContainText(
-      '錄影前的倒數',
-      { timeout: 10_000 }
-    )
-    await expect(main.locator('.toast-item')).toContainText('開始前的提醒')
-
-    const after = await main.evaluate(
-      (keys) => ({
-        countdown: localStorage.getItem(keys.countdown),
-        dismissed: localStorage.getItem(keys.dismissed)
-      }),
-      { countdown: REC_COUNTDOWN_OFF_KEY, dismissed: PREFLIGHT_DISMISSED_KEY }
-    )
-    expect(after.countdown, '倒數偏好必須被清掉,否則倒數永遠不會回來').toBeNull()
-    expect(after.dismissed, '忽略清單必須被清掉').toBeNull()
-
-    // ── 3. 最重要的一格:同一個畫面上的卡片要當場把項目收回來 ──
-    //    沒有事件通知的話,這裡會停在 0 項 —— 使用者按了重設,而他眼前那張卡片
-    //    一動也不動(那比沒有這顆鈕更糟:它讓人以為功能壞了)。
-    await expect(item, '重設之後被忽略的提醒必須立刻回到卡片上').toBeVisible({ timeout: 10_000 })
-    await expect(main.locator('text=目前沒有任何提示被你關掉')).toBeVisible({ timeout: 10_000 })
-
-    // ── 4. 誠實的第二面:沒有東西可重設時不能謊報成功 ──
-    await reset.click()
-    await expect(main.locator('text=沒有東西需要重設')).toBeVisible({ timeout: 10_000 })
-  } finally {
-    await app.close().catch(() => undefined)
-  }
-})
 
 /**
  * 倒數偏好的**寫入端** —— 上面那條測試自己寫下的量測邊界,在同一天補上。

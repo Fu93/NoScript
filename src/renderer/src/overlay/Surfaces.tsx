@@ -109,7 +109,7 @@ export function ToolBtn({
       onClick={onClick}
       className={cn(
         'flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer no-drag',
-        active ? 'bg-accent-500/25 text-accent-300' : 'text-white/72 hover:bg-white/10 hover:text-white'
+        active ? 'bg-white/15 text-white' : 'text-studio-300 hover:bg-white/10 hover:text-white'
       )}
     >
       {children}
@@ -147,7 +147,7 @@ export function ScrollSurface({
       onWheel={(e) => onWheelAdjust(e.deltaY)}
     >
       <div
-        className="font-medium text-white/100 select-none"
+        className="font-medium text-studio-100 select-none"
         style={{
           fontSize: settings.fontSize,
           lineHeight: settings.lineHeight,
@@ -165,8 +165,11 @@ export function ScrollSurface({
                   ref={(el) => chunkElRef(i, el)}
                   className={cn(
                     'transition-colors duration-300',
-                    isActive && 'rounded bg-accent-500/35',
-                    isRead && 'text-white/45'
+                    isActive && 'rounded bg-white/15',
+                    // 已讀回退到 studio-400 而不是 studio-500:500 階在黑底上
+                    // 只有 2.9:1,而這一行是**文字**(不是裝飾)。退回一階仍然讀得出
+                    // 「這句已經過去了」,又過得了 domAudit 的對比規則。
+                    isRead && 'text-studio-400'
                   )}
                 >
                   {chunk.text}
@@ -220,7 +223,7 @@ export function PhraseSurface({
               className="transition-opacity duration-150"
               style={{
                 opacity,
-                color: isActive ? '#fff' : isNext ? 'var(--color-accent-300)' : undefined,
+                color: isActive ? '#fff' : isNext ? 'var(--color-studio-300)' : undefined,
                 textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5)'
               }}
             >
@@ -231,7 +234,7 @@ export function PhraseSurface({
       </div>
       {nextSentence && (
         <div
-          className="mt-3 truncate border-t border-white/5 pt-2 text-white/52 select-none"
+          className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
           style={{ fontSize: Math.max(14, fontSize * 0.55) }}
         >
           下一句:{nextSentence}
@@ -254,7 +257,7 @@ export function BulletSurface({
 
   if (!bullet) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-white/52 select-none">
+      <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-studio-400 select-none">
         此講稿無法切出重點
       </div>
     )
@@ -264,21 +267,21 @@ export function BulletSurface({
     <div className="flex min-h-0 flex-1 flex-col justify-center px-7 py-4 select-none">
       <div
         className="font-semibold text-white"
-        style={{ fontSize: fontSize * 1.05, lineHeight: 1.35, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
+        style={{ fontSize: fontSize * 1.05, lineHeight: 1.7, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
       >
         {bullet.title}
       </div>
       {bullet.subPoints.length > 0 && (
-        <ul className="mt-2 space-y-1 text-white/72" style={{ fontSize: Math.max(14, fontSize * 0.58) }}>
+        <ul className="mt-2 space-y-1 text-studio-300" style={{ fontSize: Math.max(14, fontSize * 0.58) }}>
           {bullet.subPoints.map((sp, i) => (
             <li key={i} className="flex gap-1.5">
-              <span className="text-accent-400">•</span>
+              <span className="text-studio-400">•</span>
               <span>{sp}</span>
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-3 font-mono text-[10px] text-white/52">
+      <div className="mt-3 text-[10px] tabular-nums text-studio-400">
         {state.bulletIndex + 1} / {model.bullets.length} ・ ← → 切換
       </div>
     </div>
@@ -308,16 +311,16 @@ export function LensSurface({
     const next = model.bullets[state.bulletIndex + 1]
     return (
       <div className="flex min-h-0 flex-1 flex-col px-4 pt-1.5 select-none">
-        <div className="font-semibold leading-snug text-white/72 reading-shadow" style={{ fontSize: LENS_BODY_FONT_PX }}>
+        <div className="font-semibold leading-snug text-studio-300 reading-shadow" style={{ fontSize: LENS_BODY_FONT_PX }}>
           {bullet?.title ?? '—'}
         </div>
         {bullet && bullet.subPoints.length > 0 && (
-          <div className="mt-0.5 truncate text-[11px] text-white/72" style={{ opacity: 0.8 }}>
+          <div className="mt-0.5 truncate text-[11px] text-studio-400" style={{ opacity: 0.8 }}>
             {bullet.subPoints[0]}
           </div>
         )}
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-white/72" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
             下一點:{next?.title ?? '(結束)'}
           </div>
         )}
@@ -343,8 +346,8 @@ export function LensSurface({
                   i === state.karaokeWordIndex
                     ? '#fff'
                     : i < state.karaokeWordIndex
-                      ? 'var(--color-accent-300)'
-                      : 'var(--color-ink-400)'
+                      ? 'var(--color-studio-300)'
+                      : 'var(--color-studio-400)'
               }}
             >
               {w}
@@ -352,7 +355,7 @@ export function LensSurface({
           ))}
         </div>
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-white/72" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
             下一詞組:{nextChunk ?? '(結束)'}
           </div>
         )}
@@ -377,7 +380,7 @@ export function LensSurface({
   return (
     <div className="flex min-h-0 flex-1 flex-col px-4 pt-1.5 select-none">
       <div
-        className="min-h-[23px] truncate leading-snug text-white/72 reading-shadow"
+        className="min-h-[23px] truncate leading-snug text-studio-300 reading-shadow"
         style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.38 }}
       >
         {prevSentence}
@@ -407,7 +410,7 @@ export function LensSurface({
       </div>
       {!suppressBottom && (
         <div
-          className="truncate pb-1.5 leading-snug text-white/72 reading-shadow"
+          className="truncate pb-1.5 leading-snug text-studio-300 reading-shadow"
           style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.62 }}
         >
           下一句:{nextSentence ?? '—'}
@@ -445,9 +448,9 @@ export function KaraokeSurface({
               key={i}
               className={cn('transition-colors duration-100', tokenGapAt(spacing, i + 1) && 'mr-2')}
               style={{
-                color: active ? '#fff' : done ? 'var(--color-accent-300)' : 'var(--color-ink-600)',
+                color: active ? '#fff' : done ? 'var(--color-studio-400)' : 'var(--color-studio-600)',
                 textShadow: active
-                  ? '0 0 12px rgba(143,140,250,0.55), 0 1px 6px rgba(0,0,0,0.85)'
+                  ? '0 0 12px rgba(255,255,255,0.35), 0 1px 6px rgba(0,0,0,0.85)'
                   : undefined
               }}
             >
@@ -456,7 +459,7 @@ export function KaraokeSurface({
           )
         })}
       </div>
-      <div className="mt-2 font-mono text-[10px] text-white/52">
+      <div className="mt-2 text-[10px] tabular-nums text-studio-400">
         {Math.min(state.karaokeChunkIndex + 1, totalChunks)} / {totalChunks}
       </div>
     </div>

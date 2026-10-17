@@ -17,8 +17,23 @@ import {
   serializeBackup,
   currentCounts
 } from './lib/backup'
+import { isOverlayWindow } from './lib/windowRole'
 import '@fontsource-variable/noto-sans-tc'
 import './styles/global.css'
+
+/**
+ * 攝影棚 scope。
+ *
+ * 兩個視窗共用同一份 HTML 與同一份 global.css,而它們在不同的房間裡:主視窗是
+ * 書房(紙),浮層是攝影棚(黑)。把「我在哪個房間」標在 <html> 上,樣式的差異
+ * 就全部集中在一處(global.css 檔尾的 `html.studio`),元件不必知道自己被掛在
+ * 哪裡 —— 否則每一個共用元件都要有兩份會漂移的樣式。
+ *
+ * 為什麼在模組層級而不是某個 effect 裡:浮層是一個 always-on-top 的透明視窗,
+ * 它晚一帧變黑就是看得到的一帧白底。模組層級在 import(含 global.css)之後、
+ * 第一次繪製之前執行,剛好是唯一沒有縫隙的位置。
+ */
+if (isOverlayWindow()) document.documentElement.classList.add('studio')
 
 // 產品化:renderer 全域錯誤落盤到 main 日誌(公開發佈後唯一的問題回饋來源)。
 // window.api 在 e2e/瀏覽器直開時可能不存在,全部防護。
@@ -62,7 +77,7 @@ registerAuditControl('backup.probe', async (arg) => {
   const settings = await window.api.getSettings()
   const poisoned =
     arg === true
-      ? { ...settings, ai: { ...settings.ai, openaiCompatible: { ...settings.ai.openaiCompatible, apiKey: 'sk-e2e-secret-value' } } }
+      ? { ...settings, stt: { ...settings.stt, cloud: { ...settings.stt.cloud, apiKey: 'sk-e2e-secret-value' } } }
       : settings
   const b = await buildBackup({ appVersion: info.version, settings: poisoned })
   return { ok: true, text: serializeBackup(b), name: backupFileName(), counts: b.counts, version: BACKUP_VERSION }
@@ -89,7 +104,7 @@ registerAuditControl('backup.restore', async (arg) => {
  * 所以「注入先於掛載」只能由這裡的 `.then` 結構保證,不能由測試保證。
  *
  * getUserMedia 是「麥克風可用性」的唯一入口(見 lib/e2eFaults.ts),
- * 而 Record 頁掛載後就可能呼叫它:注入晚到一步,麥克風拒絕路徑就量不到,
+ * 而講稿頁(錄影)與浮層(跟讀)掛載後不久就可能呼叫它:注入晚到一步就量不到,
  * 而且量測層不會知道自己量到的是正常路徑。
  *
  * 為什麼這值得多等一次 IPC:這只影響 audit / e2e 模式(正式安裝包走乾淨環境,

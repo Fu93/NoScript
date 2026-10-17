@@ -23,7 +23,7 @@
  * 檔案(它沒有側欄、沒有 navigate),而它的 toast 由自己的體系處理。
  */
 
-export type NavPage = 'dashboard' | 'scripts' | 'record' | 'practice' | 'calibration' | 'settings'
+export type NavPage = 'dashboard' | 'scripts' | 'calibration' | 'settings'
 
 /**
  * 導航的回傳值:

@@ -1,7 +1,7 @@
 {
   "name": "ai-teleprompter",
   "version": "0.2.0",
-  "description": "AI 提詞機 — 提詞浮層 / 會議轉錄摘要 / 面試練習教練",
+  "description": "AI 提詞機 — 提詞浮層 / 語音跟讀 / 錄影提詞",
   "main": "./out/main/index.js",
   "author": "Fu93",
   "private": true,
@@ -31,6 +31,7 @@
     "audit:effects": "node --no-warnings scripts/audit-effects.mjs",
     "audit:selftest": "node --no-warnings scripts/audit-selftest.mjs",
     "make-audio-fixture": "node --no-warnings scripts/make-audio-fixture.mjs",
+    "make-tray-icons": "node --no-warnings scripts/make-tray-icons.mjs",
     "dist": "electron-vite build && electron-builder",
     "audit:journey": "node --no-warnings scripts/audit-journey.mjs",
     "release:checks": "node --no-warnings scripts/release-checks.mjs",

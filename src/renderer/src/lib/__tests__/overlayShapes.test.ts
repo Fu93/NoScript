@@ -7,6 +7,7 @@ import {
   EXPANDED_MIN,
   LENS_BODY_FONT_PX,
   LENS_SIZE,
+  OVERLAY_RADIUS_PX,
   OVERLAY_STACK_BOTTOM,
   OVERLAY_STACK_BOTTOM_LIFTED,
   OVERLAY_STATUS_BAR_MIN_H,
@@ -20,6 +21,7 @@ import {
   overlayShapeDesignSize,
   overlayShapeMin,
   pillFitOf,
+  pillRadiusOf,
   pillMinOf,
   pillSizeOf,
   PILL_BASE,
@@ -33,7 +35,10 @@ import {
   PILL_ROW_BASE_W,
   PILL_WITH_BARS_W,
   PILL_WITH_KEYWORD_W,
-  pillKeywordCharsOf
+  pillKeywordCharsOf,
+  TOOLBAR_COMPACT_MIN_W,
+  TOOLBAR_FULL_MIN_W,
+  toolbarTierOf
 } from '@shared/overlayShapes'
 
 /**
@@ -112,7 +117,9 @@ describe('pillMinOf', () => {
 describe('PILL_BUDGET 與降級層級', () => {
   it('預算加總與設計尺寸對得上(28+24+8+8+56+84 = 208)', () => {
     expect(PILL_BUDGET.padding).toBe(28) // px-3.5 兩側
-    expect(PILL_BUDGET.buttonCount).toBe(3) // 救援 / 暫停 / 展開
+    // 藥丸列實際只渲染兩顆(播放/暫停、展開);3 是上一版救援鈕留下的預算,
+    // 方向保守(少算字數,不裁東西),而改它會連動整個寬度計算 —— 見 PILL_BUDGET。
+    expect(PILL_BUDGET.buttonCount).toBe(3)
     expect(PILL_BUDGET.button).toBe(28) // h-7 w-7
     expect(PILL_CORE_W).toBe(208)
     expect(PILL_WITH_BARS_W).toBe(229)
@@ -238,67 +245,76 @@ describe('overlayShapeMin / overlayShapeDesignSize', () => {
 
 
 
-/* ── rim 遮罩的 cap 寬度必須跟著幾何常數走 ──
-   CSS 裡 .dynamic-island-pill.lg-rim::after 用的是一個寫死的百分比
-   (--rim-cap),它決定 rim 只畫在兩端弧上、而上下直邊不畫。遮罩蓋錯範圍
-   的症狀很隱晦:rim 蓋到直邊上,膠囊就讀成「有白邊的圓角長方形」——
-   而那正是這條規則要防的事。
+/* ── 面板圓角:CSS 與 TS 常數的漂移守衛 ──
+   `.overlay-radius`(展開/貼鏡)與 `.is-shape-morphing`(morph 插值的起點)裡的
+   14px 是同一組寫死的值,而它等於 OVERLAY_RADIUS_PX。CSS 沒辦法引用 TS 常數,
+   所以只能靠這條測試釘住 —— 少了它,「改了常數卻忘了改 CSS」的症狀是 morph
+   的第一帧半徑跳一格:一種沒有人會回報、但每個人都看得到的抖動。
 
-   為什麼是百分比而不是 px:寬與高同時乘上 pillScale,所以 (h/2)/w 在每個倍率
-   下都相同(0.8× → 19.2/256、1.00× → 24/320、1.3× → 31.2/416,全部 7.5%)。
-   所以百分比是唯一正確的表示法 —— 而「唯一正確」正是它需要被釘住的原因。
-   它在 CSS 與這支測試裡各寫一份,漂移時只會安靜地蓋錯範圍。
-   (CSS 沒辦法引用 TS 常數,所以只能靠這條測試。) */
-describe('rim 遮罩的 cap 寬度', () => {
+   這一版取代了舊版的 rim 遮罩 cap 寬度守衛。藥丸從 h/2 的膠囊改成 14px 的圓角
+   牌子之後,`.dynamic-island-pill.lg-rim::after` 那條「只在兩端的弧上畫 rim、
+   直邊不畫」的遮罩就沒有意義了 —— 四個角都是圓角,rim 直接繞一圈。刪掉的是
+   那條遮罩,不是守衛本身:守衛換成守「圓角只有一個來源」。 */
+describe('面板圓角只有一個來源', () => {
   // __tests__ → lib → src → renderer → src → repo root
   const css = readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'src', 'renderer', 'src', 'styles', 'global.css'), 'utf-8')
 
-  const declared = (): number => {
-    const m = css.match(/--rim-cap:\s*([0-9.]+)%/)
-    if (!m) throw new Error('global.css 裡找不到 --rim-cap —— rim 遮罩被刪掉了,藥丸的直邊又會被畫上 rim')
-    return Number(m[1])
+  const ruleOf = (selector: RegExp): string => {
+    const m = css.match(selector)
+    if (!m) throw new Error(`global.css 裡找不到規則:${selector}`)
+    return m[1]
   }
 
-  it('等於 (PILL_BASE.h / 2) / PILL_BASE.w', () => {
-    expect(declared()).toBeCloseTo((PILL_BASE.h / 2 / PILL_BASE.w) * 100, 2)
+  it('.overlay-radius 等於 OVERLAY_RADIUS_PX', () => {
+    const decl = ruleOf(/\.overlay-radius\s*\{([\s\S]*?)\}/)
+    const px = decl.match(/border-radius:\s*([0-9.]+)px/)
+    expect(px, `.overlay-radius 不是 px 圓角:${decl}`).toBeTruthy()
+    expect(Number(px![1])).toBe(OVERLAY_RADIUS_PX)
   })
 
-  it('每個 pillScale 下,cap 都落在羽化帶內(而不是要求它精確)', () => {
-    // 這條測試抓到過我自己的錯誤。CSS 註解原本宣稱「所有倍率都是 7.5%」——
-    // 那在 1.00× 才精確。pillSizeOf 會把高度 Math.round 到整數,所以:
-    //   0.8×  → 256×38 → (38/2)/256 = 7.42%
-    //   1.00× → 320×48 → 7.50%
-    //   1.3×  → 416×62 → 7.21%
-    // 差最多 0.29%(1.3× 處 1.2px)。
-    //
-    // 為什麼那不重要:羽化帶本身是 2.5% 的寬度(320px 時 8px、416px 時 10.4px),
-    // 比那 1.2px 大一個數量級。cap 只要落在羽化帶裡,rim 的收尾就看不出來。
-    // 所以正確的不變式是「cap ⊂ 羽化範圍」,不是「cap 等於某個百分比」——
-    // 要求後者會逼出一個在某個倍率下明顯歪掉的數字。
+  it('.is-shape-morphing 的每一個 px 都是 OVERLAY_RADIUS_PX(起點與 --pill-r 的 fallback)', () => {
+    const decl = ruleOf(/\.is-shape-morphing\s*\{([\s\S]*?)\}/)
+    const nums = [...decl.matchAll(/([0-9.]+)px/g)].map((x) => Number(x[1]))
+    // 三個:calc 的起點、var(--pill-r, …) 的 fallback、被減掉的那一項
+    expect(nums.length, `.is-shape-morphing 應該有三個 px(起點、fallback、扣減項):${decl}`).toBe(3)
+    expect(new Set(nums).size, `半徑來源不只一個:${decl}`).toBe(1)
+    expect(nums[0]).toBe(OVERLAY_RADIUS_PX)
+  })
+
+  it('藥丸不再是膠囊:任何倍率下圓角都必須小於高度的一半', () => {
     for (const s of [PILL_SCALE_MIN, 1, PILL_SCALE_MAX]) {
-      const size = pillSizeOf(s)
-      const exact = (size.h / 2 / size.w) * 100
-      const drift = Math.abs(declared() - exact)
-      expect(drift, `${s}x 的 cap 偏離精確半圓 ${drift.toFixed(2)}%,超過羽化帶的 2.5%`).toBeLessThan(2.5)
+      const { h } = pillSizeOf(s)
+      expect(pillRadiusOf(s), `${s}x 又變回膠囊了(半徑 ${pillRadiusOf(s)} ≥ ${h / 2})`).toBeLessThan(h / 2)
     }
   })
 
-  it('cap 必須小於半個寬度,否則遮罩會把中間全部蓋掉', () => {
-    expect(declared()).toBeLessThan(50)
+  /**
+   * 圓角是常數,不是倍率的函式 —— 這條斷言釘住的就是這個決定。
+   * 若哪天有人把它改成「等比縮放」或「回到 h/2」,這裡會紅,而那時要問的是
+   * 「藥丸在不同倍率下該長得不一樣嗎」,不是「測試怎麼了」。
+   */
+  it('圓角與倍率無關(牌子變大不等於變圓)', () => {
+    for (const s of [PILL_SCALE_MIN, 0.9, 1, 1.1, PILL_SCALE_MAX]) {
+      expect(pillRadiusOf(s), `${s}x 的圓角與倍率還有關`).toBe(OVERLAY_RADIUS_PX)
+    }
+    expect(pillRadiusOf(1)).toBe(OVERLAY_RADIUS_PX)
   })
 
-  it('遮罩規則存在,選擇器只掛在藥丸上(展開/貼鏡的 rim 不受影響)', () => {
-    expect(css).toContain('.dynamic-island-pill.lg-rim::after')
-    expect(css).toMatch(/-webkit-mask-image:[\s\S]*?mask-image:/)
+  /**
+   * 斷言的是「**宣告**」而不是「這幾個字有沒有出現」:舊版的註解本來就會提到
+   * 那個機制(而解釋它為什麼被刪掉是必要的),所以掃字串會把說明誤判成缺陷。
+   * 真正要防的是有人把遮罩或那個變數加回來。
+   */
+  it('rim 遮罩已移除(四個角都是圓角,rim 繞一圈)', () => {
+    expect(css, '遮罩回來了 —— 牌子已經不是膠囊,兩端弧的遮罩會把 rim 切爛').not.toContain('-webkit-mask-image')
+    expect(css, 'mask-image 回來了(上面那條只認 -webkit- 前綴時會漏掉)').not.toMatch(/(^|[^-])mask-image\s*:/m)
+    expect(css, '那個 cap 變數又被宣告成 CSS 自訂屬性了').not.toMatch(/--rim-cap\s*:/)
   })
 
   it('藥丸底色是平的 —— 受光只能來自 rim 層,否則直邊會被頂部高光框住', () => {
-    // 深色桌布上,rgba(255,255,255,0.06) 的頂部漸層疊在內部 11 上會變成 25,
-    // lift 2.3:一條橫貫 272px 的亮線,而 272px 是寬度的 85%。
-    const m = css.match(/\.glass-pill\s*\{([\s\S]*?)\}/)
-    expect(m, '找不到 .glass-pill 規則').toBeTruthy()
-    expect(m![1]).toMatch(/background:\s*rgba\(8,\s*10,\s*16,\s*0\.78\)/)
-    expect(m![1]).not.toContain('linear-gradient')
+    const decl = ruleOf(/\.glass-pill\s*\{([\s\S]*?)\}/)
+    expect(decl).toMatch(/background:\s*rgba\(8,\s*8,\s*10,\s*0\.82\)/)
+    expect(decl).not.toContain('linear-gradient')
   })
 })
 
@@ -493,12 +509,31 @@ describe('statusBarFits', () => {
 describe('bottomBarOwnerOf', () => {
   it('跟讀在跑時是它,不管說明列在不在(loading / listening / error 都算)', () => {
     for (const followActive of [true]) {
-      expect(bottomBarOwnerOf({ hint: false, followActive, notice: false })).toBe('follow')
-      expect(bottomBarOwnerOf({ hint: true, followActive, notice: false })).toBe('follow')
-      expect(bottomBarOwnerOf({ hint: true, followActive, notice: true })).toBe('follow')
+      expect(bottomBarOwnerOf({ clickThrough: false, hint: false, followActive, notice: false })).toBe('follow')
+      expect(bottomBarOwnerOf({ clickThrough: false, hint: true, followActive, notice: false })).toBe('follow')
+      expect(bottomBarOwnerOf({ clickThrough: false, hint: true, followActive, notice: true })).toBe('follow')
     }
     // 三個非 idle 狀態都必須成立 —— 這條是呼叫端 followActive 的定義
-    expect(bottomBarOwnerOf({ hint: true, followActive: true, notice: false })).toBe('follow')
+    expect(bottomBarOwnerOf({ clickThrough: false, hint: true, followActive: true, notice: false })).toBe('follow')
+  })
+
+  /**
+   * 穿透是**唯一**自己在畫面上沒有出口的狀態:它收不到滑鼠,所以工具列的按鈕與
+   * 狀態點的 title 全部到不了,只剩底欄這一行字告訴使用者怎麼出來。因此它不能輸
+   * 給任何其他使用者 —— 包括正在跑的跟讀(那會讓「怎麼出來」被一條狀態列蓋掉,
+   * 而使用者已經點不到任何東西了)。
+   */
+  it('滑鼠穿透無條件優先於跟讀、一次性告知與說明列', () => {
+    for (const hint of [true, false]) {
+      for (const followActive of [true, false]) {
+        for (const notice of [true, false]) {
+          expect(
+            bottomBarOwnerOf({ clickThrough: true, hint, followActive, notice }),
+            JSON.stringify({ hint, followActive, notice })
+          ).toBe('clickThrough')
+        }
+      }
+    }
   })
 
   /**
@@ -511,13 +546,13 @@ describe('bottomBarOwnerOf', () => {
    * 沒有任何方法再叫一次。
    */
   it('一次性告知優先於說明列(它只有一次,而說明列隨時可以再叫)', () => {
-    expect(bottomBarOwnerOf({ hint: true, followActive: false, notice: true })).toBe('follow')
-    expect(bottomBarOwnerOf({ hint: false, followActive: false, notice: true })).toBe('follow')
+    expect(bottomBarOwnerOf({ clickThrough: false, hint: true, followActive: false, notice: true })).toBe('follow')
+    expect(bottomBarOwnerOf({ clickThrough: false, hint: false, followActive: false, notice: true })).toBe('follow')
   })
 
-  it('兩個都沒有時才是 null;只有說明列時是它', () => {
-    expect(bottomBarOwnerOf({ hint: false, followActive: false, notice: false })).toBeNull()
-    expect(bottomBarOwnerOf({ hint: true, followActive: false, notice: false })).toBe('legend')
+  it('什麼都沒有時才是 null;只有說明列時是它', () => {
+    expect(bottomBarOwnerOf({ clickThrough: false, hint: false, followActive: false, notice: false })).toBeNull()
+    expect(bottomBarOwnerOf({ clickThrough: false, hint: true, followActive: false, notice: false })).toBe('legend')
   })
 
   /**
@@ -525,18 +560,29 @@ describe('bottomBarOwnerOf', () => {
    * 第二道判斷(statusBarFits),這裡不能把它混進來,否則「沒空間」與「沒內容」
    * 會變成同一個答案,而堆疊抬升的判斷讀得到差別。
    */
-  it('三個旗標的八種組合逐一釘住(只有三項皆無時底欄才是空的)', () => {
+  it('四個旗標的十六種組合逐一釘住(只有四項皆無時底欄才是空的)', () => {
     const combos = [
-      [{ hint: false, followActive: false, notice: false }, null],
-      [{ hint: true, followActive: false, notice: false }, 'legend'],
-      [{ hint: false, followActive: false, notice: true }, 'follow'],
-      [{ hint: true, followActive: false, notice: true }, 'follow'],
-      [{ hint: false, followActive: true, notice: false }, 'follow'],
-      [{ hint: true, followActive: true, notice: false }, 'follow'],
-      [{ hint: true, followActive: true, notice: true }, 'follow'],
-      [{ hint: false, followActive: true, notice: true }, 'follow']
+      //                            clickThrough  hint   follow notice   期待值
+      [false, false, false, false, null],
+      [false, true, false, false, 'legend'],
+      [false, false, false, true, 'follow'],
+      [false, true, false, true, 'follow'],
+      [false, false, true, false, 'follow'],
+      [false, true, true, false, 'follow'],
+      [false, true, true, true, 'follow'],
+      [false, false, true, true, 'follow'],
+      // 穿透:上面八種的每一種都必須被它蓋過去(它的出口只在底欄)
+      [true, false, false, false, 'clickThrough'],
+      [true, true, false, false, 'clickThrough'],
+      [true, false, false, true, 'clickThrough'],
+      [true, true, false, true, 'clickThrough'],
+      [true, false, true, false, 'clickThrough'],
+      [true, true, true, false, 'clickThrough'],
+      [true, true, true, true, 'clickThrough'],
+      [true, false, true, true, 'clickThrough']
     ] as const
-    for (const [input, expected] of combos) {
+    for (const [clickThrough, hint, followActive, notice, expected] of combos) {
+      const input = { clickThrough, hint, followActive, notice }
       expect(bottomBarOwnerOf(input), JSON.stringify(input)).toBe(expected)
     }
   })
@@ -555,5 +601,44 @@ describe('貼鏡行寬 30–34 字/行', () => {
     const charsPerLine = (LENS_SIZE.w - LENS_PADDING_X_PX) / LENS_BODY_FONT_PX
     expect(charsPerLine).toBeGreaterThanOrEqual(30)
     expect(charsPerLine).toBeLessThanOrEqual(34)
+  })
+})
+
+/**
+ * 工具列密度分級:280×40 是使用者拖得到的尺寸(見 EXPANDED_MIN 的證據),所以在
+ * 那個寬度上「哪些控制項還在預算裡」是一條產品不變量,不是排版喜好。
+ *
+ * 這裡釘的是**加法**:bar 級的內容寬度必須真的塞得進 EXPANDED_MIN.w,而兩個
+ * 門檻必須與那個預算一致(bar 預算 < COMPACT_MIN_W <= FULL_MIN_W)。把任一顆
+ * 按鈕加回 bar 級、或是把門檻調小,這裡會先紅 —— 紅的不是「數字變了」,而是
+ * 「你又把讀數推出可見區了」。
+ */
+describe('展開態工具列密度分級', () => {
+  // bar 級實際渲染的控制項(2026-10-17 真實 Electron DOM 實測,200% DPI):
+  //   狀態點 6 + 跟讀 28 + 播放/暫停 28 + 速度 − 28 + 讀數 56 + 速度 + 28
+  //   + 收成藥丸 28 + 關閉 28 = 230
+  //   控制項間距 gap-0.5 × 7 = 14、左側群組的 mr-1 + 列 gap-1 = 8、列內距 px-2.5 × 2 = 20
+  const BAR_CONTENT_W = 230 + 14 + 8 + 20
+
+  it('bar 級的預算塞得進最小展開寬度(280)', () => {
+    expect(BAR_CONTENT_W).toBeLessThanOrEqual(EXPANDED_MIN.w)
+  })
+
+  it('分級門檻與預算一致:bar < compact 起點 <= full 起點', () => {
+    expect(BAR_CONTENT_W).toBeLessThan(TOOLBAR_COMPACT_MIN_W)
+    expect(TOOLBAR_COMPACT_MIN_W).toBeLessThan(TOOLBAR_FULL_MIN_W)
+  })
+
+  it('280 是 bar、400 是 compact、720(預設)是 full', () => {
+    expect(toolbarTierOf(EXPANDED_MIN.w)).toBe('bar')
+    expect(toolbarTierOf(TOOLBAR_COMPACT_MIN_W - 1)).toBe('bar')
+    expect(toolbarTierOf(TOOLBAR_COMPACT_MIN_W)).toBe('compact')
+    expect(toolbarTierOf(TOOLBAR_FULL_MIN_W - 1)).toBe('compact')
+    expect(toolbarTierOf(TOOLBAR_FULL_MIN_W)).toBe('full')
+  })
+
+  it('非有限寬度退回 full(不因為一個壞值把控制項藏掉)', () => {
+    expect(toolbarTierOf(Number.NaN)).toBe('full')
+    expect(toolbarTierOf(Number.POSITIVE_INFINITY)).toBe('full')
   })
 })

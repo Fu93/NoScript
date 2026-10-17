@@ -32,6 +32,8 @@ function makeStub() {
   const created: Array<Record<string, unknown>> = []
   const backgroundColors: string[] = []
   const materialCalls: string[] = []
+  /** 建立出來的視窗實例(原生呼叫是 instance field,斷言要拿到實例本身)。 */
+  const instances: unknown[] = []
   class StubWindow {
     webContents = { setWindowOpenHandler: vi.fn(), on: vi.fn() }
     on = vi.fn()
@@ -55,9 +57,10 @@ function makeStub() {
     loadURL = vi.fn()
     constructor(options: Record<string, unknown>) {
       created.push(options)
+      instances.push(this)
     }
   }
-  return { StubWindow, created, backgroundColors, materialCalls }
+  return { StubWindow, created, backgroundColors, materialCalls, instances }
 }
 
 /** 用 stub 建立浮層視窗,回傳 stub 與 state。 */
@@ -122,6 +125,47 @@ describe('浮層視窗的底色', () => {
     }
     expect(stub.backgroundColors, '底色仍然是透明的那一次').toEqual(['#00000000'])
     expect(state.overlayWindow).toBeTruthy()
+  })
+})
+
+describe('滑鼠穿透的原生呼叫', () => {
+  type WinStub = { setIgnoreMouseEvents: { mock: { calls: unknown[][] } } }
+
+  it('開/關穿透都只「忽略」,不得要求轉發滑鼠移動事件(forward)', async () => {
+    const stub = makeStub()
+    const { windows, state } = await createOverlay(stub)
+    const win = stub.instances[0] as WinStub
+    win.setIgnoreMouseEvents.mock.calls.length = 0
+
+    state.settings.overlay.clickThrough = true
+    windows.applyOverlayWindowSettings()
+    state.settings.overlay.clickThrough = false
+    windows.applyOverlayWindowSettings()
+
+    const calls = win.setIgnoreMouseEvents.mock.calls
+    expect(calls.map((c) => c[0]), '穿透旗標要真的傳進原生呼叫').toEqual([true, false])
+    // 關鍵斷言:不得帶第二個參數。
+    // 為什麼:官方文件說 { forward: true } 會繼續把滑鼠**移動**訊息送進頁面
+    // (「讓 mouseleave 之類的事件仍然產生」),而這個 App 的設計是
+    // 「穿透中浮層收不到任何滑鼠事件」—— 帶了 forward,那句話就是假的,
+    // 而且會踩上 Windows 轉發路徑的一串已知缺陷(游標閃爍 #35414、
+    // hover/enter/leave 不穩 #30808、崩潰重載後穿透卡住 #49982)。
+    for (const c of calls) {
+      expect(c, `setIgnoreMouseEvents 帶了選項:${JSON.stringify(c[1])}`).toHaveLength(1)
+    }
+  })
+
+  it('建立浮層時的先設值也走同一條路(不能只在切換路徑上對)', async () => {
+    const stub = makeStub()
+    const { state } = await createOverlay(stub)
+    state.settings.overlay.clickThrough = true
+    const win = stub.instances[0] as WinStub
+    win.setIgnoreMouseEvents.mock.calls.length = 0
+    const windows = await import('../windows')
+    windows.applyOverlayWindowSettings()
+    const calls = win.setIgnoreMouseEvents.mock.calls
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toHaveLength(1)
   })
 })
 

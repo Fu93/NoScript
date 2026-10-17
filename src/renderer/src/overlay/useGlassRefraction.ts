@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDisplacementMap, ensureGlassFilter } from '../lib/glassRefraction'
+import { OVERLAY_RADIUS_PX, PILL_BASE, pillRadiusOf } from '@shared/overlayShapes'
 
 export interface UseGlassRefractionResult {
   /** 引擎支援 SVG backdrop-filter 且 glass 開啟(CSS 端 @supports 再降級一次) */
@@ -43,11 +44,11 @@ export function useGlassRefraction(
     const w = Math.max(1, window.innerWidth)
     const h = Math.max(1, window.innerHeight)
     // 折射半徑跟隨形態:藥丸是 rounded-full(半徑 = 高的一半,320×48 時為 24)、
-    // 展開/貼鏡是 .overlay-radius(20px,見 global.css 的註解)。用 data 屬性而不是
-    // class 名稱,三個形態都認得。
+    // 展開/貼鏡是 .overlay-radius(OVERLAY_RADIUS_PX = 14px,見 global.css 的註解)。
+    // 用 data 屬性而不是 class 名稱,三個形態都認得。
     const surface = document.querySelector('[data-overlay-surface]')
     const kind = surface?.getAttribute('data-overlay-surface')
-    const radius = kind === 'pill' ? Math.round(h / 2) : 20
+    const radius = kind === 'pill' ? pillRadiusOf(h / PILL_BASE.h) : OVERLAY_RADIUS_PX
     // 參數隨半徑縮放(比例,不是常數):
     //  - 藥丸 48px 高 → bezel 13 / 位移 10;展開 20px 圓角 → bezel 11 / 位移 9。
     //  - 舊版固定 18/14,對 48px 高的膠囊等於把位移推到整條上下直邊上,

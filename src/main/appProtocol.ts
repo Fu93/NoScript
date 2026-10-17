@@ -12,7 +12,7 @@ import { APP_ASSET_HOST, APP_ASSET_SERVABLE_PREFIX, APP_RECORD_HOST, APP_SCHEME 
  * 的 fetch —— 個人化校準(虹膜量測)在安裝版直接失敗。dev 走 http 所以測得到,
  * 打包沒人驗過,稽核也全部跑在 dev 模式。
  *
- * 為什麼不把「頁面本身」改成 app:// 載入:IndexedDB(講稿/會議/練習)綁在
+ * 為什麼不把「頁面本身」改成 app:// 載入:IndexedDB(使用者的講稿)綁在
  * file:// origin 上,換載入 origin 會讓現有使用者的資料整批消失。所以這個
  * scheme 只服務 mediapipe/ 前綴的資源,頁面照舊 file:// 載入。
  *

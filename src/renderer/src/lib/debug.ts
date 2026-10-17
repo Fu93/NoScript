@@ -3,8 +3,8 @@
  *
  * 為什麼需要這一層:
  *   這個專案的 UI bug 幾乎都出在「執行期狀態」而不是靜態版面 —— 引擎跑到第幾句、
- *   跟讀對位到哪個 chunk、教練與 turn-yield 事件何時真的觸發、校準後的 1× 實際等於
- *   多少倍率。這些截圖看不出來,離線稽核也測不到(得真的開一場會議)。
+ *   跟讀對位到哪個 chunk、浮層現在是藥丸還是貼鏡、校準後的 1× 實際等於多少倍率。
+ *   這些截圖看不出來,離線稽核也測不到(得真的開著浮層走一段稿)。
  *   於是修 bug 只能「改一行 → 重建 → 再試一次」,而浮層還是獨立置頂視窗,
  *   連 DevTools 都打不開。
  *
@@ -116,43 +116,19 @@ export function debugLog(scope: string, text: string, detail?: unknown): void {
 }
 
 /**
- * 訂閱 main 廣播的即時訊號,寫進事件流。
+ * 訂閱 main 廣播的即時通知(設定變更、浮層顯示/隱藏),寫進事件流。
  *
- * 「該你說話了 / 教練提示 / 救援卡」是本專案最難人工重現的 UI(需要真的開一場會議,
- * 而且教練訊號各有 120–300 秒冷卻)。有了事件流,至少能看到它們何時、帶什麼 payload
- * 進來;搭配 debugEmitSignal 就能主動重現。
+ * 這兩條是「浮層為什麼突然變成另一個樣子」的第一手線索:設定可能由另一個視窗
+ * 或全域熱鍵改掉,浮層也可能被 main 隱藏,而兩件事在主視窗裡都看不到。
+ * 有了事件流,看到的是它們何時、帶什麼 payload 進來 —— 而不是事後去猜。
  *
  * 未啟用時回傳 no-op,呼叫端不必自己判斷。
  */
 export function subscribeDebugSignals(): () => void {
   if (typeof window === 'undefined' || !window.api) return () => undefined
   const offs: Array<() => void> = [
-    window.api.onTurnYield((p) => debugLog('turn-yield', p.kind, { question: p.question })),
-    window.api.onCoaching((p) => debugLog('coaching', p.message, { kind: p.kind })),
-    // 瞬時節奏是**讀數**:每 ~2 秒一次心跳。整條寫進事件流會把其他訊號洗掉,
-    // 所以只記「判定或數字變了」的那幾筆(含回到窗內語音不足)。
-    ((): (() => void) => {
-      let seen = 'init'
-      return window.api.onCoachingPace((p) => {
-        const key = p.cpm === null ? 'none' : `${p.cpm}:${p.verdict}`
-        if (key === seen) return
-        seen = key
-        debugLog(
-          'pace',
-          p.cpm === null ? '瞬時語速:窗內語音不足' : `${p.cpm} 字/分(${p.verdict})`,
-          { baseline: p.baseline }
-        )
-      })
-    })(),
-    window.api.onPanicRescue((p) =>
-      debugLog('panic', `${p.source} / 信心 ${p.confidence.toFixed(2)}`, {
-        sentence: p.sentence,
-        points: p.points
-      })
-    ),
-    window.api.onPanicError((m) => debugLog('panic-error', m)),
     window.api.onSettingsChanged((s) =>
-      debugLog('settings', `${s.overlay.displayMode} · ${s.overlay.rate}× · ${s.overlay.speed}px/s`)
+      debugLog('settings', `${s.overlay.displayMode} · ${s.overlay.rate}× · ${s.overlay.paceCpm} 字/分`)
     ),
     window.api.onOverlayVisibility((v) => debugLog('overlay', v ? '浮層顯示' : '浮層隱藏'))
   ]

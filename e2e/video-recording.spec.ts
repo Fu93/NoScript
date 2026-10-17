@@ -3,9 +3,9 @@
  *
  * 這一條補的是一道**原本完全不存在**的防線:
  *
- *   錄音轉錄有三道(closeGuard / 側欄離頁守衛 / 退出前 flush + powerSave),
- *   而錄影提詞一道都沒有:`useCloseGuard` 只吃 dirty、App 沒有把 onGuardChange
- *   傳給 Scripts、`powerSaveStart` 全 repo 只有 Record 呼叫。
+ *   錄影提詞是 App 現在唯一的長時擷取路徑,而它一道守衛都沒有:
+ *   `useCloseGuard` 只吃 dirty、App 沒有把 onGuardChange 傳給 Scripts、
+ *   `powerSaveStart` 全 repo 沒有第二個呼叫端。
  *
  *   症狀有兩種,而且都沒有任何畫面會說:
  *     1. 錄影中按 X → 主視窗銷毀 → renderer 跟著死 → `recorder.onstop` 根本
@@ -251,8 +251,7 @@ test('錄影中阻擋系統睡眠,結束後釋放', async () => {
  *   `window.__aiTpFlushRecording ? window.__aiTpFlushRecording() : false`
  * 所以 Scripts.tsx 那個掛鉤 effect 若被誤刪,quit 流程不會出任何錯 ——
  * 症狀會退回「錄影中關機,整段錄影無聲消失」的原始問題,只靠下次啟動的
- * 孤兒檔復原兜底。這一條是「拿掉掛鉤時唯一會紅的地方」,
- * 與 quit-flush.spec.ts 對會議錄音掛鉤的同一道防線成對。
+ * 孤兒檔復原兜底。這一條是「拿掉掛鉤時唯一會紅的地方」。
  *
  * 順帶正向驗證 flush 本身:呼叫掛鉤要回 true(videoRecordingFinish 真的關檔),
  * 而且錄影介面回到停止態。quittingRef 讓這條路**不彈**存檔對話框 ——
