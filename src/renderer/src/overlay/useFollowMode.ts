@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '@shared/types'
 import {
-  bestMatchPosition,
+  locateSpeech,
   buildChunks,
   chunkAtPosition,
   followScrollTarget,
@@ -154,18 +154,17 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
       const f = followRef.current
       const spoken = normalizeForMatch(text)
       if (spoken.length < 4) return
-      // 兩段式:先在當前位置附近找;失敗時放寬向後視窗 — 偵測「重複唸上一段」自動跳回關鍵詞
-      let end = bestMatchPosition(f.norm, spoken, f.pos)
-      if (end < 0) {
-        end = bestMatchPosition(f.norm, spoken, f.pos, { backward: 160 })
-      }
-      if (end >= 0) {
+      // 兩段式 + 單調前進(見 lib/follow.ts locateSpeech):近處命中只會前進;
+      // 近處失敗才在全稿找「重唸/跳段」,且要求更長、更相似,避免雜訊讓稿子亂跳。
+      const hit = locateSpeech(f.norm, spoken, f.pos)
+      if (hit) {
+        const end = hit.pos
         f.pos = end
         const idx = chunkAtPosition(f.chunks, Math.max(0, end - 1))
         setActiveChunk(idx)
         scrollToChunk(idx)
         setLastHeard(text.slice(0, 60))
-        debugLog('follow', `對位 chunk ${idx}`, { heard: text.slice(0, 40), pos: f.pos })
+        debugLog('follow', `對位 chunk ${idx}`, { heard: text.slice(0, 40), pos: f.pos, kind: hit.kind })
       }
     },
     [scrollToChunk]
