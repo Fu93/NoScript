@@ -843,7 +843,9 @@ export default function OverlayApp(): JSX.Element {
         ? { kind: 'error' as const, text: followMsg || '跟讀啟動失敗' }
         : followStatus === 'loading'
           ? { kind: 'loading' as const, text: followMsg || '跟讀載入中…' }
-          : null
+          : followStatus === 'listening' && followMsg
+            ? { kind: 'error' as const, text: followMsg } // 聆聽中才會有訊息 = 單段轉錄失敗
+            : null
     // drag region 會吞掉滑鼠事件:雙擊展開不再可用,以展開按鈕取代(拖曳價值更高)
     return (
       <div

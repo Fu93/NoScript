@@ -11,6 +11,7 @@ import {
 import { AudioSegmenter } from '../lib/audio/segmenter'
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
 import { debugLog } from '../lib/debug'
+import { FOLLOW_MIN_SILENCE_MS, transcribeFailureMessage } from '../lib/followNotice'
 import type { TeleprompterControls } from './useTeleprompterEngine'
 
 export type FollowStatus = 'idle' | 'loading' | 'listening' | 'error'
@@ -90,6 +91,8 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
   const followLevelRef = useRef(0)
   /** 取消模型載入或麥克風授權中的啟動;晚到的 getUserMedia 必須立即停軌 */
   const startAttemptRef = useRef(0)
+  /** 目前狀態條上的訊息是不是「轉錄失敗」(成功一段就清掉,但不誤清其他訊息) */
+  const transcribeErrorShownRef = useRef(false)
 
   // 除錯事件流:跟讀狀態轉換(idle → loading → listening / error)是追「跟讀為什麼沒動」
   // 的第一手線索,而它偏偏最難人工重現(要麥克風 + 下載模型 + 開口唸稿)。
@@ -223,14 +226,28 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
           void client
             .transcribe(audio, settings.stt.language)
             .then((text) => {
-              if (isCurrentAttempt()) handleFollowTranscript(text)
+              if (!isCurrentAttempt()) return
+              if (transcribeErrorShownRef.current) {
+                transcribeErrorShownRef.current = false
+                setFollowMsg('')
+              }
+              handleFollowTranscript(text)
             })
-            .catch(() => undefined)
+            .catch((err: unknown) => {
+              // 不再吞錯:顯示在跟讀狀態條與島模式藥丸(overlay 視窗沒有 ToastHost,
+              // 狀態條就是這裡「現有的」使用者可見提示機制)。單段失敗不中止跟讀。
+              if (!isCurrentAttempt()) return
+              const msg = transcribeFailureMessage(err)
+              transcribeErrorShownRef.current = true
+              setFollowMsg(msg)
+              debugLog('follow', '轉錄失敗', { error: msg })
+            })
         },
         onLevel: (r) => {
           followLevelRef.current = r
         },
-        threshold: 0.01
+        threshold: 0.01,
+        minSilenceMs: FOLLOW_MIN_SILENCE_MS
       })
       segmenterRef.current = segmenter
       await segmenter.start(stream)
@@ -243,6 +260,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
       }
       followStatusRef.current = 'listening'
       setFollowStatus('listening')
+      transcribeErrorShownRef.current = false
       setFollowMsg('')
     } catch (err) {
       segmenter?.stop(false)
