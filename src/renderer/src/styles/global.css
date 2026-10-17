@@ -545,7 +545,10 @@
     background: rgba(10, 10, 12, 0.72);
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    /* 不畫外層陰影:視窗 hasShadow:false 且視窗大小 = 面板大小,陰影會被裁成
+       視窗的直角矩形,圓角外出現灰三角 —— 看起來就是長方形白邊。
+       scripts/audit-glass-edge.mjs 的「圓角外像素」檢查守著這件事。 */
+    box-shadow: none;
   }
 
   /* 藥丸:底色是平的(受光只能來自 .lg-rim),否則上下直邊會被一條頂部高光框住 */
@@ -553,7 +556,8 @@
     background: rgba(8, 8, 10, 0.82);
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    /* 同 .glass-overlay:外層陰影會被視窗矩形裁成直角灰邊,所以不畫 */
+    box-shadow: none;
   }
 
   /* ── 方向性輪廓光 ──
