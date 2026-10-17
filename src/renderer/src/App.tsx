@@ -10,6 +10,7 @@ import Calibration from './pages/Calibration'
 import OverlayApp from './overlay/OverlayApp'
 import { isOverlayWindow } from './lib/windowRole'
 import { ToastHost } from './components/ToastHost'
+import { OverlayDiscoveryHint } from './components/OverlayDiscoveryHint'
 import { DebugRoot } from './components/DebugPanel'
 import { ConfirmHost } from './components/ConfirmDialog'
 import { useDebug } from './lib/debug'
@@ -337,6 +338,7 @@ function MainApp(): JSX.Element {
   return (
     <div className="flex h-full flex-col">
       <UpdateBanner />
+      <OverlayDiscoveryHint />
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="flex items-center gap-3 px-5 py-6">

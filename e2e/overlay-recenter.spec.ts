@@ -28,13 +28,13 @@ test('浮層置頂置中:名稱說清楚,行為 = 水平置中 + 貼上緣', asy
 
     const move = (x: number, y: number): Promise<void> =>
       app.evaluate(({ BrowserWindow }, p) => {
-        const w = BrowserWindow.getAllWindows().find((b) => b.getURL().includes('overlay'))
+        const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('overlay'))
         w?.setPosition(p[0], p[1])
       }, [x, y])
     await move(40, 400)
     await item.dispatchEvent('click')
     const r = await app.evaluate(({ BrowserWindow, screen }) => {
-      const w = BrowserWindow.getAllWindows().find((b) => b.getURL().includes('overlay'))!
+      const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('overlay'))!
       const [x, y] = w.getPosition()
       const [width] = w.getSize()
       return { x, y, width, wa: screen.getPrimaryDisplay().workArea }

@@ -139,6 +139,8 @@ export const BLOCKING_SPECS = [
   'overlay-toolbar-hit.spec.ts',
   // 「置頂置中」名稱與行為一致
   'overlay-recenter.spec.ts',
+  // 首次啟動的浮層入口提示:出現、可關、不再出現
+  'overlay-discovery-hint.spec.ts',
   'visual.spec.ts'
 ]
 

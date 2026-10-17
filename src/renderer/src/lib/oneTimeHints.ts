@@ -30,6 +30,8 @@
  *   成就 = 「我做過這件事」              →不可重設
  */
 
+import { OVERLAY_HINT_OFF_KEY } from './overlayHint'
+
 /**
  * 倒數提示的旗標。Scripts.tsx 讀它決定要不要跑 3-2-1。
  *
@@ -93,6 +95,12 @@ export const ONE_TIME_HINTS: readonly OneTimeHint[] = [
     // 不能寫「設定頁的檢查卡」:那一區已經不在設定頁上了(它的標題、位置都是
     // 使用者會去找的地方)。只說「舊版本」—— 這是這個鍵唯一還成立的描述。
     where: '舊版本的 App(那個檢查卡已經沒有了)'
+  },
+  {
+    id: 'overlay-hint',
+    key: OVERLAY_HINT_OFF_KEY,
+    label: '首次啟動的浮層入口提示',
+    where: '主視窗頂部的「浮層是另一個視窗」提示'
   }
 ]
 
@@ -113,7 +121,7 @@ export const ONE_TIME_HINTS: readonly OneTimeHint[] = [
  */
 function isHintOff(h: OneTimeHint, raw: string | null): boolean {
   if (raw === null) return false
-  if (h.id === 'rec-countdown') return raw === '1'
+  if (h.id === 'rec-countdown' || h.id === 'overlay-hint') return raw === '1'
   try {
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) && parsed.length > 0
