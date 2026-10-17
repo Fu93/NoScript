@@ -95,7 +95,7 @@ const CASES = [
   { re: /模式:逐句短語/ }, { re: /模式:重點要點/ }, { re: /模式:逐詞卡拉OK/ }, { re: /模式:連續捲動/ },
   { re: /語音跟讀/ }, { re: /^暫停|^播放/ }, { re: /速度 -/ }, { re: /速度 \+/ },
   { re: /^回到開頭/, via: 'menu' }, { re: /^字體縮小/, via: 'menu' }, { re: /^字體放大/, via: 'menu' }, { re: /^鏡像/, via: 'menu' },
-  { re: /^浮層置中/, via: 'menu' }, { re: /^開啟主視窗/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' },
+  { re: /^浮層置頂置中/, via: 'menu' }, { re: /^開啟主視窗/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' },
   { re: /^貼鏡模式/, via: 'menu' }, { re: /^滑鼠穿透/, via: 'menu' },
   { re: /^收合成藥丸/, then: [/^暫停|^播放/, /^展開完整面板/] }, { re: /^關閉/ }
 ]

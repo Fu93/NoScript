@@ -423,7 +423,7 @@ export function ensureOverlayOnScreen(): void {
   moveOverlayToDisplay(win, best)
 }
 
-/** 使用者按「置中」:回到主螢幕頂部置中。 */
+/** 使用者按「置頂置中」:回到主螢幕上緣正中(靠近鏡頭;名稱與行為一致見 e2e/overlay-recenter)。 */
 export function recenterOverlay(): void {
   const win = state.overlayWindow
   if (!win || win.isDestroyed()) return

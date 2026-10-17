@@ -1249,8 +1249,8 @@ export default function OverlayApp(): JSX.Element {
     },
     {
       id: 'recenter',
-      label: '浮層置中',
-      title: '浮層置中(找不到浮層時按這裡)',
+      label: '浮層置頂置中',
+      title: '浮層置頂置中(移到主螢幕上緣正中、靠近鏡頭;找不到浮層時按這裡)',
       icon: <Crosshair size={13} />,
       onSelect: () => void window.api.recenterOverlay(),
     },

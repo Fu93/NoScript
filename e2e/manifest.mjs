@@ -137,6 +137,8 @@ export const BLOCKING_SPECS = [
   'overlay-exit-reachable.spec.ts',
   // 各顯示模式 × 字級:工具列按鈕命中率 100%、正文不蓋住工具列
   'overlay-toolbar-hit.spec.ts',
+  // 「置頂置中」名稱與行為一致
+  'overlay-recenter.spec.ts',
   'visual.spec.ts'
 ]
 

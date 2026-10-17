@@ -3300,7 +3300,7 @@ async function stepOverlayExtra(app, main) {
     ['鏡像', 'button'],
     ['螢幕擷取隱形', 'button'],
     ['滑鼠穿透', 'button'],
-    ['浮層置中', 'button']
+    ['浮層置頂置中', 'button']
   ]
   const geo = () =>
     overlay
@@ -3768,7 +3768,7 @@ async function stepOverlayExtra(app, main) {
   // 把形態還原成連續捲動 —— 後面的置中/隱藏不該在重點模式下量。
   await showOverlay('scroll')
 
-  // 浮層置中 → 視窗 bounds 回到工作區中央
+  // 浮層置頂置中 → 視窗 bounds 回到主螢幕上緣正中
   const boundsOf = () =>
     app
       .evaluate(({ BrowserWindow }) => {
@@ -3777,16 +3777,16 @@ async function stepOverlayExtra(app, main) {
       })
       .catch(() => [])
   const beforeBounds = await boundsOf()
-  if (await overlayClick('浮層置中')) {
+  if (await overlayClick('浮層置頂置中')) {
     await sleep(1200)
     const afterBounds = await boundsOf()
     if (JSON.stringify(beforeBounds) !== JSON.stringify(afterBounds)) {
-      P['浮層置中'].works(`視窗 bounds 改變:${JSON.stringify(beforeBounds)} → ${JSON.stringify(afterBounds)}`, EVIDENCE.DATA)
+      P['浮層置頂置中'].works(`視窗 bounds 改變:${JSON.stringify(beforeBounds)} → ${JSON.stringify(afterBounds)}`, EVIDENCE.DATA)
     } else {
-      P['浮層置中'].dead(`按了浮層置中但 bounds 完全沒變:${JSON.stringify(beforeBounds)}`)
+      P['浮層置頂置中'].dead(`按了浮層置頂置中但 bounds 完全沒變:${JSON.stringify(beforeBounds)}`)
     }
   } else {
-    P['浮層置中'].unreachable('找不到「浮層置中…」按鈕')
+    P['浮層置頂置中'].unreachable('找不到「浮層置頂置中…」按鈕')
   }
 
   // 關閉(展開形態)→ overlayIsVisible 真的變 false(最後驗,因為之後要重新顯示)

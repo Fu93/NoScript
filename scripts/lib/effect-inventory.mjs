@@ -495,7 +495,7 @@ export const CONTROLS = [
   { key: key('overlay', 'button', '鏡像'), step: 'overlay', note: 'overlay.mirror 真的翻轉' },
   { key: key('overlay', 'button', '螢幕擷取隱形'), step: 'overlay', note: 'overlay.captureProtected 真的翻轉' },
   { key: key('overlay', 'button', '滑鼠穿透'), step: 'overlay', note: 'overlay.clickThrough 真的翻轉' },
-  { key: key('overlay', 'button', '浮層置中'), step: 'overlay', note: '視窗 bounds 真的回到螢幕中央' },
+  { key: key('overlay', 'button', '浮層置頂置中'), step: 'overlay', note: '視窗 bounds 真的回到主螢幕上緣正中' },
   /**
    * 這裡原本還有六筆:「開啟/關閉『該你說話了』提示」(overlay.turnYield)、
    * 「開啟即時教練」與它的已開啟外觀(overlay.coaching)、以及教練提示條的

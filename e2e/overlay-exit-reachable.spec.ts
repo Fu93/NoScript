@@ -93,7 +93,7 @@ test('預設 720×260:四種模式的每一顆按鈕都在視窗內且點得到;
       const o = await geometry(ov)
       const menuBad = o.rows.filter((r) => !r.inside || !r.hit).map((r) => `${r.title}(inside=${r.inside},hit=${r.hit})`)
       expect(menuBad, `${mode}:選單打開後有按鈕不在視窗內/被蓋住`).toEqual([])
-      for (const p of ['字體縮小', '字體放大', '鏡像', '浮層置中', '開啟主視窗', '貼鏡模式', '螢幕擷取隱形', '滑鼠穿透']) {
+      for (const p of ['字體縮小', '字體放大', '鏡像', '浮層置頂置中', '開啟主視窗', '貼鏡模式', '螢幕擷取隱形', '滑鼠穿透']) {
         expect(o.rows.some((r) => r.title.startsWith(p)), `選單裡找不到「${p}」`).toBe(true)
       }
       const pop = await ov.locator('[data-more-popover]').evaluate((e) => {
