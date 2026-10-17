@@ -1,4 +1,4 @@
-﻿<#
+<#
  audit-window-shape.ps1 -- real-desktop window-layer audit for the overlay.
  Opens the BUILT app (npm run build first), puts a borderless solid-colour form
  behind it (white/gray/black), grabs the overlay's screen rect with GDI
@@ -84,8 +84,20 @@ function Zoom($bmp, $x, $y, $n, $scale, $path) {
 }
 
 $results = @(); $fail = 0
+# Every child process we start (app + fullscreen backdrops). The finally below force-kills whatever is left,
+# so an exception / Ctrl+C can never leave a fullscreen solid window locking the user's screen.
+$script:bgProcs = New-Object System.Collections.ArrayList
+$script:appProcs = New-Object System.Collections.ArrayList
+function Stop-Leftovers {
+  foreach ($b in $script:bgProcs) { try { if ($b -and -not $b.HasExited) { Stop-Process -Id $b.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+  foreach ($a in $script:appProcs) { try { if ($a -and -not $a.HasExited) { Stop-Process -Id $a.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+  # belt and braces: any helper still running by script name
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*audit-window-shape-bg.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+try {
 foreach ($shape in ($Shapes -split ',')) {
   $app = Launch-App $shape
+  [void]$script:appProcs.Add($app)
   # the overlay is created hidden; show it the way a user does: the real global hotkey Ctrl+Alt+T
   Start-Sleep -Seconds 9
   foreach ($k in 0x11,0x12,0x54) { [W]::keybd_event([byte]$k, 0, 0, [UIntPtr]::Zero) }
@@ -113,7 +125,8 @@ foreach ($shape in ($Shapes -split ',')) {
   $radiusCss = if ($shape -eq 'pill') { ($h / $dpi) / 2 } else { 22 }
   $rad = [int][math]::Round($radiusCss * $dpi)
   foreach ($v in 255,128,0) {
-    $bgp = Start-Process powershell -ArgumentList '-NoProfile','-STA','-File',$bgScript,$v -PassThru -WindowStyle Hidden
+    $bgp = Start-Process powershell -ArgumentList '-NoProfile','-STA','-File',$bgScript,$v,'-MaxSeconds','20' -PassThru -WindowStyle Hidden
+    [void]$script:bgProcs.Add($bgp)
     Start-Sleep -Milliseconds 1800
     [void][W]::ShowWindow($ovh, 4)
     Start-Sleep -Milliseconds 700
@@ -155,11 +168,14 @@ foreach ($shape in ($Shapes -split ',')) {
     if (-not $pass) { $fail++ }
     $results += [pscustomobject]@{ shape=$shape; bg=$v; outsidePx=$total; visiblePanelPx=$vis; mismatch=$bad; worstDelta=$worst; printWindowCorner="A$($pc.A) R$($pc.R) G$($pc.G) B$($pc.B)"; pass=$pass }
     Write-Host ("  bg=$v outside=$total mismatch=$bad visible=$vis worst=$worst PW(1,1)=A$($pc.A),$($pc.R),$($pc.G),$($pc.B) -> " + $(if ($pass) {'PASS'} else {'FAIL'}))
-    Stop-Process -Id $bgp.Id -Force
+    Stop-Process -Id $bgp.Id -Force -ErrorAction SilentlyContinue
   }
   Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
   Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (($_.Path -like "$root\node_modules*") -or ($Exe -ne '' -and $_.Path -eq $Exe)) } | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 1
+}
+} finally {
+  Stop-Leftovers
 }
 $results | ConvertTo-Json | Set-Content (Join-Path $OutDir "$Tag-result.json") -Encoding UTF8
 $results | Format-Table | Out-String | Write-Host

@@ -28,6 +28,7 @@
     "audit:states": "node --no-warnings scripts/audit-states.mjs",
     "audit:edge": "node --no-warnings scripts/audit-glass-edge.mjs",
     "audit:window": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/audit-window-shape.ps1",
+    "audit:window:selftest": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/audit-window-shape-selftest.ps1",
     "audit": "node --no-warnings scripts/audit-all.mjs",
     "audit:effects": "node --no-warnings scripts/audit-effects.mjs",
     "audit:selftest": "node --no-warnings scripts/audit-selftest.mjs",
