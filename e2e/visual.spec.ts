@@ -12,7 +12,6 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
-import { OVERLAY_RADIUS_PX } from '../src/shared/overlayShapes'
 
 /**
  * 用共用 helper 而不是自己寫 firstWindow()。
@@ -113,10 +112,9 @@ test('藥丸折射 + 輪廓光截圖', async () => {
     expect(removed.glow).not.toContain('""') // 舊的呼吸光暈 ::before 已不存在
 
     // 藥丸幾何的兩條反向錨定:
-    //  1. 藥丸是「cue plate」而不是膠囊:半徑 = OVERLAY_RADIUS_PX(14px × 倍率),
-    //     不是高度的一半。這一條釘住的是「它沒有變回膠囊」—— 舊版的 rounded-full
-    //     讓它讀成別人的形狀語彙,而且 9999px 由引擎夾到 h/2 之後,直邊上會
-    //     浮出一條假的白邊(那正是它被改掉的原因)。
+    //  1. 藥丸是真膠囊(rounded-full,半徑 = 高/2,與 pillRadiusOf 同源):computed 半徑是夾限前的
+    //     巨大數值,所以量實際繪製的半徑 min(radius, h/2),它必須等於 h/2;
+    //     radius 本身不得小於 h/2(小於就是直邊上浮出假白邊的那種形狀)。
     //  2. 藥丸 root **不能**有任何動畫:舊版的 content-morph-in(delay 120ms +
     //     fill both)讓 morph 的前 120ms 整顆膠囊是空白的,那是量得到的缺陷。
     const island = await overlay.evaluate(() => {
@@ -131,7 +129,8 @@ test('藥丸折射 + 輪廓光截圖', async () => {
       }
     })
     expect(island).not.toBeNull()
-    expect(Math.abs(island!.radius - OVERLAY_RADIUS_PX)).toBeLessThanOrEqual(1)
+    expect(island!.radius, 'rounded-full 的半徑不得小於高度的一半').toBeGreaterThanOrEqual(island!.h / 2)
+    expect(Math.abs(Math.min(island!.radius, island!.h / 2) - island!.h / 2)).toBeLessThanOrEqual(1)
     expect(island!.w / island!.h).toBeLessThan(7) // 比例:不再是 8:1 的狀態列
     expect(island!.animations).toBe(0)
 

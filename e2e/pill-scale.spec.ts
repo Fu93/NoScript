@@ -134,9 +134,13 @@ test('藥丸大小滑桿:數值、換算說明、真實視窗尺寸三者一致'
       }
     })
     expect(geo).not.toBeNull()
-    // 藥丸是 cue plate:半徑 = OVERLAY_RADIUS_PX × 倍率(0.8× → 11px),
-    // 而不是高度的一半(38/2 = 19,那是膠囊)。
-    expect(Math.abs(geo!.radius - pillRadiusOf(0.8))).toBeLessThanOrEqual(1)
+    // 藥丸是真膠囊(rounded-full):computed 半徑是個巨大的夾限前數值(≈1.6e7px,瀏覽器不會幫你夾到 h/2),
+    // 所以先夾到實際繪製的半徑 min(radius, h/2),再要求它等於 h/2(= pillRadiusOf(0.8) = 19px)。
+    // 這同時擋住兩個方向的回歸:變回 cue plate(半徑 11px)與半徑小於高度一半(直邊上浮出假白邊)。
+    const drawn = Math.min(geo!.radius, geo!.h / 2)
+    expect(geo!.radius, 'rounded-full 的半徑不得小於高度的一半').toBeGreaterThanOrEqual(geo!.h / 2)
+    expect(Math.abs(drawn - geo!.h / 2)).toBeLessThanOrEqual(1)
+    expect(Math.abs(drawn - pillRadiusOf(0.8))).toBeLessThanOrEqual(1)
   } finally {
     await app.close().catch(() => undefined)
   }
