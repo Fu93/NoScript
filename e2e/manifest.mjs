@@ -83,6 +83,8 @@ export const BLOCKING_SPECS = [
   // 「輸入框 → 草稿 → 夾限 → 存檔」這條接線只有真畫面量得到 ——
   // clampViewingDistanceCm 的單元測試只蓋得到函式本身。
   'calibration-manual-distance.spec.ts',
+  // 語速量測先探測麥克風、不先下載模型、文案不提攝影機
+  'calibration-mic-first.spec.ts',
   // 打包版的 app:// 資源路徑(main 的 scheme handler + CSP 的三個 app:)。
   // 這一條路徑先前完全沒有覆蓋,而它壞掉的方式正是這個專案最貴的一種:
   // 只有安裝版會壞。calibration-escape 的相機段在模型載不起來時是「跳過」,

@@ -696,6 +696,12 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     setTranscribing(true)
     reportEvent('calibration_started', { message: '語速量測:開始朗讀', fields: { step: 'reading' } })
     try {
+      // 先探測麥克風,再碰模型:沒有麥克風/權限被拒的人原本要等 ~145MB 模型下載完才被告知
+      // (旅程體驗 2026-10-18)。探測的 stream 立刻放掉,真正錄音在模型就緒後才開。
+      // 失敗直接丟進下面的 catch,走 describeError 的麥克風文案。
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true })
+      probe.getTracks().forEach((t) => t.stop())
+      if (attempt !== readingAttemptRef.current) return
       if (!whisperRef.current) whisperRef.current = new WhisperClient()
       const client = whisperRef.current
       client.onProgress = (p) => {

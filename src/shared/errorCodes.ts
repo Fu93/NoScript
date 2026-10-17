@@ -151,7 +151,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_MIC_PERMISSION_DENIED',
     title: '麥克風權限被拒',
     message:
-      '麥克風或攝影機權限被拒絕。請到「設定 → 隱私權與安全性 → 麥克風」允許這個 App,再重新錄音。',
+      '麥克風權限被拒絕。請到「設定 → 隱私權與安全性 → 麥克風」允許這個 App,再重新錄音。',
     actions: [
       SETTINGS_PAGE,
       { kind: 'docs', label: '查看教學', url: DOCS_URL }
