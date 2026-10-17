@@ -75,7 +75,7 @@ describe('W6 多段語速取樣的接線', () => {
       'charsPerMin: pooledCharsPerMin(samples)'
     )
     expect(calibrationPage, '再測一次應該是累加樣本，不是覆蓋').toContain(
-      'const samples = [...rateSamplesRef.current, { chars, secs: Math.round(secs) }]'
+      'const samples = [...rateSamplesRef.current, { chars, secs: Math.max(1, Math.round(spokenSecs)) }]'
     )
   })
 

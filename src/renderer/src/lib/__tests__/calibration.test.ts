@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CAMERA_FIRST_FRAME_TIMEOUT_MS,
+  CHARS_PER_ENGINE_WORD,
   MAX_FONT_SIZE,
   MAX_VIEWING_DISTANCE_CM,
   MIN_STABLE_RATE_SEGMENTS,
@@ -19,6 +20,7 @@ import {
   pooledCharsPerMin,
   pxToCm96dpi,
   rateDispersion,
+  trimmedReadingSecs,
   visualAngleDeg
 } from '../calibration'
 
@@ -281,17 +283,64 @@ describe('effectiveEngineRate 個人語速 → 引擎有效倍率', () => {
     expect(effectiveEngineRate(1, null)).toBe(1)
     expect(effectiveEngineRate(1.5, undefined)).toBe(1.5)
   })
-  it('個人語速 240 字/分、倍率 1 → 有效 2×（引擎基準 120）', () => {
-    expect(effectiveEngineRate(1, 240)).toBe(2)
+  it('倍率 1× = 使用者自己的語速:引擎推進的「字/分」要等於個人字/分(不是 1.8 倍)', () => {
+    // 引擎 1× = 120 詞/分;每詞 CHARS_PER_ENGINE_WORD 字。
+    // 有效倍率換回字/分 = rate × 120 × CHARS_PER_ENGINE_WORD,必須等於 personalCpm。
+    for (const cpm of [120, 180, 240, 300, 420]) {
+      const r = effectiveEngineRate(1, cpm)
+      expect(r * 120 * CHARS_PER_ENGINE_WORD).toBeCloseTo(cpm, 5)
+    }
   })
-  it('個人語速 240、倍率 0.5 → 有效 1×（恰好等於引擎原基準）', () => {
-    expect(effectiveEngineRate(0.5, 240)).toBe(1)
+  it('240 字/分的人:有效倍率約 1.11×,不是舊實作的 2×', () => {
+    const r = effectiveEngineRate(1, 240)
+    expect(r).toBeCloseTo(240 / CHARS_PER_ENGINE_WORD / 120, 10)
+    expect(r).toBeLessThan(1.2)
+    expect(r).toBeGreaterThan(1)
   })
-  it('慢速 60 字/分 → 有效 0.5×', () => {
-    expect(effectiveEngineRate(1, 60)).toBe(0.5)
+  it('倍率滑桿線性放大', () => {
+    expect(effectiveEngineRate(2, 240)).toBeCloseTo(2 * effectiveEngineRate(1, 240), 10)
   })
-  it('自訂引擎基準', () => {
-    expect(effectiveEngineRate(1, 240, 240)).toBe(1)
+  it('離群/壞值先夾在 60–480 字/分,不會把引擎拉到極端', () => {
+    expect(effectiveEngineRate(1, 12)).toBeCloseTo(effectiveEngineRate(1, 60), 10)
+    expect(effectiveEngineRate(1, 5000)).toBeCloseTo(effectiveEngineRate(1, 480), 10)
+    expect(effectiveEngineRate(1, Number.NaN)).toBe(1)
+  })
+  it('自訂引擎基準與每詞字數', () => {
+    expect(effectiveEngineRate(1, 240, 240, 1)).toBe(1)
+  })
+})
+
+describe('trimmedReadingSecs 去掉開頭/結尾靜音', () => {
+  const SR = 16000
+  /** 產生 secs 秒、振幅 amp 的方波(RMS = amp) */
+  const tone = (secs: number, amp: number): Float32Array => {
+    const a = new Float32Array(Math.round(secs * SR))
+    for (let i = 0; i < a.length; i++) a[i] = i % 2 === 0 ? amp : -amp
+    return a
+  }
+  it('前 2 秒靜音 + 10 秒說話 + 3 秒靜音 → 約 10.6 秒(含兩端各 0.3 秒餘裕),不是 15', () => {
+    const chunks = [tone(2, 0), tone(10, 0.1), tone(3, 0)]
+    const secs = trimmedReadingSecs(chunks, SR, 15)
+    expect(secs).toBeGreaterThan(10.4)
+    expect(secs).toBeLessThan(10.8)
+  })
+  it('段內停頓保留(只剪兩端)', () => {
+    const chunks = [tone(1, 0), tone(4, 0.1), tone(3, 0), tone(4, 0.1), tone(1, 0)]
+    const secs = trimmedReadingSecs(chunks, SR, 13)
+    expect(secs).toBeGreaterThan(11.4)
+    expect(secs).toBeLessThan(11.8)
+  })
+  it('全程靜音 → 退回牆鐘秒數(最壞情況等於舊行為)', () => {
+    expect(trimmedReadingSecs([tone(8, 0)], SR, 8)).toBe(8)
+  })
+  it('底噪一直過門檻 → 不會比牆鐘更長', () => {
+    expect(trimmedReadingSecs([tone(8, 0.05)], SR, 8)).toBeLessThanOrEqual(8)
+  })
+  it('結果不超過牆鐘秒數;壞參數不丟例外', () => {
+    expect(trimmedReadingSecs([tone(1, 0.1)], SR, 0.5)).toBeLessThanOrEqual(0.5)
+    expect(trimmedReadingSecs([], SR, 5)).toBe(5)
+    expect(trimmedReadingSecs([tone(1, 0.1)], 0, 5)).toBe(5)
+    expect(trimmedReadingSecs([tone(1, 0.1)], SR, Number.NaN)).toBe(0)
   })
 })
 

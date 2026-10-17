@@ -35,6 +35,7 @@ import {
   isCameraDeliveringFrames,
   isPlausibleRate,
   pooledCharsPerMin,
+  trimmedReadingSecs,
   rateDispersion,
   visualAngleDeg
 } from '../lib/calibration'
@@ -742,6 +743,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       const secs = (Date.now() - recStartRef.current) / 1000
       const total = chunksRef.current.reduce((a, b) => a + b.length, 0)
       if (secs < 5 || total === 0) throw new Error('朗讀時間太短，請至少唸 5 秒')
+      // 分母用「有效朗讀秒數」(去掉開頭/結尾靜音),見 lib/calibration.ts trimmedReadingSecs
+      const spokenSecs = trimmedReadingSecs(chunksRef.current, 16000, secs)
       const audio = new Float32Array(total)
       let off = 0
       for (const c of chunksRef.current) {
@@ -772,7 +775,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       // 多段取樣（W6）：每一段都是一筆樣本，顯示與存檔用**時間加權**的 pooled
       // 值 —— 單一段取樣不代表個人速率（見 CALIBRATION_ACCURACY_RESEARCH.md §9）。
       // 所以「再測一次」是**累加**樣本，而不是覆蓋上一次的結果。
-      const samples = [...rateSamplesRef.current, { chars, secs: Math.round(secs) }]
+      const samples = [...rateSamplesRef.current, { chars, secs: Math.max(1, Math.round(spokenSecs)) }]
       rateSamplesRef.current = samples
       setRateSamples(samples)
       setRateResult({

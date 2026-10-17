@@ -1,3 +1,5 @@
+import { clampPace } from '@shared/scrollPace'
+
 // 個人化校準公式：瞳距像素 → 觀看距離 → 字級；個人語速 → 滾動速度
 // 物理近似說明：
 //   1. 觀看距離 d = f_px × IPD_mm ÷ pixelIPD，其中 f_px = (畫面寬/2) ÷ tan(HFOV/2)。
@@ -284,17 +286,84 @@ export function clampIpdMm(v: number): number {
 }
 
 /**
+ * 引擎一個「詞」平均幾個中文字。
+ *
+ * 引擎(phrase/karaoke)的 1× 是 120 詞/分(PhraseVisuals.DEFAULT_WPM),詞由
+ * Intl.Segmenter('zh-Hans') 切出;而校準量到的是字/分。兩者差一個「每詞字數」:
+ * 實測樣本稿(89 字、52 詞)為 1.71 字/詞,promptPace 的例句為 1.9;取 1.8。
+ * 舊實作直接把字/分當詞/分除以 120,等於假設 1 詞 = 1 字,
+ * 於是校準 240 字/分的人在逐句/逐詞模式會得到 2× 倍率,實際推進比他自己的語速快約 1.8 倍。
+ */
+export const CHARS_PER_ENGINE_WORD = 1.8
+
+/**
  * 個人語速 → 定時引擎的有效倍率。
- * 引擎以 defaultWpm（120）為 1× 基準；校準後 1× 應代表「使用者自己的語速」，
- * 故有效倍率 = sliderRate × 個人語速 ÷ 基準語速。未校準時原樣返回。
+ * 引擎以 defaultWpm(120 詞/分)為 1× 基準;校準後 1× 應代表「使用者自己的語速」,
+ * 故先把字/分換成詞/分(÷ charsPerWord),有效倍率 = sliderRate × 個人詞速 ÷ 基準詞速。
+ * 未校準時原樣返回。個人語速先夾在 60–480 字/分:設定檔可能被手改,
+ * 量到的離群值(例如 12 字/分)不該把引擎拉到 0.3× 下限。
  */
 export function effectiveEngineRate(
   sliderRate: number,
   personalCpm: number | null | undefined,
-  defaultWpm = 120
+  defaultWpm = 120,
+  charsPerWord = CHARS_PER_ENGINE_WORD
 ): number {
-  const baseline = personalCpm != null && personalCpm > 0 ? personalCpm : defaultWpm
-  return (sliderRate * baseline) / defaultWpm
+  const personalWpm =
+    personalCpm != null && Number.isFinite(personalCpm) && personalCpm > 0
+      ? clampPace(personalCpm) / charsPerWord
+      : defaultWpm
+  return (sliderRate * personalWpm) / defaultWpm
+}
+
+/**
+ * 朗讀量測的有效秒數:去掉錄音**開頭與結尾**的靜音(按下開始後才開口、唸完才按停止),
+ * 不動段內停頓(整體語速本來就含停頓)。
+ *
+ * 舊實作用整段錄音的牆鐘秒數當分母,開頭 2 秒反應 + 結尾 2 秒會讓 30 秒的朗讀低估語速約 13%。
+ * 這裡以 frameMs 的 RMS 找第一個與最後一個高於 threshold 的 frame,兩端各留 padMs。
+ * 只會縮短、不會超過牆鐘秒數;全程都沒過門檻(或底噪一直過門檻)時退回牆鐘秒數,
+ * 所以最壞情況等於舊行為。**未用真實麥克風實測**(門檻 0.01 取自跟讀用的 VAD 設定)。
+ */
+export function trimmedReadingSecs(
+  chunks: ReadonlyArray<Float32Array>,
+  sampleRate: number,
+  wallClockSecs: number,
+  opts: { threshold?: number; frameMs?: number; padMs?: number } = {}
+): number {
+  if (!Number.isFinite(wallClockSecs) || wallClockSecs <= 0) return 0
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) return wallClockSecs
+  const threshold = opts.threshold ?? 0.01
+  const frameLen = Math.max(1, Math.floor(((opts.frameMs ?? 50) / 1000) * sampleRate))
+  const padSecs = (opts.padMs ?? 300) / 1000
+  let acc = 0
+  let n = 0
+  let frame = 0
+  let first = -1
+  let last = -1
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      acc += c[i] * c[i]
+      n++
+      if (n === frameLen) {
+        if (Math.sqrt(acc / n) > threshold) {
+          if (first < 0) first = frame
+          last = frame
+        }
+        frame++
+        acc = 0
+        n = 0
+      }
+    }
+  }
+  if (n > 0 && Math.sqrt(acc / n) > threshold) {
+    if (first < 0) first = frame
+    last = frame
+  }
+  if (first < 0) return wallClockSecs
+  const frameSecs = frameLen / sampleRate
+  const span = (last - first + 1) * frameSecs + 2 * padSecs
+  return Math.min(wallClockSecs, span)
 }
 
 /**
