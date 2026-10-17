@@ -71,38 +71,72 @@ async function clickOS(x, y) {
   spawnSync('powershell', ['-NoProfile', '-File', 'scripts/attic/os-click.ps1', '-X', String(pt.x), '-Y', String(pt.y)])
 }
 const click = (b) => (OS ? clickOS(b.x, b.y) : overlay.mouse.click(b.x, b.y))
-const ensure = async () => { // 讓浮層回到「展開 + 連續捲動」
-  for (let k = 0; k < 3; k++) {
-    const ex = await find(/展開完整面板/)
-    if (ex) { await click(ex); await sleep(900); continue }
-    const m = await find(/模式:連續捲動/)
-    if (m) { await click(m); await sleep(250) }
-    return
+const menuOpen = () => overlay.evaluate(() => !!document.querySelector('[data-more-popover]'))
+/** 讓浮層回到「展開 + 連續捲動 + 選單關閉 + 可見」 */
+const ensure = async () => {
+  const vis = await main.evaluate(async () => (await window.api.overlayIsVisible?.()) ?? true)
+  if (!vis) { await main.evaluate((p) => window.api.overlayShow(p), { title: `長稿${CHARS}`, content }); await sleep(1200) }
+  if ((await main.evaluate(async () => (await window.api.getSettings()).overlay.clickThrough))) {
+    await main.evaluate(() => window.api.overlaySetClickThrough(false)); await sleep(300)
   }
+  // 形態轉換(藥丸/貼鏡 → 展開)有 morph 動畫,座標會動:等穩定後再點,沒回來就重試
+  for (let k = 0; k < 6; k++) {
+    if (await find(/模式:連續捲動/)) break
+    await sleep(700)
+    for (const re of [/展開完整面板/, /退出貼鏡模式/]) { const b = await find(re); if (b) { console.log('ENSURE click', String(re), JSON.stringify(b), JSON.stringify(await overlay.evaluate(() => [innerWidth, innerHeight]))); await click(b); await sleep(1200); break } }
+  }
+  if (await menuOpen()) { await overlay.keyboard.press('Escape'); await sleep(200) }
+  let m = null
+  for (let k = 0; k < 20 && !m; k++) { m = await find(/模式:連續捲動/); if (!m) await sleep(250) }
+  if (m) { await click(m); await sleep(250) }
 }
+// via: 'menu' = 先點「更多」再點項目(預設 720 寬時這些不在工具列上)
 const CASES = [
-  /模式:逐句短語/, /模式:重點要點/, /模式:逐詞卡拉OK/, /模式:連續捲動/,
-  /語音跟讀/, /^暫停|^播放/, /回到開頭/, /速度 -/, /速度 \+/, /字體縮小/, /字體放大/, /鏡像/, /浮層置中/,
-  /收合成藥丸/, /螢幕擷取隱形/, /貼鏡模式/
+  { re: /模式:逐句短語/ }, { re: /模式:重點要點/ }, { re: /模式:逐詞卡拉OK/ }, { re: /模式:連續捲動/ },
+  { re: /語音跟讀/ }, { re: /^暫停|^播放/ }, { re: /速度 -/ }, { re: /速度 \+/ },
+  { re: /^回到開頭/, via: 'menu' }, { re: /^字體縮小/, via: 'menu' }, { re: /^字體放大/, via: 'menu' }, { re: /^鏡像/, via: 'menu' },
+  { re: /^浮層置中/, via: 'menu' }, { re: /^開啟主視窗/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' },
+  { re: /^貼鏡模式/, via: 'menu' }, { re: /^滑鼠穿透/, via: 'menu' },
+  { re: /^收合成藥丸/, then: [/^暫停|^播放/, /^展開完整面板/] }, { re: /^關閉/ }
 ]
-for (const re of CASES) {
+const pdCount = () => overlay.evaluate(() => window.__lag.clicks.length)
+for (const c of CASES) {
   await ensure()
-  const b = await find(re)
-  if (!b) { results.push({ re: String(re), found: false }); continue }
+  if (c.via === 'menu') {
+    const t = await find(/^更多/)
+    if (!t) { results.push({ re: String(c.re), found: false, note: '找不到「更多」' }); continue }
+    await click(t); await sleep(250)
+  }
+  const b = await find(c.re)
+  if (!b) { console.log('NOTFOUND', String(c.re), JSON.stringify(await overlay.evaluate(() => ({w: innerWidth, h: innerHeight, t: [...document.querySelectorAll('button')].map((x) => x.title.slice(0, 8))})))); results.push({ re: String(c.re), found: false }); continue }
+  const inWin = await overlay.evaluate(({ x, y }) => x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight, b)
   const before = await sig()
-  const pd0 = await overlay.evaluate(() => window.__lag.clicks.length)
+  const pd0 = await pdCount()
   const t0 = Date.now()
   await click(b)
   let dt = -1
-  for (let k = 0; k < 60; k++) { await sleep(25); if ((await sig()) !== before) { dt = Date.now() - t0; break } }
-  const pd1 = await overlay.evaluate(() => window.__lag.clicks.length)
-  results.push({ title: b.title, mode: OS ? 'os' : 'cdp', stateChangeMs: dt, domChanged: dt >= 0, pointerdownReceived: pd1 > pd0, inWindow: b.x >= 0 && b.x <= (await overlay.evaluate(() => innerWidth)) })
+  for (let k = 0; k < 60; k++) { await sleep(25); if ((await sig().catch(() => before)) !== before) { dt = Date.now() - t0; break } }
+  results.push({ title: b.title, via: c.via ?? 'toolbar', mode: OS ? 'os' : 'cdp', inWindow: inWin, pointerdownReceived: (await pdCount().catch(() => pd0)) > pd0, domChanged: dt >= 0, stateChangeMs: dt })
+  // 藥丸態的按鈕:收合之後再用真實滑鼠點(2026-10-17 抓到的 bug:.lg-rim::after 讓藥丸上的任何點擊都被當成拖曳)
+  for (const re of c.then ?? []) {
+    let pb = null
+    for (let k = 0; k < 12 && !pb; k++) { await sleep(300); pb = await find(re) }
+    if (!pb) { results.push({ re: String(re), found: false, note: '藥丸態找不到' }); continue }
+    const pdb = await pdCount()
+    const sb = await sig()
+    await click(pb)
+    await sleep(900)
+    results.push({ title: pb.title, via: 'pill', mode: OS ? 'os' : 'cdp', inWindow: true, pointerdownReceived: (await pdCount()) > pdb, domChanged: (await sig().catch(() => sb)) !== sb })
+  }
   await sleep(400)
 }
 await ensure()
 const lag = await overlay.evaluate(() => window.__lag)
-const report = { mode: OS ? 'os' : 'cdp', chars: CHARS, lagMaxMs: Math.round(lag.max), lagOver200: lag.over200, longTasks: lag.longTasks, pointerdowns: lag.clicks.length, results }
+const missed = results.filter((r) => r.found === false || r.pointerdownReceived === false || r.inWindow === false)
+const report = { mode: OS ? 'os' : 'cdp', chars: CHARS, lagMaxMs: Math.round(lag.max), lagOver200: lag.over200, longTasks: lag.longTasks, pointerdowns: lag.clicks.length, missed: missed.map((r) => r.title ?? r.re), results }
 writeFileSync(join(OUT, `overlay-interaction-${OS ? 'os' : 'cdp'}-${CHARS}.json`), JSON.stringify(report, null, 2))
 await overlay.screenshot({ path: join(OUT, `overlay-${OS ? 'os' : 'cdp'}-${CHARS}.png`) }).catch(() => {})
 console.log(JSON.stringify(report))
+console.log(missed.length === 0 ? `OK: ${results.length} 顆按鈕全部收到 pointerdown` : `FAIL: ${missed.length} 顆沒收到:${JSON.stringify(missed)}`)
 await app.close().catch(() => {})
+process.exit(missed.length === 0 ? 0 : 1)

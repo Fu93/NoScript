@@ -589,7 +589,20 @@
 
      scripts/audit-glass-edge.mjs 逐像素量這件事:最外 2px 必須比 70/255 暗,
      且最外 6px 的峰值 < 內部的 1.25 倍。 */
+  /* 藥丸的 rim 畫在根節點自己的 inset box-shadow 上,不用 ::after。
+
+     為什麼(2026-10-17 實測,Windows + 真實 OS 滑鼠,scripts/measure-overlay-interaction.mjs --os):
+     藥丸的根節點是 -webkit-app-region: drag,而 -webkit-app-region 會被子孫(含偽元素)繼承。
+     .lg-rim::after 是 inset:0、排在所有按鈕之後的偽元素,它以「整顆藥丸都是 drag」的身分把
+     按鈕的 no-drag 挖洞又蓋回去 —— 真實點擊落在藥丸上的任何位置(含播放/展開)都被當成拖曳,
+     收不到 mousemove/click(CDP 派送的點擊不經過 app-region,所以 e2e 一直是綠的)。
+     把偽元素明寫成 app-region: none 也沒用(拖曳區整個消失)。唯一可行的是這個偽元素不存在。
+     視覺上 inset 陰影畫在背景之上、內容之下;藥丸的內容離邊緣有 14px 以上,看不出差別。
+     展開/貼鏡面板的根不是 drag 區,沒有這個問題,仍用 ::after。 */
   .dynamic-island-pill.lg-rim::after {
+    content: none;
+  }
+  .dynamic-island-pill.lg-rim {
     box-shadow:
       inset 0 0 0 1.5px rgba(4, 4, 6, 0.62),
       inset 0 1px 2px -1px rgba(255, 255, 255, 0.04);
