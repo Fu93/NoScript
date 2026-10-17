@@ -57,6 +57,7 @@ import { PACE_STEP_CPM, scrollLayout, snapPace, speedFromPace } from '@shared/sc
 const DEFAULT_CHARS_PER_MIN = PHRASE_BASELINE_CHARS_PER_MIN
 
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
+import { createModelProgressTracker } from '../lib/audio/modelProgress'
 import { toast } from '../lib/toast'
 import { reportError, reportEvent } from '../lib/reportError'
 import { encodeWav } from '../lib/audio/wav'
@@ -734,10 +735,11 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       if (attempt !== readingAttemptRef.current) return
       if (!whisperRef.current) whisperRef.current = new WhisperClient()
       const client = whisperRef.current
+      // 多檔下載合併成單一、不倒退的百分比(lib/audio/modelProgress)
+      const tracker = createModelProgressTracker()
       client.onProgress = (p) => {
-        if (attempt === readingAttemptRef.current && p.status === 'progress') {
-          setModelProgress(p.progress ?? 0)
-        }
+        const pct = tracker.push(p)
+        if (attempt === readingAttemptRef.current && pct !== null) setModelProgress(pct)
       }
       if (settings?.stt.engine === 'local') {
         if (!client.isLoaded()) {

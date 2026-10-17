@@ -255,6 +255,7 @@ export default function OverlayApp(): JSX.Element {
   const {
     followStatus,
     followMsg,
+    followLoadPct,
     lastHeard,
     activeChunk,
     followProgress,
@@ -1641,13 +1642,25 @@ export default function OverlayApp(): JSX.Element {
             ) : barOwner === 'follow' ? (
               <div
                 data-follow-bar="1"
-                className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-studio-950/85 px-3 py-1 text-[10px] text-studio-300"
+                className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-studio-950/95 px-3.5 py-1.5 text-xs text-studio-100"
               >
                 {followStatus === 'loading' && <Loader2 size={10} className="animate-spin" />}
                 {followStatus === 'listening' && <AudioLines size={10} className="text-tally-500" />}
                 <span className="max-w-[280px] truncate" title={followBarText || undefined}>
                   {followBarText}
                 </span>
+                {followStatus === 'loading' && followLoadPct !== null && (
+                  // 單一、不倒退的載入進度(多檔合併,見 lib/audio/modelProgress)
+                  <span
+                    data-follow-load-bar="1"
+                    className="h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-studio-700"
+                  >
+                    <span
+                      className="block h-full rounded-full bg-studio-100 transition-[width] duration-200"
+                      style={{ width: `${followLoadPct}%` }}
+                    />
+                  </span>
+                )}
               </div>
             ) : null)}
         </div>

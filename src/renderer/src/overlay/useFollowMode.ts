@@ -10,6 +10,7 @@ import {
 } from '../lib/follow'
 import { AudioSegmenter } from '../lib/audio/segmenter'
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
+import { createModelProgressTracker } from '../lib/audio/modelProgress'
 import { debugLog } from '../lib/debug'
 import { FOLLOW_MIN_SILENCE_MS, transcribeFailureMessage } from '../lib/followNotice'
 import type { TeleprompterControls } from './useTeleprompterEngine'
@@ -29,6 +30,8 @@ export interface UseFollowModeResult {
   /** 一次性 effect(自動播放)讀最新狀態用,避免閉包捕獲 stale 值 */
   followStatusRef: React.MutableRefObject<FollowStatus>
   followMsg: string
+  /** 模型載入的合併進度(0–99,不倒退);非載入中為 null */
+  followLoadPct: number | null
   lastHeard: string
   activeChunk: number
   followProgress: number
@@ -62,6 +65,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
   const followStatusRef = useRef<FollowStatus>('idle')
   followStatusRef.current = followStatus
   const [followMsg, setFollowMsg] = useState('')
+  const [followLoadPct, setFollowLoadPct] = useState<number | null>(null)
   const [lastHeard, setLastHeard] = useState('')
   const [activeChunk, setActiveChunk] = useState(-1)
   const [followProgress, setFollowProgress] = useState(0)
@@ -195,10 +199,22 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
     let stream: MediaStream | null = null
     let segmenter: AudioSegmenter | null = null
     try {
+      // 先探測麥克風再碰模型:沒有麥克風/權限被拒的人不該先等模型下載(旅程體驗 A2)。
+      // 探測的 stream 立刻放掉;錯誤走下面既有的 catch。
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true })
+      probe.getTracks().forEach((t) => t.stop())
+      if (!isCurrentAttempt()) return
       if (!whisperRef.current) whisperRef.current = new WhisperClient()
       const client = whisperRef.current
+      // 多檔下載的進度合併成單一、不倒退的百分比(lib/audio/modelProgress)
+      const tracker = createModelProgressTracker()
+      setFollowLoadPct(null)
       client.onProgress = (p) => {
-        if (isCurrentAttempt() && p.status === 'progress') setFollowMsg(`載入模型 ${p.progress?.toFixed(0) ?? 0}%`)
+        const pct = tracker.push(p)
+        if (isCurrentAttempt() && pct !== null) {
+          setFollowLoadPct(pct)
+          setFollowMsg(`載入語音模型 ${pct}%`)
+        }
       }
       client.onStatus = (m) => {
         if (isCurrentAttempt()) setFollowMsg(m)
@@ -305,6 +321,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
     followStatus,
     followStatusRef,
     followMsg,
+    followLoadPct,
     lastHeard,
     activeChunk,
     followProgress,
