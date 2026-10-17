@@ -246,15 +246,11 @@ describe('overlayShapeMin / overlayShapeDesignSize', () => {
 
 
 /* ── 面板圓角:CSS 與 TS 常數的漂移守衛 ──
-   `.overlay-radius`(展開/貼鏡)與 `.is-shape-morphing`(morph 插值的起點)裡的
-   14px 是同一組寫死的值,而它等於 OVERLAY_RADIUS_PX。CSS 沒辦法引用 TS 常數,
-   所以只能靠這條測試釘住 —— 少了它,「改了常數卻忘了改 CSS」的症狀是 morph
-   的第一帧半徑跳一格:一種沒有人會回報、但每個人都看得到的抖動。
-
-   這一版取代了舊版的 rim 遮罩 cap 寬度守衛。藥丸從 h/2 的膠囊改成 14px 的圓角
-   牌子之後,`.dynamic-island-pill.lg-rim::after` 那條「只在兩端的弧上畫 rim、
-   直邊不畫」的遮罩就沒有意義了 —— 四個角都是圓角,rim 直接繞一圈。刪掉的是
-   那條遮罩,不是守衛本身:守衛換成守「圓角只有一個來源」。 */
+   `.overlay-radius`(展開/貼鏡)與 `.is-shape-morphing`(morph 插值)裡的 22px 是
+   同一組寫死的值,等於 OVERLAY_RADIUS_PX;藥丸一端是 pillRadiusOf = 高的一半(1.00× 為
+   24px),也寫死在 .is-shape-morphing 的 --pill-r fallback。CSS 沒辦法引用 TS 常數,
+   所以只能靠這條測試釘住 —— 少了它,「改了常數卻忘了改 CSS」的症狀是 morph 的第一帧
+   半徑跳一格,或折射位移圖的半徑與實際外緣不一致(圓角外多出一塊東西)。 */
 describe('面板圓角只有一個來源', () => {
   // __tests__ → lib → src → renderer → src → repo root
   const css = readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'src', 'renderer', 'src', 'styles', 'global.css'), 'utf-8')
@@ -265,39 +261,48 @@ describe('面板圓角只有一個來源', () => {
     return m[1]
   }
 
-  it('.overlay-radius 等於 OVERLAY_RADIUS_PX', () => {
+  it('面板圓角是 20–24px(偏橢圓,不是 14 的長方形)', () => {
+    expect(OVERLAY_RADIUS_PX).toBeGreaterThanOrEqual(20)
+    expect(OVERLAY_RADIUS_PX).toBeLessThanOrEqual(24)
+  })
+
+  it('.overlay-radius 等於 OVERLAY_RADIUS_PX,且 corner-smoothing 為 0%(與折射 SDF 的正圓角一致)', () => {
     const decl = ruleOf(/\.overlay-radius\s*\{([\s\S]*?)\}/)
     const px = decl.match(/border-radius:\s*([0-9.]+)px/)
     expect(px, `.overlay-radius 不是 px 圓角:${decl}`).toBeTruthy()
     expect(Number(px![1])).toBe(OVERLAY_RADIUS_PX)
+    expect(decl).toMatch(/-electron-corner-smoothing:\s*0%/)
   })
 
-  it('.is-shape-morphing 的每一個 px 都是 OVERLAY_RADIUS_PX(起點與 --pill-r 的 fallback)', () => {
+  it('.is-shape-morphing:起點 = OVERLAY_RADIUS_PX、--pill-r fallback = pillRadiusOf(1)', () => {
     const decl = ruleOf(/\.is-shape-morphing\s*\{([\s\S]*?)\}/)
     const nums = [...decl.matchAll(/([0-9.]+)px/g)].map((x) => Number(x[1]))
-    // 三個:calc 的起點、var(--pill-r, …) 的 fallback、被減掉的那一項
+    // 三個:calc 的起點、var(--pill-r, …) 的 fallback、被減掉的那一項(= 起點)
     expect(nums.length, `.is-shape-morphing 應該有三個 px(起點、fallback、扣減項):${decl}`).toBe(3)
-    expect(new Set(nums).size, `半徑來源不只一個:${decl}`).toBe(1)
     expect(nums[0]).toBe(OVERLAY_RADIUS_PX)
+    expect(nums[1]).toBe(pillRadiusOf(1))
+    expect(nums[2]).toBe(OVERLAY_RADIUS_PX)
+    expect(decl).toMatch(/-electron-corner-smoothing:\s*0%/)
   })
 
-  it('藥丸不再是膠囊:任何倍率下圓角都必須小於高度的一半', () => {
-    for (const s of [PILL_SCALE_MIN, 1, PILL_SCALE_MAX]) {
-      const { h } = pillSizeOf(s)
-      expect(pillRadiusOf(s), `${s}x 又變回膠囊了(半徑 ${pillRadiusOf(s)} ≥ ${h / 2})`).toBeLessThan(h / 2)
-    }
-  })
-
-  /**
-   * 圓角是常數,不是倍率的函式 —— 這條斷言釘住的就是這個決定。
-   * 若哪天有人把它改成「等比縮放」或「回到 h/2」,這裡會紅,而那時要問的是
-   * 「藥丸在不同倍率下該長得不一樣嗎」,不是「測試怎麼了」。
-   */
-  it('圓角與倍率無關(牌子變大不等於變圓)', () => {
+  it('藥丸是膠囊:任何倍率下圓角 = 高度的一半(半徑 / 高 = 0.5)', () => {
     for (const s of [PILL_SCALE_MIN, 0.9, 1, 1.1, PILL_SCALE_MAX]) {
-      expect(pillRadiusOf(s), `${s}x 的圓角與倍率還有關`).toBe(OVERLAY_RADIUS_PX)
+      const { h } = pillSizeOf(s)
+      expect(pillRadiusOf(s), `${s}x 不是膠囊(半徑 ${pillRadiusOf(s)} ≠ ${h / 2})`).toBe(h / 2)
     }
-    expect(pillRadiusOf(1)).toBe(OVERLAY_RADIUS_PX)
+    expect(pillRadiusOf(1)).toBe(24)
+  })
+
+  it('面板圓角比 1.00× 藥丸的半徑小 2px(morph 兩端差距小,形變平順)', () => {
+    expect(pillRadiusOf(1) - OVERLAY_RADIUS_PX).toBe(2)
+  })
+
+  it('外層不畫 box-shadow(視窗無陰影且被裁成直角,圓角外會出現灰三角)', () => {
+    for (const sel of [/\.glass-overlay\s*\{([\s\S]*?)\}/, /\.glass-pill\s*\{([\s\S]*?)\}/]) {
+      const decl = ruleOf(sel)
+      expect(decl).toMatch(/box-shadow:\s*none/)
+      expect(decl).not.toMatch(/box-shadow:\s*0\s/)
+    }
   })
 
   /**

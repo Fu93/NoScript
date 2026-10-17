@@ -852,10 +852,10 @@ export default function OverlayApp(): JSX.Element {
         ref={specRef}
         data-overlay-surface="pill"
         className={cn(
-          'dynamic-island-pill glass-pill lg-rim flex h-full cursor-default select-none items-center gap-2 overlay-radius px-3.5',
-          // 圓角:藥丸與展開/貼鏡現在共用同一個 14px(.overlay-radius = OVERLAY_RADIUS_PX),
-          // 所以 morph 期間 .is-shape-morphing 的插值兩端是同一個值,形狀不會跳。
-          // 它也不再是 rounded-full —— 那顆別人的膠囊已經換成這一台機器的圓角牌子。
+          'dynamic-island-pill glass-pill lg-rim flex h-full cursor-default select-none items-center gap-2 rounded-full px-3.5',
+          // 圓角:藥丸是真膠囊(rounded-full = 高的一半 = pillRadiusOf),展開/貼鏡是
+          // 22px(.overlay-radius)。morph 期間 .is-shape-morphing 在兩者之間插值,
+          // 終點 --pill-r 與 rounded-full 夾出的半徑相同,切換瞬間形狀不會跳。
           // 公式在 global.css 的 .is-shape-morphing。
           morphing && 'is-shape-morphing',
           refractOk && o.glass && !morphing && 'glass-refract',
@@ -864,13 +864,13 @@ export default function OverlayApp(): JSX.Element {
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {debugLayer}
-        {/* 進度:島的處理方式是「一條貼著底緣的細線」,不是一條撐滿中間的橫條 ——
-            後者是「一條 bar」的讀感來源之一,而且它把整個 flex 版面撐成 460 寬。
-            只在下方 2px、且只在播放/跟讀中出現(待機時 opacity 0),不參與 flex 版面。 */}
+        {/* 進度:一條內縮的細線(左右各 24px = 膠囊半徑,離底 4px,圓頭),不貼最外緣 ——
+            貼著 border 的亮線會讀成白邊。只在播放/跟讀中出現(待機時 opacity 0),
+            不參與 flex 版面。 */}
         <div
           data-pill-progress="1"
           className={cn(
-            'pointer-events-none absolute bottom-[1px] left-3 right-3 h-[2px] overflow-hidden rounded-full bg-white/10 transition-opacity duration-200',
+            'pointer-events-none absolute bottom-[4px] left-6 right-6 h-[2px] overflow-hidden rounded-full bg-white/10 transition-opacity duration-200',
             following || (playing && progressKnown) ? 'opacity-100' : 'opacity-0',
           )}
         >
@@ -1672,13 +1672,14 @@ export default function OverlayApp(): JSX.Element {
         </div>
       )}
 
-      {/* 進度條(軌道用暗色:底部 2px 亮軌在深色內容上讀作白邊;
+      {/* 進度條(軌道用暗色;內縮 24px、離底 4px、圓頭,不貼最外緣 —— 貼 border 的亮線
+          讀作白邊。離底 4px + 高 2px 仍在底部狀態條(bottom-1.5)之下,不互蓋。
           填充的寬度由 progressTrackRef 每帧直寫,見上面的說明)*/}
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-studio-900">
+      <div className="pointer-events-none absolute bottom-[4px] left-6 right-6 h-[2px] overflow-hidden rounded-full bg-studio-900">
         <div
           ref={progressTrackRef}
           data-overlay-progress="1"
-          className="h-full bg-studio-100"
+          className="h-full rounded-full bg-studio-100"
           style={{ width: `${shownProgress * 100}%` }}
         />
       </div>

@@ -49,41 +49,30 @@ export const PILL_BASE = { w: 320, h: 48 } as const
 export const PILL_MIN_BASE = { w: 260, h: 48 } as const
 
 /**
- * 浮層三個形態共用的面板圓角(px)。
+ * 展開/貼鏡面板的圓角(px)。
  *
- * 為什麼不是「高度的一半」(舊版的 rounded-full 膠囊):那個半徑來自 iOS 的
- * 動態島,是**別的產品**的形狀語彙 —— 貼在別人的識別上,而且它讓藥丸讀成
- * 「一顆膠囊」而不是「一塊提詞機的牌子」。這一版把圓角收斂到與展開面板、
- * 貼鏡同一個 14px:三個形態在 morph 時輪廓是連續的,不需要插值,而且它們
- * 讀起來是同一台機器換大小,不是三種不同的東西。
+ * 為什麼是 22:使用者要偏橢圓/膠囊的語彙(浮層外緣不要讀成長方形)。藥丸是真膠囊
+ * (半徑 = 高的一半,見 pillRadiusOf),面板取 20–24px 之間的 22 —— 同一族圓角、
+ * 又不會在 170px 高的貼鏡面板上吃掉內容。
  *
- * 14 這個值本身:48px 高的牌子取 14px 是「明確的圓角、但不是膠囊」的那條線
- * (高度的一半是 24,那才是膠囊)。面板與卡片都用同一階(CSS 的
- * `.overlay-radius` 與 `.card`),所以浮層縮成藥丸時形狀語彙不變。
+ * 視窗大小 = 面板大小且 hasShadow:false,圓角外的像素必須是透明(桌布),所以
+ * 外層不能再畫 box-shadow(會被視窗裁成直角灰三角);audit-glass-edge 的
+ * 「圓角外像素」檢查守著這件事。
  *
  * CSS 沒辦法讀 TS 常數,所以 `.overlay-radius` 與 `.is-shape-morphing` 裡的
- * 14px 由 overlayShapes.test.ts 釘著等於這個值。
+ * 22px 由 overlayShapes.test.ts 釘著等於這個值。
  */
-export const OVERLAY_RADIUS_PX = 14
+export const OVERLAY_RADIUS_PX = 22
 
 /**
- * 藥丸在**目前倍率**下的圓角(px)。
+ * 藥丸在**目前倍率**下的圓角(px):高度的一半 = 真膠囊。
  *
- * 為什麼**不**跟著倍率走(舊版是 h/2,所以它只能是膠囊):圓角是這一台機器的
- * 形狀,不是尺寸的函式。0.8×–1.3× 之間牌子高 38–62px,而 14px 在整個區間裡都
- * 落在「明確的圓角、而不是膠囊」那一格(膠囊線是 19–31px)。倍率改變的是牌子
- * 多大,不是它多圓。
- *
- * 為什麼還留著函式而不是直接把常數散出去:呼叫端問的是「藥丸的圓角」,不是
- * 「浮層的圓角」—— 這兩個問題哪天真的分家時,這裡是唯一的入口。
- * 參數留著是介面契約(呼叫端手上只有倍率),今天的答案與倍率無關。
- *
- * 這一點讓 morph 變得簡單:三個形態同一個圓角,所以 .is-shape-morphing 的插值
- * 在每個倍率下都收到同一個值。
+ * 呼叫端(CSS 的 --pill-r、折射位移圖的 SDF 半徑、稽核)都問這一個函式,
+ * 所以 morph 終點、折射半徑與實際 border-radius(rounded-full 夾到 h/2)一致。
+ * 面板那一端是 OVERLAY_RADIUS_PX;兩端不同,.is-shape-morphing 在它們之間插值。
  */
 export function pillRadiusOf(scale: number): number {
-  void scale
-  return OVERLAY_RADIUS_PX
+  return pillSizeOf(scale).h / 2
 }
 
 /** 藥丸倍率的可調範圍與步進（設定頁滑桿與夾取共用同一組定義） */

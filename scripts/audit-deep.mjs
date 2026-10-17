@@ -510,14 +510,12 @@ async function main() {
         }
       }
 
-      // 藥丸必須是「cue plate」:border-radius = OVERLAY_RADIUS_PX × 倍率(1.00× 時 14px),
-      // 而不是 h/2 的膠囊。
-      // 方向是反的(舊版是「不可以小於 h/2」):半徑 = h/2 會讓它讀成 iOS 動態島
-      // 那顆別人的膠囊,而 9999px 被引擎夾到 h/2 之後,直邊上會浮出一條假的白邊
-      // ——「看起來像有白邊的長方形」正是舊版被換掉的原因。這一條守的是它不會
-      // 悄悄變回膠囊。
+      // 藥丸必須是真膠囊:border-radius = 高的一半(pillRadiusOf)。
+      // 方向歷經兩次反轉:舊版(rounded-full)→ 14px cue plate → 現在回到膠囊,
+      // 因為使用者要偏橢圓的外形。這一條守的是它不會悄悄縮回長方形圓角。
+      // rounded-full 的 computed 值是超大 px,按 CSS 規則夾到 min(w,h)/2 再比。
       if (id === 'pill') {
-        const state = 'overlay/pill@cue-plate'
+        const state = 'overlay/pill@capsule'
         await main.evaluate(() => window.api.overlaySetSize(PILL_SIZE.w, PILL_SIZE.h)).catch(() => {})
         await sleep(700)
         const geo = await overlay.evaluate(() => {
@@ -530,16 +528,15 @@ async function main() {
             h: r.height
           }
         })
+        if (geo) geo.radius = Math.min(geo.radius, geo.h / 2, geo.w / 2)
         report.note('overlay.pill.geometry', geo ? `${Math.round(geo.w)}x${Math.round(geo.h)} radius=${geo.radius}px` : '(未知)')
         if (!geo) {
           report.unreached(state, '找不到藥丸元素')
-        } else if (geo.radius >= geo.h / 2 - 1) {
-          // 反過來了(見上方註解):現在 h/2 才是缺陷。
-          // 半徑由 pillRadiusOf 依倍率給(1.00× → 14px),而 320×48 的高一半是 24。
+        } else if (geo.radius < geo.h / 2 - 1) {
           report.add(
-            'overlay-pill-is-capsule',
+            'overlay-pill-not-capsule',
             state,
-            `border-radius ${geo.radius}px ≥ 高的一半 ${geo.h / 2}px —— 藥丸又變回膠囊了(cue plate 應該是 OVERLAY_RADIUS_PX × 倍率)`
+            `border-radius ${geo.radius}px < 高的一半 ${geo.h / 2}px —— 藥丸變回長方形圓角了(應該是 pillRadiusOf = h/2)`
           )
         } else {
           report.measured(`${state}(${Math.round(geo.w)}x${Math.round(geo.h)},radius ${geo.radius}px)`)

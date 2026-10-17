@@ -43,14 +43,15 @@ export function useGlassRefraction(
   const rebuild = useCallback((): void => {
     const w = Math.max(1, window.innerWidth)
     const h = Math.max(1, window.innerHeight)
-    // 折射半徑跟隨形態:藥丸是 rounded-full(半徑 = 高的一半,320×48 時為 24)、
-    // 展開/貼鏡是 .overlay-radius(OVERLAY_RADIUS_PX = 14px,見 global.css 的註解)。
+    // 折射半徑跟隨形態:藥丸是 rounded-full(pillRadiusOf = 高的一半,320×48 時為 24)、
+    // 展開/貼鏡是 .overlay-radius(OVERLAY_RADIUS_PX = 22px,見 global.css 的註解)。
+    // 兩者與 CSS 的 border-radius 同源,位移圖的 SDF 輪廓才會和實際外緣一致。
     // 用 data 屬性而不是 class 名稱,三個形態都認得。
     const surface = document.querySelector('[data-overlay-surface]')
     const kind = surface?.getAttribute('data-overlay-surface')
     const radius = kind === 'pill' ? pillRadiusOf(h / PILL_BASE.h) : OVERLAY_RADIUS_PX
     // 參數隨半徑縮放(比例,不是常數):
-    //  - 藥丸 48px 高 → bezel 13 / 位移 10;展開 20px 圓角 → bezel 11 / 位移 9。
+    //  - 藥丸 48px 高 → bezel 13 / 位移 10;展開 22px 圓角 → bezel 12 / 位移 10。
     //  - 舊版固定 18/14,對 48px 高的膠囊等於把位移推到整條上下直邊上,
     //    外觀就是「裡面一個發亮的長方形框」—— 與 SDF 幾何的接縫是同一個症狀。
     // 過程記錄(同一個指標坑了兩次):

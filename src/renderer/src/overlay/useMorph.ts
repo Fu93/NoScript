@@ -51,8 +51,7 @@ export interface UseMorphResult {
 interface Springs {
   w: SpringAnimator
   h: SpringAnimator
-  /** 0 = 面板圓角、1 = 藥丸圓角。兩者現在是同一個值(OVERLAY_RADIUS_PX),
-   *  所以形狀彈簧只負責讓 morph 的收斂判定與尺寸同時發生,視覺上不動。 */
+  /** 0 = 面板圓角(22px)、1 = 藥丸圓角(h/2 = 24px),由 CSS 的 .is-shape-morphing 插值。 */
   shape: SpringAnimator
 }
 
@@ -123,8 +122,8 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
   const writeShapeVars = useCallback((p: number, pillScale: number): void => {
     const style = document.documentElement.style
     style.setProperty('--morph-p', String(p))
-    // 藥丸圓角跟隨倍率(見 overlayShapes 的 pillRadiusOf):1.00× 時它等於面板半徑,
-    // 所以預設倍率下 morph 的輪廓連續;其他倍率差 3–4px,由 CSS 的 calc 插值吸收。
+    // 藥丸圓角 = 高的一半(見 overlayShapes 的 pillRadiusOf),隨倍率變化;
+    // 與面板半徑(22px)的差由 CSS 的 calc 插值吸收。
     style.setProperty('--pill-r', `${pillRadiusOf(pillScale)}px`)
   }, [])
 

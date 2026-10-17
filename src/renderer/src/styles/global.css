@@ -150,7 +150,7 @@
   --ease-morph-open: cubic-bezier(0.3, 1.25, 0.35, 1);
   --ease-morph-close: cubic-bezier(0.3, 0.7, 0.25, 1);
 
-  /* 圓角:三階。面板 14 / 控制項 8 / 標記 6。
+  /* 圓角:三階。面板 14(卡片;浮層面板是 22)/ 控制項 8 / 標記 6。
      浮層的三個形態共用同一個面板圓角(見檔尾的 .overlay-radius),所以 morph
      不再需要插值。那個 14px 由 overlayShapes.test.ts 釘著 = OVERLAY_RADIUS_PX ——
      這裡刻意**不**再放一個 --overlay-radius token:兩份常數一定會漂移,而 CSS
@@ -534,11 +534,10 @@
      攝影棚(浮層 / 藥丸 / 貼鏡)
 
      材質與幾何。以下三件事被測試釘住,改動前先看 pin:
-       · `.overlay-radius` 的 14px 與 --color-* 的關係 → overlayShapes.test.ts
+       · `.overlay-radius` 的 22px 與 --color-* 的關係 → overlayShapes.test.ts
        · `.glass-pill` 的背景色 → 同上(藥丸底色必須是平的,受光只能來自 rim)
-       · 藥丸是一個「cue plate」而不是膠囊:半徑 14(= 高度 48 的 29%),
-         不是高度的一半。它與展開面板、貼鏡共用同一個圓角 —— 三個形態在 morph
-         時輪廓是連續的,不需要插值。
+       · 藥丸是真膠囊(rounded-full,半徑 = 高度的一半 = 24);展開面板/貼鏡
+         是 22px 圓角。兩端半徑差 2px,morph 時由 .is-shape-morphing 插值。
      ═══════════════════════════════════════════════════════════════════════ */
 
   .glass-overlay {
@@ -596,20 +595,22 @@
       inset 0 1px 2px -1px rgba(255, 255, 255, 0.04);
   }
 
-  /* 三個形態共用同一個圓角。CSS 沒辦法讀 TS 常數,所以這裡的 14px 由
-     overlayShapes.test.ts 釘著 = OVERLAY_RADIUS_PX。 */
+  /* 展開/貼鏡面板的圓角。CSS 沒辦法讀 TS 常數,所以這裡的 22px 由
+     overlayShapes.test.ts 釘著 = OVERLAY_RADIUS_PX。
+     corner-smoothing 關掉(0%):折射位移圖(useGlassRefraction)用的是正圓角的
+     SDF,smoothing 會讓實際輪廓比 SDF 更「方」,圓角外的角落多出一塊折射/陰影。 */
   .overlay-radius {
-    border-radius: 14px;
-    -electron-corner-smoothing: 40%;
+    border-radius: 22px;
+    -electron-corner-smoothing: 0%;
   }
 
-  /* morph 逐幀由 useMorph 寫入 --morph-p / --pill-r。--pill-r 是藥丸的圓角,
-     而它與面板**共用同一個常數**(見 overlayShapes 的 pillRadiusOf):牌子變大
-     不等於變圓,所以三個形態在任何倍率下的圓角都是 14px。這裡的 calc 因此
-     簡化成一條恆等式 —— 它留著是為了「圓角只有一個來源」這件事在 CSS 上也看
-     得出來,而不是散成兩個寫死的數字。 */
+  /* morph 逐幀由 useMorph 寫入 --morph-p(0 = 面板、1 = 藥丸)/ --pill-r
+     (藥丸的圓角 = pillRadiusOf(倍率) = 高的一半,1.00× 時 24px)。
+     起點 22px = OVERLAY_RADIUS_PX,--pill-r 的 fallback 24px = pillRadiusOf(1)。
+     兩個值由 overlayShapes.test.ts 釘住。 */
   .is-shape-morphing {
-    border-radius: calc(14px + (var(--pill-r, 14px) - 14px) * var(--morph-p, 0));
+    border-radius: calc(22px + (var(--pill-r, 24px) - 22px) * var(--morph-p, 0));
+    -electron-corner-smoothing: 0%;
   }
 
   /* ── 真折射:Chromium SVG backdrop-filter;不支援時 @supports 自動降級 ── */
