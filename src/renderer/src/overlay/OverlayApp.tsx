@@ -1,5 +1,7 @@
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { recentlyCountedDown } from '../lib/oneTimeHints'
+import { MIN_PACE_CPM as MIN_PACE, MAX_PACE_CPM as MAX_PACE, paceForTargetDuration, speakableChars, clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
 import {
   AudioLines,
   ChevronLeft,
@@ -72,6 +74,7 @@ import {
   MODES,
   PhraseSurface,
   ScrollSurface,
+  GuideLine,
   ToolBtn,
 } from './Surfaces'
 
@@ -232,11 +235,12 @@ export default function OverlayApp(): JSX.Element {
     width: o?.width ?? 720,
     fontSize: o?.fontSize ?? 30,
     lineHeight: o?.lineHeight ?? 1.7,
+    columnChars: o?.columnChars ?? 0,
   })
   // clampPace 是必要的:設定檔可以被手改成 0 或 5000,而那時 speedFromPace(0) = 0
   // 會讓浮層「在播但不動」—— 與手改壞值的其他欄位同一個防線深度。
   const scrollPxPerSec = speedFromPace(clampPace(o?.paceCpm ?? DEFAULT_PACE_CPM), paceLayout)
-  const { state, model, remainingMs, progress, measured, scrollable, controls } = useTeleprompterEngine({
+  const { state, model, remainingMs, progress, measured, scrollable, controls: engineControls } = useTeleprompterEngine({
     content,
     displayMode: engineMode,
     rate: effectiveRate,
@@ -245,12 +249,68 @@ export default function OverlayApp(): JSX.Element {
     // 形態要進 measureKey:藥丸(收合)沒有捲動容器,展開時容器才第一次掛上來。
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
     // 狀態,於是永遠停在 completed(見 engine.ts tickScroll 的說明)。
-    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}`,
+    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}|${o?.columnChars ?? 0}`,
     surface: o?.compact ? 'pill' : o?.lensMode ? 'lens' : 'expanded',
   })
 
+  // ---- 播放倒數(與錄影前 3-2-1 整合,不重複) ----
+  // 只在「從頭開始播放」時倒數;暫停後繼續、逐句/要點手動翻頁都不倒數。
+  // 錄影前的 3-2-1(Scripts 頁)剛跑完(15 秒內)就略過這裡,避免用戶連續數兩次。
+  const [playCd, setPlayCd] = useState<number | null>(null)
+  const cdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelPlayCd = useCallback((): boolean => {
+    if (cdTimerRef.current === null) return false
+    clearTimeout(cdTimerRef.current)
+    cdTimerRef.current = null
+    setPlayCd(null)
+    return true
+  }, [])
+  useEffect(() => () => { if (cdTimerRef.current) clearTimeout(cdTimerRef.current) }, [])
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const playCountdownRef = useRef(0)
+  playCountdownRef.current = o?.playCountdown ?? 0
+  const controls = useMemo(() => {
+    const begin = (go: () => void): void => {
+      const n = playCountdownRef.current
+      const st = stateRef.current?.status
+      if (n <= 0 || !(st === 'idle' || st === 'completed') || recentlyCountedDown()) {
+        go()
+        return
+      }
+      const tick = (left: number): void => {
+        if (left <= 0) {
+          cdTimerRef.current = null
+          setPlayCd(null)
+          go()
+          return
+        }
+        setPlayCd(left)
+        cdTimerRef.current = setTimeout(() => tick(left - 1), 800)
+      }
+      tick(n)
+    }
+    return {
+      ...engineControls,
+      play: () => {
+        if (cancelPlayCd()) return
+        begin(engineControls.play)
+      },
+      pause: () => {
+        cancelPlayCd()
+        engineControls.pause()
+      },
+      toggle: () => {
+        if (cancelPlayCd()) return
+        if (stateRef.current?.status === 'playing') engineControls.toggle()
+        else begin(engineControls.toggle)
+      },
+    }
+  }, [engineControls, cancelPlayCd])
   const controlsRef = useRef(controls)
   controlsRef.current = controls
+  // 定時捲動:目標分鐘(只是 UI 狀態,實際效果是改 paceCpm)
+  const [timedMin, setTimedMin] = useState<number | null>(null)
 
   // ---- 章節:標題行(# …)就是章節;跳章與章節進度 ----
   const chapters = useMemo(() => parseChapters(content), [content])
@@ -1291,6 +1351,30 @@ export default function OverlayApp(): JSX.Element {
           },
         ] as MoreMenuItem[])
       : []),
+    ...(displayMode === 'scroll' && !isBullet && content
+      ? ([
+          {
+            id: 'timed-scroll',
+            label: timedMin ? `定時 ${timedMin} 分` : '定時捲動',
+            title: '定時捲動(估計):每按一次換下一個目標時長,自動換算語速;實際時間會受停頓、重讀影響',
+            icon: <span className="text-[11px] font-bold leading-none">⏱</span>,
+            active: timedMin !== null,
+            onSelect: () => {
+              const presets = [1, 2, 3, 5, 10, 15, 20]
+              const next = presets[(presets.indexOf(timedMin ?? 0) + 1) % presets.length]
+              const r = paceForTargetDuration(speakableChars(content), next * 60)
+              if (!r) return
+              setTimedMin(next)
+              void patchOverlay({ paceCpm: r.pace })
+              setFollowNotice(
+                r.clamped
+                  ? `目標 ${next} 分需要約 ${r.needed} 字/分,超出可調範圍(${MIN_PACE}–${MAX_PACE}),已限制為 ${r.pace} 字/分,預估約 ${Math.round(r.estimatedSec / 60)} 分(估計值)`
+                  : `定時 ${next} 分 → ${r.pace} 字/分(估計,不含停頓與章節切換)`
+              )
+            },
+          },
+        ] as MoreMenuItem[])
+      : []),
     ...(isBullet
       ? []
       : [
@@ -1684,6 +1768,17 @@ export default function OverlayApp(): JSX.Element {
               onWheelAdjust={adjustFollowOffset}
               bottomInset={chapters.length > 0 && !isCompact ? 26 : 0}
             />
+          )}
+          {displayMode === 'scroll' && o.guideLine && (
+            <GuideLine pos={clampGuidePos(o.guideLinePos)} width={clampGuideWidth(o.guideLineWidth)} />
+          )}
+          {playCd !== null && (
+            <div
+              data-play-countdown={playCd}
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-7xl font-bold tabular-nums text-amber-300"
+            >
+              {playCd}
+            </div>
           )}
           {displayMode === 'phrase' && <PhraseSurface model={model} state={state} fontSize={o.fontSize} />}
           {displayMode === 'bullet' && <BulletSurface model={model} state={state} fontSize={o.fontSize} />}

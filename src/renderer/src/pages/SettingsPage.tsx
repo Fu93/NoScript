@@ -7,6 +7,7 @@ import { GazeLockControls } from '../components/calibration/GazeLockControls'
 import { cssDpiFromPhysical } from '@shared/edidSize'
 import { ASSUMED_SCREEN_DPI, dpiErrorPercent, dpiFromSpec, dpiNeedsCorrection, loadScreenDpi, saveScreenDpi, type ScreenDpi } from '../lib/screenDpi'
 import { useSettings } from '../lib/store'
+import { COLUMN_CHARS_MAX, COLUMN_CHARS_MIN, clampColumnChars, clampGuidePos, clampGuideWidth, clampPlayCountdown, scrollLayout } from '@shared/scrollPace'
 import { describeError } from '../lib/describeError'
 import {
   clampPillScale,
@@ -1242,6 +1243,50 @@ export default function SettingsPage({
         />
         <Slider label="行距" value={o.lineHeight} min={1.1} max={2.4} step={0.1} onChange={(v) => patchPreview({ lineHeight: v })} />
         <Slider label="不透明度" value={o.opacity} min={0.15} max={1} step={0.01} onChange={(v) => patchPreview({ opacity: v })} />
+        {/* 版面:行距 / 欄寬 / 閱讀線 / 播放倒數(顯示模式的周邊,依 docs/research/display-modes-benchmark.md) */}
+        <div data-settings="display-layout" className="space-y-3">
+          <Slider
+            label="行距"
+            value={o.lineHeight}
+            min={1.2}
+            max={2.4}
+            step={0.1}
+            format={(v) => v.toFixed(1)}
+            onChange={(v) => patchO({ lineHeight: Math.round(v * 10) / 10 })}
+          />
+          <Slider
+            label="欄寬(每行最多幾個字)"
+            value={o.columnChars || COLUMN_CHARS_MAX + 1}
+            min={COLUMN_CHARS_MIN}
+            max={COLUMN_CHARS_MAX + 1}
+            step={1}
+            format={(v) => (v > COLUMN_CHARS_MAX ? '跟著浮層寬度' : `${Math.round(v)} 字`)}
+            onChange={(v) => patchO({ columnChars: v > COLUMN_CHARS_MAX ? 0 : clampColumnChars(v) })}
+          />
+          <div className="text-[11px] text-ink-400" data-settings="chars-per-line">
+            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字(估計,依浮層寬度與字級換算)。
+            欄寬只作用在「連續捲動」;窄一點可以減少視線左右掃動,英文資料常建議每行 5–8 個詞,中文沒有現成的標準,請自己試。
+          </div>
+          <Switch label="閱讀線" hint="只在「連續捲動」顯示一條細線,幫你定位正在唸的那一行;其他三個模式的焦點本來就在畫面中央" checked={o.guideLine} onChange={(v) => patchO({ guideLine: v })} />
+          {o.guideLine && (
+            <>
+              <Slider label="閱讀線位置(距文字區頂端)" value={o.guideLinePos} min={0.15} max={0.6} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patchO({ guideLinePos: clampGuidePos(v) })} />
+              <Slider label="閱讀線粗細" value={o.guideLineWidth} min={1} max={6} step={1} format={(v) => `${v}px`} onChange={(v) => patchO({ guideLineWidth: clampGuideWidth(v) })} />
+            </>
+          )}
+          <Slider
+            label="播放倒數"
+            value={o.playCountdown}
+            min={0}
+            max={5}
+            step={1}
+            format={(v) => (v <= 0 ? '關' : `${v} 秒`)}
+            onChange={(v) => patchO({ playCountdown: clampPlayCountdown(v) })}
+          />
+          <div className="text-[11px] text-ink-400">
+            在浮層按「播放」(從頭開始時)先倒數再開始;暫停後繼續不倒數。錄影前的 3-2-1 剛數完就不會再數一次。
+          </div>
+        </div>
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
         <Switch label="螢幕擷取隱形" hint="開啟後，多數視訊軟體的分享畫面與錄影看不到浮層（各軟體差異見下方說明）" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
         <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">

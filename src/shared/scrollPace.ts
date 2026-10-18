@@ -142,6 +142,8 @@ export interface ScrollLayoutInput {
   fontSize: number
   /** 行高比例(1.7 = 字級的 1.7 倍) */
   lineHeight: number
+  /** 欄寬(每行最多字數);0 或省略 = 跟著浮層寬度 */
+  columnChars?: number
 }
 
 export interface ScrollLayout {
@@ -176,7 +178,10 @@ export function charsPerLine(contentWidthPx: number, fontSizePx: number): number
 export function scrollLayout(input: ScrollLayoutInput): ScrollLayout {
   const fontSize = Number.isFinite(input.fontSize) && input.fontSize > 0 ? input.fontSize : 30
   const ratio = Number.isFinite(input.lineHeight) && input.lineHeight > 0 ? input.lineHeight : 1.7
-  const contentWidthPx = Math.max(1, Math.round(input.width - SCROLL_CONTENT_PADDING_PX))
+  let contentWidthPx = Math.max(1, Math.round(input.width - SCROLL_CONTENT_PADDING_PX))
+  if (input.columnChars && input.columnChars > 0) {
+    contentWidthPx = Math.max(1, Math.min(contentWidthPx, columnMaxWidthPx(input.columnChars, fontSize)))
+  }
   const lineHeightPx = Math.round(fontSize * ratio)
   return { contentWidthPx, lineHeightPx, charsPerLine: charsPerLine(contentWidthPx, fontSize) }
 }
@@ -245,4 +250,55 @@ export function snapPace(charsPerMin: number): number {
 export function stepPace(cur: number, dir: 1 | -1): number {
   const base = Number.isFinite(cur) && cur > 0 ? cur : DEFAULT_PACE_CPM
   return snapPace(base + dir * PACE_STEP_CPM)
+}
+
+/** 欄寬上限(px):每個中文字約 1em(+0.02em 字距,見 ScrollSurface),所以 N 字 ≈ N × 字級 × 1.02。 */
+export function columnMaxWidthPx(columnChars: number, fontSizePx: number): number {
+  return Math.round(columnChars * fontSizePx * 1.02)
+}
+
+export const COLUMN_CHARS_MIN = 12
+export const COLUMN_CHARS_MAX = 40
+export function clampColumnChars(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.min(COLUMN_CHARS_MAX, Math.max(COLUMN_CHARS_MIN, Math.round(n)))
+}
+export function clampGuidePos(n: number): number {
+  if (!Number.isFinite(n)) return 0.33
+  return Math.min(0.6, Math.max(0.15, n))
+}
+export function clampGuideWidth(n: number): number {
+  if (!Number.isFinite(n)) return 2
+  return Math.min(6, Math.max(1, Math.round(n)))
+}
+export function clampPlayCountdown(n: number): number {
+  if (!Number.isFinite(n)) return 0
+  return Math.min(5, Math.max(0, Math.round(n)))
+}
+
+export interface TargetDurationPace {
+  /** 實際採用的語速(字/分,已限制在可調範圍) */
+  pace: number
+  /** 目標時長需要的語速(未限制);超出範圍時與 pace 不同 */
+  needed: number
+  clamped: boolean
+  /** 以 pace 預估要多久(秒)。**估計值**:字數 ÷ 語速,不含停頓、章節切換與使用者手動暫停 */
+  estimatedSec: number
+}
+
+/**
+ * 定時捲動:目標時長 → 語速。
+ * chars = 要唸的字數(不含標題標記與空白);seconds = 目標時長。
+ * 這是估計:實際時間還會受停頓、重讀、章節跳轉影響。
+ */
+export function paceForTargetDuration(chars: number, seconds: number): TargetDurationPace | null {
+  if (!Number.isFinite(chars) || chars <= 0 || !Number.isFinite(seconds) || seconds <= 0) return null
+  const needed = (chars / seconds) * 60
+  const pace = snapPace(clampPace(needed))
+  return { pace, needed: Math.round(needed), clamped: pace !== Math.round(needed) && (needed < MIN_PACE_CPM || needed > MAX_PACE_CPM), estimatedSec: Math.round((chars / pace) * 60) }
+}
+
+/** 計算要唸的字數:去掉「# 標題」行與所有空白。 */
+export function speakableChars(content: string): number {
+  return content.replace(/^\s*#.*$/gm, '').replace(/\s/g, '').length
 }

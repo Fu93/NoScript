@@ -26,6 +26,16 @@ export interface OverlaySettings {
   pillScale: number
   fontSize: number
   lineHeight: number
+  /** 閱讀線(焦點線):只在「連續捲動」顯示;逐句/逐詞/要點本身就把焦點放在畫面中央,不需要。 */
+  guideLine: boolean
+  /** 閱讀線位置,佔浮層文字區高度的比例(0.15–0.6;業界建議在上三分之一) */
+  guideLinePos: number
+  /** 閱讀線粗細 px(1–6) */
+  guideLineWidth: number
+  /** 連續捲動的欄寬(每行最多幾個中文字);0 = 跟著浮層寬度 */
+  columnChars: number
+  /** 浮層按下播放後的倒數秒數(0 = 不倒數,最多 5);錄影前已倒數過則略過,不重複 */
+  playCountdown: number
   /**
    * 連續捲動的**目標語速**(中文字/分)。這是使用者調的那個旋鈕。
    *
@@ -170,6 +180,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     pillScale: 1,
     fontSize: 30,
     lineHeight: 1.7,
+    guideLine: false,
+    guideLinePos: 0.33,
+    guideLineWidth: 2,
+    columnChars: 0,
+    playCountdown: 0,
     paceCpm: DEFAULT_PACE_CPM,
     rate: 1,
     mirror: false,

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { AlignJustify, AudioLines, List, Type } from 'lucide-react'
 import type { AppSettings, OverlayDisplayMode } from '@shared/types'
+import { columnMaxWidthPx } from '@shared/scrollPace'
 import { LENS_BODY_FONT_PX, LENS_CONTEXT_FONT_PX } from '@shared/overlayShapes'
 import { cn } from '../lib/utils'
 import type { FollowChunk } from '../lib/follow'
@@ -192,7 +193,10 @@ export function ScrollSurface({
           fontSize: settings.fontSize,
           lineHeight: settings.lineHeight,
           textShadow: '0 1px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)',
-          letterSpacing: '0.02em'
+          letterSpacing: '0.02em',
+          ...(settings.columnChars > 0
+            ? { maxWidth: columnMaxWidthPx(settings.columnChars, settings.fontSize), marginInline: 'auto' }
+            : {})
         }}
       >
         {followChunks
@@ -576,5 +580,20 @@ export function KaraokeSurface({
         {Math.min(state.karaokeChunkIndex + 1, totalChunks)} / {totalChunks}
       </div>
     </FitColumn>
+  )
+}
+
+/**
+ * 閱讀線:一條細橢圓線(無陰影),只在連續捲動顯示。
+ * pointer-events:none,不影響點擊/拖曳/穿透。
+ */
+export function GuideLine({ pos, width }: { pos: number; width: number }): JSX.Element {
+  return (
+    <div
+      data-guide-line="1"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-6 rounded-full bg-amber-300/70"
+      style={{ top: `${pos * 100}%`, height: width }}
+    />
   )
 }

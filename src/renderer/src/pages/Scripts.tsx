@@ -25,7 +25,7 @@ import type { ScriptOrder } from '../lib/scriptOrder'
 import { estimatePromptLabel, promptPace } from '../lib/promptPace'
 import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
 // 倒數偏好的鍵(單一出處)
-import { REC_COUNTDOWN_OFF_KEY } from '../lib/oneTimeHints'
+import { REC_COUNTDOWN_OFF_KEY, markCountedDown } from '../lib/oneTimeHints'
 
 export default function Scripts({
   onDirtyChange,
@@ -902,6 +902,7 @@ export default function Scripts({
       }
       if (attempt !== countdownAttemptRef.current) return
       setCountdown(null)
+      markCountedDown()
       void beginRecording()
     } finally {
       if (attempt === countdownAttemptRef.current) countdownRunningRef.current = false
