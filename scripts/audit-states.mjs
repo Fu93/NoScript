@@ -375,6 +375,10 @@ async function phaseDialogs(main, tag) {
         mimeType: 'text/markdown',
         buffer: Buffer.from('# 稽核匯入的內容')
       })
+      // 匯入現在會先出「匯入預覽」(階段 2a 起);要按「匯入到編輯器」之後,
+      // 才會輪到「覆蓋目前修改」的確認框 —— 那才是這一段要稽核的對象。
+      await main.locator('[data-import-preview]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+      await main.locator('[data-import-confirm]').click().catch(() => {})
       await sleep(900)
       await inspectDialog(main, label, { cancel: '取消' })
 
@@ -470,13 +474,16 @@ async function phaseToasts(main, tag) {
   await sleep(1300)
   if (await clickBtn(main, 't=新講稿')) {
     await sleep(700)
-    await typeInto(main, '講稿標題', 'x')
-    await sleep(400)
+    // 匯入只有在「內文」被弄髒時才會要求覆蓋確認;光是標題不算。
+    await main.locator('main textarea').first().fill('稽核用的未存內容').catch(() => {})
     await main.locator('input[type=file]').setInputFiles({
       name: '稽核匯入.md',
       mimeType: 'text/markdown',
       buffer: Buffer.from('# 稽核匯入的內容')
     })
+    // 先過「匯入預覽」,才會輪到 ConfirmHost 的覆蓋確認框(見 A1 同名註解)。
+    await main.locator('[data-import-preview]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+    await main.locator('[data-import-confirm]').click().catch(() => {})
     await sleep(900)
     const open = await main.evaluate(() => !!document.querySelector('[role="dialog"]'))
     if (!open) {
@@ -489,7 +496,9 @@ async function phaseToasts(main, tag) {
       // 直接量 backdrop 自己的 z-index。上一版讀的是按鈕的祖父層(拿到 z=auto),
       // 等於沒有比較 —— 「通過」是假通過。
       const z = await main.evaluate(() => {
-        const t = document.querySelector('[role="status"]')
+        // 頁首的「浮層發現提示」也是 role=status(而且排在 DOM 前面),必須排除,
+        // 否則量到的是它的 z-index=auto,toast 被誤判成量不到。
+        const t = document.querySelector('[role="status"]:not([data-overlay-hint])')
         const backdrop = document.querySelector('[data-modal-backdrop]')
         const box = document.querySelector('[role="dialog"]')
         return {

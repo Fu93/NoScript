@@ -23,7 +23,8 @@ for app in "${apps[@]}"; do
   for f in trayTemplate.png "trayTemplate@2x.png" tray-recording.png; do
     if [ -f "$res/$f" ]; then ok "Resources/$f"; else bad "Resources 缺 $f"; fi
   done
-  [ -d "$res/packs" ] && ok "Resources/packs" || bad "Resources 缺 packs"
+  # 不再檢查 Resources/packs:legacy packs 已於「舊資料清理」移出 extraResources(見 legacyCleanup.test.ts),
+  # 打包產物本來就沒有這個目錄;此檢查是遺留的過期斷言。
   bin="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
   archs=$(lipo -archs "$bin" 2>/dev/null || echo "?")
   case "$app" in

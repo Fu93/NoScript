@@ -1,6 +1,6 @@
 {
   "name": "ai-teleprompter",
-  "version": "0.2.0",
+  "version": "0.3.0-beta.1",
   "description": "AI 提詞機 — 提詞浮層 / 語音跟讀 / 錄影提詞",
   "main": "./out/main/index.js",
   "author": "Fu93",

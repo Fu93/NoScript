@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+## [0.3.0-beta.1] - 2026-10-18
+
+> Beta。macOS 版(含「進階擷取排除(私有 API)」Beta 功能)**尚未在實體 Mac 驗證**;倉庫為私有,不公開發佈,安裝檔來自私有 draft Release / CI artifacts。
+
 ### 280×40 的工具列把讀數整條推出可見區(2026-10-17)
 
 **上一則的尾巴**:那一輪量到「在最小展開尺寸 280×40,讀數盒在 x≈502–558,祖先
@@ -577,6 +581,7 @@ App 的契約 —— `windows.ts` 與 `overlayMaterial.test.ts` 本來就有一�
 - **個人校準**：說話基準速度等個人檔案設定，作為教練訊號的比較基準。
 - **打包與安全**：NSIS 安裝包（unicode、可選安裝目錄）、asar 打包、contextIsolation/preload 沙箱、Playwright e2e（真 IPC 鏈路煙霧 + 視覺快照）。
 
-[Unreleased]: https://github.com/Fu93/ai-teleprompter/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Fu93/NoScript/compare/v0.3.0-beta.1...HEAD
+[0.3.0-beta.1]: https://github.com/Fu93/NoScript/compare/v0.2.0...v0.3.0-beta.1
 [0.2.0]: https://github.com/Fu93/ai-teleprompter/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Fu93/ai-teleprompter/releases/tag/v0.1.0
