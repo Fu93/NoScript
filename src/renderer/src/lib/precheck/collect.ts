@@ -45,12 +45,15 @@ export async function collectPrecheckInputs(): Promise<PrecheckInputs> {
     window.api.diskSpace().catch(() => null)
   ])
   const [mic, camera] = await Promise.all([probeMedia('audio'), probeMedia('video')])
+  // Mac Beta 進階擷取排除的狀態(只有 darwin 才問;查不到就當沒有,不影響其他檢查)
+  const macBeta = geo.platform === 'darwin' ? await window.api.macCaptureStatus().catch(() => null) : null
   const key = (settings.stt.localModel in WHISPER_MODELS ? settings.stt.localModel : 'base') as WhisperModelKey
   const model = WHISPER_MODELS[key]
   const cached = settings.stt.engine === 'local' ? await isModelCached(model.id) : null
   return {
     platform: geo.platform,
     captureProtected: settings.overlay.captureProtected,
+    macBeta,
     scriptChars: (payload?.content ?? '').replace(/\s/g, '').length,
     mic,
     camera,

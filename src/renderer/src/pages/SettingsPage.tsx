@@ -43,6 +43,7 @@ import { SETTINGS_SECTIONS } from '../lib/settingsSections'
 import { replayTour } from '../lib/tour'
 import { captureProtectionNote, displayAccelerator, shareTestNote } from '@shared/platform'
 import { rendererPlatform } from '../lib/rendererPlatform'
+import { MAC_CAPTURE_BETA_LABEL, MAC_CAPTURE_BETA_WARNING, describeMacCapture, type MacCaptureStatus } from '@shared/macCapture'
 import {
   ONE_TIME_HINTS_CHANGED_EVENT,
   activeOneTimeHints,
@@ -376,6 +377,12 @@ export default function SettingsPage({
   const keyTimersRef = useRef<Partial<Record<'sttApiKey', ReturnType<typeof setTimeout>>>>({})
   const keyWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const [simBusy, setSimBusy] = useState(false)
+  // Mac Beta 進階擷取排除的最新狀態(只有 darwin 才會查)
+  const [macStatus, setMacStatus] = useState<MacCaptureStatus | null>(null)
+  useEffect(() => {
+    if (rendererPlatform() !== 'darwin') return
+    void window.api.macCaptureStatus().then(setMacStatus).catch(() => undefined)
+  }, [])
   const [simDataUrl, setSimDataUrl] = useState<string | null>(null)
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
   /**
@@ -1194,6 +1201,39 @@ export default function SettingsPage({
         <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">
           {captureProtectionNote(rendererPlatform()).text}
         </p>
+        {rendererPlatform() === 'darwin' && (
+          <div data-mac-capture-beta="1" className="rounded-lg border border-rule px-3 py-2">
+            <Switch
+              label={MAC_CAPTURE_BETA_LABEL}
+              hint={MAC_CAPTURE_BETA_WARNING}
+              checked={o.macPrivateCapture === true}
+              onChange={async (v) => {
+                if (v) {
+                  const ok = await confirmDialog({
+                    title: '開啟 Beta 實驗功能?',
+                    body:
+                      '這會呼叫 macOS 私有(未公開)API,把浮層排除在系統擷取之外。' +
+                      '它尚未在真的 Mac 上驗證,可能在系統更新後失效,也不保證所有錄製軟體都看不到浮層;' +
+                      '它與「螢幕擷取隱形」並存,不取代它。開啟後請務必用你的錄影/分享軟體預錄測試。' +
+                      '呼叫失敗時會自動停用並在此顯示原因,不影響其他功能。',
+                    confirmLabel: '我了解,開啟 Beta'
+                  })
+                  if (!ok) return
+                }
+                try {
+                  setMacStatus(await window.api.macCaptureSetBeta(v))
+                } catch (e) {
+                  toast.error(`Mac Beta 擷取排除設定失敗:${describeError(e)}`)
+                }
+              }}
+            />
+            {macStatus && (
+              <p data-mac-capture-status={macStatus.state} className="mt-1 text-xs opacity-80">
+                狀態:{describeMacCapture(macStatus)}
+              </p>
+            )}
+          </div>
+        )}
         <div>
           <button
             className="btn-outline text-xs"
@@ -1216,6 +1256,11 @@ export default function SettingsPage({
           <div className="mt-1.5 text-[11px] text-ink-400">
             {shareTestNote(rendererPlatform()).intro}
           </div>
+          {rendererPlatform() === 'darwin' && macStatus && macStatus.state !== 'off' && macStatus.state !== 'unsupported' && (
+            <div data-mac-capture-share-note="1" className="mt-1 text-[11px] text-ink-400">
+              Beta 進階擷取排除(未實機驗證):{describeMacCapture(macStatus)}
+            </div>
+          )}
           {simDataUrl && (
             <div className="anim-rise mt-2 overflow-hidden rounded-lg border border-rule">
               <img src={simDataUrl} alt="螢幕擷取模擬" className="w-full" />

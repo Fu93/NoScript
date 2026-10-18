@@ -42,6 +42,22 @@ describe('錄影前自檢:每一項的每個狀態', () => {
     expect(mac.detail).toMatch(/未實機驗證/)
     expect(run({ platform: 'linux' }).capture.status).toBe('warn')
   })
+  it('擷取隱形 × Mac Beta:啟用時顯示狀態,但仍是警告且不宣稱保證;失敗/不可用帶原因;非 Mac 不顯示', () => {
+    const on = run({ platform: 'darwin', macBeta: { state: 'enabled', reason: 'applied' } }).capture
+    expect(on.status).toBe('warn')
+    const text = `${on.detail} ${on.guidance}`
+    expect(text).toMatch(/Beta/)
+    expect(text).toMatch(/未實機驗證/)
+    expect(text).not.toMatch(/保證隱形|一定看不到/)
+    const bad = run({ platform: 'darwin', macBeta: { state: 'failed', reason: 'cg-error', detail: 'CGError 1001' } }).capture
+    expect(bad.status).toBe('warn')
+    expect(bad.guidance).toContain('1001')
+    const na = run({ platform: 'darwin', macBeta: { state: 'unavailable', reason: 'symbol-missing', detail: 'CGSSetWindowCaptureExcludeShape' } }).capture
+    expect(na.guidance).toContain('不可用')
+    const off = run({ platform: 'darwin', macBeta: { state: 'off', reason: 'user-off' } }).capture
+    expect(`${off.detail} ${off.guidance}`).not.toMatch(/Beta/)
+    expect(`${run({ platform: 'win32', macBeta: { state: 'enabled', reason: 'applied' } }).capture.guidance}`).not.toMatch(/Beta/)
+  })
   it('麥克風:denied/not-found=失敗,busy/unknown=警告,都有重新檢查', () => {
     expect(run({ mic: 'denied' }).mic).toMatchObject({ status: 'fail', fix: { id: 'recheck' } })
     expect(run({ mic: 'not-found' }).mic.status).toBe('fail')

@@ -3,6 +3,7 @@
  * 收集快照在 collect.ts(碰 DOM / IPC),這裡不碰任何外部世界。
  */
 import { visualAngleDeg } from '../calibration'
+import { describeMacCapture, type MacCaptureStatus } from '@shared/macCapture'
 
 export type CheckStatus = 'pass' | 'warn' | 'fail' | 'skipped'
 export type FixId =
@@ -49,6 +50,8 @@ export interface Rect {
 export interface PrecheckInputs {
   platform: string
   captureProtected: boolean
+  /** Mac Beta「進階擷取排除」狀態;非 Mac 或查不到為 null/省略 */
+  macBeta?: MacCaptureStatus | null
   scriptChars: number
   mic: MediaState
   camera: MediaState
@@ -102,7 +105,8 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
   } else if (i.platform === 'win32') {
     out.push({ id: 'capture', title: '擷取隱形', status: 'pass', detail: '已啟用(Windows 的視窗擷取排除)。', guidance: 'App 無法替其他錄影軟體驗證;正式錄影前請用你的軟體預錄 10 秒確認畫面裡沒有浮層。' })
   } else if (i.platform === 'darwin') {
-    out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: '已啟用,但 macOS 上的效果有限(未實機驗證)。', guidance: '新版 macOS 的 ScreenCaptureKit 螢幕錄影可能仍會拍到浮層。請務必預錄測試;或改用「錄單一視窗」的方式分享。' })
+    const beta = i.macBeta && i.macBeta.state !== 'off' && i.macBeta.state !== 'unsupported' ? ` 進階擷取排除(私有 API・Beta・未實機驗證):${describeMacCapture(i.macBeta)}` : ''
+    out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: '已啟用,但 macOS 上的效果有限(未實機驗證)。', guidance: `新版 macOS 的 ScreenCaptureKit 螢幕錄影可能仍會拍到浮層。請務必預錄測試;或改用「錄單一視窗」的方式分享。${beta}` })
   } else {
     out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: `此系統(${i.platform})不保證支援擷取隱形。`, guidance: '請預錄測試確認。' })
   }
