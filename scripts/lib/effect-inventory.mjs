@@ -37,6 +37,7 @@
 /** 效果的分類。unverifiable 必須附 category,才分得出「量不到」與「沒去量」。 */
 export const EXEMPT_CATEGORY = {
   NATIVE_DIALOG: '系統原生對話框(headless 點不到)',
+  COVERED_BY_E2E: '由專屬 e2e 規格以真實操作與真實證據覆蓋(稽核不重複量測)',
   MODEL_DOWNLOAD: '需要下載模型(數百 MB、依賴網路)',
   FACE_FIXTURE: '需要有人臉的影像 fixture(合成彩條圖沒有人臉)',
   DESTRUCTIVE_WINDOW: '會終止稽核視窗本身(重載 / 關閉 / 真的寫檔到使用者資料夾)',
@@ -392,6 +393,11 @@ export const CONTROLS = [
   { key: key('settings', 'select', '播放 / 暫停'), step: 'settings', note: '寫進 hotkeys.playPause' },
   { key: key('settings', 'select', '加快語速'), step: 'settings', note: '寫進 hotkeys.speedUp' },
   { key: key('settings', 'select', '減慢語速'), step: 'settings', note: '寫進 hotkeys.speedDown' },
+  { key: key('dashboard', 'button', '開始自檢'), step: 'dashboard', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/precheck-card.spec.ts:真的按下去、9 項逐項出現狀態、複製報告寫進剪貼簿' } },
+  { key: key('scripts', 'button', '匯入講稿'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.NATIVE_DIALOG, reason: '開啟系統檔案選擇器(headless 點不到);各格式的解析、預覽與上限由 e2e/scripts-import-formats.spec.ts 以真實檔案覆蓋' } },
+  { key: idKey('settings', 'replay-tour'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/onboarding-tour.spec.ts:跳過後不再出現、按「重播新手引導」後真的再出現' } },
+  { key: key('overlay', 'button', '«上一章'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/overlay-chapters.spec.ts:跳章後捲動位置與章節徽章真的改變' } },
+  { key: key('overlay', 'button', '»下一章'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/overlay-chapters.spec.ts:跳章後捲動位置與章節徽章真的改變' } },
   { key: key('settings', 'select', '上一章'), step: 'settings', note: '寫進 hotkeys.prevChapter' },
   { key: key('settings', 'select', '下一章'), step: 'settings', note: '寫進 hotkeys.nextChapter' },
   { key: key('settings', 'select', '語言'), step: 'settings', note: '寫進 stt.language' },

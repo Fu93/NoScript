@@ -3142,8 +3142,10 @@ async function importAndExpectConfirmDialog(main, ta, tag) {
       mimeType: 'text/markdown',
       buffer: Buffer.from(imported)
     })
+    // 匯入現在先經過「匯入預覽」,按下確認才會走到覆蓋確認對話框。
+    await main.locator('[data-import-confirm]').click({ timeout: 5000 }).catch(() => {})
     for (let i = 0; i < 20; i++) {
-      const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]')).catch(() => false)
+      const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]') && !document.querySelector('[data-import-preview]')).catch(() => false)
       if (up) return { up: true, typed, imported }
       await sleep(100)
     }
