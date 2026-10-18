@@ -38,7 +38,9 @@ import { useTeleprompterEngine } from './useTeleprompterEngine'
 import { useFollowMode } from './useFollowMode'
 import { MoreMenu } from './MoreMenu'
 import { parseChapters } from '../lib/import/chapters'
-import { chapterTargets, currentChapterByIndex, stepChapter } from '../lib/teleprompter/chapterNav'
+import { chapterTargets, stepChapter } from '../lib/teleprompter/chapterNav'
+import { locateChapter } from '../lib/teleprompter/chapterPosition'
+import { overlayHotkeyLabels } from '../lib/overlayHotkeyLabels'
 import { topForCharOffset } from '../lib/teleprompter/domOffsets'
 import type { MoreMenuItem } from './MoreMenu'
 import { LENS_SIZE, useMorph } from './useMorph'
@@ -160,12 +162,12 @@ export default function OverlayApp(): JSX.Element {
    * (見 scripts/lib/effect-inventory.mjs),所以把捷徑放進括號裡不會讓
    * 效果稽核的登記表對不上。
    */
-  const playKey = (settings?.hotkeys.playPause ?? 'Alt+K').replaceAll('Control', 'Ctrl')
-  const speedUpKey = (settings?.hotkeys.speedUp ?? 'Alt+Up').replaceAll('Control', 'Ctrl')
-  const nextChapterKey = (settings?.hotkeys.nextChapter ?? 'Alt+Right').replaceAll('Control', 'Ctrl')
-  const prevChapterKey = (settings?.hotkeys.prevChapter ?? 'Alt+Left').replaceAll('Control', 'Ctrl')
-  const speedDownKey = (settings?.hotkeys.speedDown ?? 'Alt+Down').replaceAll('Control', 'Ctrl')
-  const toggleKey = settings?.hotkeys.toggleOverlay
+  const hotkeyLabels = overlayHotkeyLabels(settings?.hotkeys)
+  const playKey = hotkeyLabels.play
+  const speedUpKey = hotkeyLabels.speedUp
+  const nextChapterKey = hotkeyLabels.nextChapter
+  const prevChapterKey = hotkeyLabels.prevChapter
+  const speedDownKey = hotkeyLabels.speedDown
   /**
    * 「哪幾顆熱鍵根本沒有註冊成功」(main 的 globalShortcut.register 回 false 的那些)。
    *
@@ -180,7 +182,7 @@ export default function OverlayApp(): JSX.Element {
    */
   useEffect(() => watchHotkeyConflicts(), [settings?.hotkeys])
   const hotkeyConflicts = useHotkeyConflicts()
-  const toggleHint = toggleKey ? `${toggleKey.replaceAll('Control', 'Ctrl')} 可再開` : '於設定頁設定熱鍵後可再開'
+  const toggleHint = hotkeyLabels.toggleHint
   /**
    * 穿透的兩顆逃生熱鍵。
    *
@@ -271,22 +273,15 @@ export default function OverlayApp(): JSX.Element {
     const tops = chapters.map((c) => topForCharOffset(el, c.offset))
     return tops.every((t): t is number => t !== null) ? tops : null
   }
-  const currentChapter = ((): { index: number; atStart: boolean } => {
-    if (chapters.length === 0) return { index: -1, atStart: true }
-    if (engineMode === 'scroll') {
-      const tops = chapterScrollTops()
-      const y = scrollRef.current?.scrollTop ?? 0
-      if (!tops) return { index: -1, atStart: true }
-      const i = currentChapterByIndex(tops.map((t) => Math.floor(t)), Math.floor(y) + 8)
-      return { index: i, atStart: i < 0 || y - tops[i] < 24 }
-    }
-    const starts = chapterIdx.map((t) =>
-      engineMode === 'phrase' ? t.sentence : engineMode === 'karaoke' ? t.karaokeChunk : t.bullet
-    )
-    const cur = engineMode === 'phrase' ? state?.sentenceIndex ?? 0 : engineMode === 'karaoke' ? state?.karaokeChunkIndex ?? 0 : state?.bulletIndex ?? 0
-    const i = currentChapterByIndex(starts, cur)
-    return { index: i, atStart: i < 0 || starts[i] === cur }
-  })()
+  // 判斷本體在 lib/teleprompter/chapterPosition(純函式、有單元測試);DOM 量測留在這裡
+  const currentChapter = locateChapter({
+    mode: engineMode,
+    chapterCount: chapters.length,
+    scrollTops: engineMode === 'scroll' ? chapterScrollTops() : null,
+    scrollTop: scrollRef.current?.scrollTop ?? 0,
+    targets: chapterIdx,
+    state: state ?? null
+  })
   const jumpChapter = (dir: 1 | -1): void => {
     if (chapters.length === 0) return
     const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)

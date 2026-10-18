@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpringAnimator, SPRING_PRESETS } from '../lib/spring'
+import { pickExpandedForCompact, pickExpandedForLens, planExitLens } from '../lib/morphPlan'
 import type { AppSettings } from '@shared/types'
 import { clampPillScale, LENS_SIZE, PILL_SIZE, pillRadiusOf, pillSizeOf } from '@shared/overlayShapes'
 
@@ -223,9 +224,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
     (o: AppSettings['overlay']): void => {
       // 原始展開尺寸:從「最後定案的展開尺寸」取;直接從貼鏡進來時用 lensPrevSize,
       // 都沒有才用設定值(morph 途中 o.width/height 尚未定案,不可用)
-      const prevLens = lensPrevSize.current
-      const fromLens = prevLens && prevLens.w !== null && prevLens.h !== null ? { w: prevLens.w, h: prevLens.h } : null
-      const expanded = settledSizeRef.current ?? fromLens ?? { w: o.width, h: o.height }
+      const expanded = pickExpandedForCompact(settledSizeRef.current, lensPrevSize.current, o)
       expandedSize.current = expanded
       // 藥丸要多大由設定的 pillScale 決定(0.8×–1.3×),不是常數 —— 見 overlayShapes.ts
       const pill = pillSizeOf(o.pillScale)
@@ -243,10 +242,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
 
   const enterLens = useCallback(
     (o: AppSettings['overlay']): void => {
-      const expanded =
-        settledSizeRef.current ??
-        (o.compact ? expandedSize.current : null) ??
-        { w: o.width, h: o.height }
+      const expanded = pickExpandedForLens(settledSizeRef.current, expandedSize.current, o)
       lensPrevSize.current = expanded
       void patchOverlay({ lensMode: true, compact: false })
       morphSize(LENS_SIZE.w, LENS_SIZE.h, false, expanded, false, o.compact, o.pillScale)
@@ -259,15 +255,15 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
   )
 
   const exitLens = useCallback((): void => {
-    const prev = lensPrevSize.current
-    // prev.w === null 表示進貼鏡前本來就是藥丸:還原回藥丸而非強制展開
-    const size = prev && prev.w !== null && prev.h !== null ? { w: prev.w, h: prev.h } : null
-    if (!size) {
+    // 進貼鏡前本來就是藥丸 → 還原回藥丸而非強制展開(決策在 lib/morphPlan)
+    const plan = planExitLens(lensPrevSize.current)
+    if (plan.kind === 'pill') {
       const pill = pillSizeOf(pillScaleRef.current)
       void patchOverlay({ lensMode: false, compact: true })
       morphSize(pill.w, pill.h, true, { w: 720, h: 260 }, true, false)
       return
     }
+    const size = plan.size
     void patchOverlay({ lensMode: false })
     morphSize(size.w, size.h, true, size, false, false)
   }, [patchOverlay, morphSize])

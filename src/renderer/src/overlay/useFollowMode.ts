@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '@shared/types'
-import {
-  locateSpeech,
-  buildChunks,
-  chunkAtPosition,
-  followScrollTarget,
-  normalizeForMatch,
-  type FollowChunk
-} from '../lib/follow'
+import { buildChunks, followScrollTarget, normalizeForMatch, type FollowChunk } from '../lib/follow'
 import { AudioSegmenter } from '../lib/audio/segmenter'
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
 import { createModelProgressTracker } from '../lib/audio/modelProgress'
 import { debugLog } from '../lib/debug'
+import { canStartFollow, clampFollowOffset, evaluateFollowTranscript, nextToggleAction } from '../lib/followSession'
 import { FOLLOW_MIN_SILENCE_MS, transcribeFailureMessage } from '../lib/followNotice'
 import type { TeleprompterControls } from './useTeleprompterEngine'
 
@@ -159,15 +153,11 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
   const handleFollowTranscript = useCallback(
     (text: string): void => {
       const f = followRef.current
-      const spoken = normalizeForMatch(text)
-      if (spoken.length < 4) return
-      // 兩段式 + 單調前進(見 lib/follow.ts locateSpeech):近處命中只會前進;
-      // 近處失敗才在全稿找「重唸/跳段」,且要求更長、更相似,避免雜訊讓稿子亂跳。
-      const hit = locateSpeech(f.norm, spoken, f.pos)
+      // 兩段式 + 單調前進(見 lib/follow.ts locateSpeech;判斷本體在 lib/followSession 以便單元測試)
+      const hit = evaluateFollowTranscript(f, text)
       if (hit) {
-        const end = hit.pos
-        f.pos = end
-        const idx = chunkAtPosition(f.chunks, Math.max(0, end - 1))
+        f.pos = hit.pos
+        const idx = hit.chunkIndex
         setActiveChunk(idx)
         scrollToChunk(idx)
         setLastHeard(text.slice(0, 60))
@@ -181,13 +171,13 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
   const adjustFollowOffset = useCallback(
     (deltaY: number): void => {
       if (followStatus !== 'listening') return
-      followOffsetRef.current = Math.max(-3000, Math.min(3000, followOffsetRef.current + deltaY))
+      followOffsetRef.current = clampFollowOffset(followOffsetRef.current, deltaY)
     },
     [followStatus]
   )
 
   const startFollow = useCallback(async (): Promise<void> => {
-    if (!settings || followStatusRef.current === 'loading' || followStatusRef.current === 'listening') return
+    if (!settings || !canStartFollow(followStatusRef.current)) return
     const attempt = ++startAttemptRef.current
     const isCurrentAttempt = (): boolean => attempt === startAttemptRef.current
     // 跟讀時暫停自動捲動,讓位給語音對齊
@@ -310,7 +300,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
   }, [])
 
   const toggleFollow = useCallback((): void => {
-    if (followStatus === 'idle' || followStatus === 'error') {
+    if (nextToggleAction(followStatus) === 'start') {
       void startFollow()
     } else {
       stopFollow()

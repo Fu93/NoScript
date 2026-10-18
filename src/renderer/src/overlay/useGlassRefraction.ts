@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDisplacementMap, ensureGlassFilter } from '../lib/glassRefraction'
+import { glassBezel, glassDisp } from '../lib/glassGeometry'
 import { OVERLAY_RADIUS_PX, PILL_BASE, pillRadiusOf } from '@shared/overlayShapes'
 
 export interface UseGlassRefractionResult {
@@ -63,8 +64,8 @@ export function useGlassRefraction(
     //     scripts/audit-glass-edge.mjs 的註解)。
     //  4. 量測改成沿邊界法線取樣後,真正的邊緣行為是:純白桌布下
     //     邊緣比內部還暗(17.6 / 37.9),完全沒有白邊。
-    const bezel = Math.max(6, Math.min(22, Math.round(radius * 0.55)))
-    const disp = Math.max(3, Math.round(bezel * 0.8))
+    const bezel = glassBezel(radius)
+    const disp = glassDisp(bezel)
     const map = buildDisplacementMap(w, h, radius, bezel, disp)
     ensureGlassFilter('liquid-glass', map, 2.5)
     setWinSize({ w, h })
