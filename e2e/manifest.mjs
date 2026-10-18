@@ -141,6 +141,8 @@ export const BLOCKING_SPECS = [
   'overlay-recenter.spec.ts',
   // 首次啟動的浮層入口提示:出現、可關、不再出現
   'overlay-discovery-hint.spec.ts',
+  // 設定頁調字級/不透明度:隱藏的浮層短暫顯示當預覽
+  'settings-live-preview.spec.ts',
   'visual.spec.ts'
 ]
 

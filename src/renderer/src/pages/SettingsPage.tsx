@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { createOverlayPreview } from '../lib/overlayPreview'
 import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { useSettings } from '../lib/store'
 import { describeError } from '../lib/describeError'
@@ -883,6 +884,26 @@ export default function SettingsPage({
     update({ overlay: patch })
 
   /**
+   * 即時預覽(B4 最小版,限制見 lib/overlayPreview.ts):調字級/不透明度/行距時,
+   * 浮層若隱藏就短暫顯示,停手後自動隱藏;離開設定頁立即收回。
+   */
+  const previewRef = useRef<ReturnType<typeof createOverlayPreview> | null>(null)
+  if (!previewRef.current) {
+    previewRef.current = createOverlayPreview({
+      isVisible: () => window.api.overlayIsVisible(),
+      show: () => window.api.overlayToggle(),
+      hide: () => window.api.overlayHide()
+    })
+  }
+  useEffect(() => {
+    const pv = previewRef.current
+    return () => void pv?.dispose()
+  }, [])
+  const patchPreview = (patch: Partial<AppSettings['overlay']>): Promise<void> => {
+    void previewRef.current?.ping().catch(() => undefined)
+    return patchO(patch)
+  }
+  /**
    * **逃生熱鍵:穿透這一顆開關的退路。**
    *
    * 為什麼要從衝突名單裡扣一遍(而不是直接讀設定值):熱鍵「設定裡有值」與「按下去真的
@@ -1113,7 +1134,7 @@ export default function SettingsPage({
           拇指 36 / 讀數 35)。改 `step=1` 讓每一個整數都到得了 —— 比把量到的
           35 改成 36 誠實(浮層的 A± 每次 ±2,也一樣落在這條格線上)。
         */}
-        <Slider label="字體大小" value={o.fontSize} min={16} max={72} step={1} unit="px" onChange={(v) => patchO({ fontSize: v })} />
+        <Slider label="字體大小" value={o.fontSize} min={16} max={72} step={1} unit="px" onChange={(v) => patchPreview({ fontSize: v })} />
         {/*
           滑桿調的是**語速(字/分)**,不是 px/s。
 
@@ -1153,8 +1174,8 @@ export default function SettingsPage({
           hint="只在「逐句短語」「逐詞高亮」與貼鏡模式有效（1× ＝ 你的個人語速，未校準時以 120 WPM 為基準）。連續捲動是固定節奏、重點要點是手動翻頁。"
           onChange={(v) => patchO({ rate: Math.round(v * 10) / 10 })}
         />
-        <Slider label="行距" value={o.lineHeight} min={1.1} max={2.4} step={0.1} onChange={(v) => patchO({ lineHeight: v })} />
-        <Slider label="不透明度" value={o.opacity} min={0.15} max={1} step={0.01} onChange={(v) => patchO({ opacity: v })} />
+        <Slider label="行距" value={o.lineHeight} min={1.1} max={2.4} step={0.1} onChange={(v) => patchPreview({ lineHeight: v })} />
+        <Slider label="不透明度" value={o.opacity} min={0.15} max={1} step={0.01} onChange={(v) => patchPreview({ opacity: v })} />
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
         <Switch
           label="玻璃折射"
