@@ -39,11 +39,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # 單元測試兩個平台都跑。macOS 這一步尚未驗證過,先不擋 merge(continue-on-error),
-      # 轉綠之後請移除這一行讓它成為閘門。
+      # 單元測試(vitest,純 Node)兩個平台都是**閘門**:不依賴 GUI,macOS runner 上能跑。
+      # 它們不證明任何 Mac 專屬功能(擷取隱形、TCC 授權、熱鍵)——那些要真機,
+      # 見 docs/MAC_VERIFICATION_CHECKLIST.md。若 macOS 這一步紅了,代表有測試假設了 Windows 路徑/行為,
+      # 應修測試,而不是再把它降成 continue-on-error。
       - name: Unit tests
         run: npm test
-        continue-on-error: ${{ matrix.os == 'macos-latest' }}
 
       - name: Detect signing secrets
         id: sign
@@ -101,6 +102,22 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      # macOS 打包後的**靜態**驗證(閘門):Info.plist 用途說明、圖示、Template 匣圖示、架構、
+      # (已簽章時)hardened runtime 與 entitlements。不需要 GUI 或授權。
+      - name: Verify macOS bundle (static, gate)
+        if: matrix.os == 'macos-latest'
+        run: bash scripts/verify-mac-bundle.sh
+
+      # 啟動冒煙(advisory):需要 GUI 工作階段,我們從未在 macOS runner 上跑過它,所以先不擋 merge。
+      # 它只驗 App 能啟動/有視窗/日誌無 ERROR;麥克風、相機、螢幕錄製的 TCC 對話框在 CI 上無法回答,不驗。
+      # 連續幾次綠燈之後,請移除 continue-on-error 讓它成為閘門。
+      - name: Smoke launch macOS arm64 app (advisory)
+        if: matrix.os == 'macos-latest'
+        continue-on-error: true
+        run: |
+          app=$(ls -d dist/mac-arm64/*.app | head -n1)
+          node scripts/smoke-unpacked.mjs "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
@@ -110,3 +127,18 @@ jobs:
             dist/latest*.yml
           if-no-files-found: error
           retention-days: 14
+
+  # Intel mac 上的型別檢查與單元測試(閘門)。macos-latest 是 arm64;Intel 用 macos-15-intel。
+  # 只驗純 Node 的部分;x64 的 dmg 由上面 macos-latest 以 --x64 交叉打包(其可啟動性未驗證)。
+  unit-macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

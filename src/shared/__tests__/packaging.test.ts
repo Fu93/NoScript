@@ -71,6 +71,19 @@ describe('CI 工作流', () => {
     expect(wf).toContain('actions/upload-artifact')
     expect(wf).toContain('npm test')
   })
+  it('單元測試是兩個平台的閘門:Unit tests 步驟沒有 continue-on-error', () => {
+    expect(wf).not.toMatch(/name: Unit tests\n\s+run: npm test\n\s+continue-on-error/)
+    expect(wf).toContain('unit-macos-intel')
+  })
+  it('macOS 有靜態 bundle 驗證閘門;GUI 啟動冒煙維持 advisory', () => {
+    expect(wf).toMatch(/Verify macOS bundle[\s\S]*?bash scripts\/verify-mac-bundle\.sh/)
+    expect(wf).toMatch(/Smoke launch macOS[^\n]*\n\s+if:[^\n]*\n\s+continue-on-error: true/)
+  })
+  it('真機清單與相容性矩陣文件存在', () => {
+    expect(read('docs/MAC_VERIFICATION_CHECKLIST.md')).toContain('預期')
+    expect(read('docs/CAPTURE_COMPATIBILITY.md')).toContain('未驗證')
+    expect(read('docs/research/polish-best-practices.md')).toContain('https://')
+  })
   it('簽章與公證用 secrets 佔位,未設定時跳過並註明', () => {
     for (const s of ['CSC_LINK', 'APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD']) {
       expect(wf).toContain(s)

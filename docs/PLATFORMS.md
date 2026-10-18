@@ -44,7 +44,23 @@ app 對浮層呼叫 Electron 的 `BrowserWindow.setContentProtection(true)`:
 - `hardenedRuntime: true`、`entitlements` / `entitlementsInherit` 指向 `build/entitlements.mac*.plist`(JIT、unsigned executable memory、麥克風、相機、disable-library-validation)。
 - `extendInfo` 寫入 `NSMicrophoneUsageDescription`、`NSCameraUsageDescription`。
 - **螢幕錄製權限**:app 本體不錄螢幕。唯一碰到的是「分享前測試」用 `desktopCapturer` 抓主螢幕縮圖——macOS 會因此要求「螢幕錄製」授權,未授權時只會抓到桌布。這一項不需要 Info.plist 說明,授權在「系統設定 → 隱私權與安全性 → 螢幕錄製」。**未實機驗證**。
-- 圖示:`resources/icon.png` 是由 256px 的 `icon.ico` 放大到 1024px 的**佔位圖**,正式發行前請換成真正的 1024px 原稿。
+- 圖示:`build/icon.icns`(16–1024 全尺寸,每個尺寸自向量渲染、含 HIG 留白)、`resources/icon.ico`(9 尺寸)、1024 PNG、macOS Template 匣圖示(`trayTemplate.png` + `@2x`),全由 `scripts/make-icons.mjs` 自 SVG 母稿產生(規格與來源見 [research/polish-best-practices.md](research/polish-best-practices.md))。這是程式重繪的品牌圖,非設計師稿。
+
+## CI 在 macOS 上驗證什麼
+
+| 檢查 | 性質 | 說明 |
+|---|---|---|
+| 型別檢查、單元測試(arm64 `macos-latest` 與 Intel `macos-15-intel`) | **閘門** | 純 Node,不需要 GUI |
+| dmg 打包(arm64 + x64) | **閘門** | 打包失敗即紅 |
+| `scripts/verify-mac-bundle.sh` | **閘門** | 靜態檢查 .app:Info.plist 用途說明、icns、Template 匣圖示、架構;已簽章時另查 hardened runtime 與 entitlements |
+| 啟動冒煙 `scripts/smoke-unpacked.mjs` | advisory(`continue-on-error`) | 需要 GUI 工作階段,我們從未在 macOS runner 上跑過;連續綠燈後再升為閘門 |
+| 麥克風/相機/螢幕錄製授權、擷取隱形、熱鍵、Space/全螢幕行為 | **CI 無法驗證** | TCC 對話框無人可按;請照 [MAC_VERIFICATION_CHECKLIST.md](MAC_VERIFICATION_CHECKLIST.md) 在真機驗 |
+
+以上全部**不等於**「Mac 功能已驗證」;只代表包裝內容正確、純邏輯測試在 macOS 上也過。
+
+## 擷取隱形相容性
+
+見 [CAPTURE_COMPATIBILITY.md](CAPTURE_COMPATIBILITY.md)(只寫有來源的結論,其餘標未驗證)。
 
 ## 簽章與公證(CI)
 
