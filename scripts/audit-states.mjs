@@ -369,7 +369,6 @@ async function phaseDialogs(main, tag) {
     if (!(await ta.isVisible().catch(() => false))) {
       report.unreached(label, '沒有編輯器可以弄髒')
     } else {
-      await ta.fill(typed)
       await main.locator('input[type=file]').setInputFiles({
         name: '稽核匯入.md',
         mimeType: 'text/markdown',
@@ -378,6 +377,9 @@ async function phaseDialogs(main, tag) {
       // 匯入現在會先出「匯入預覽」(階段 2a 起);要按「匯入到編輯器」之後,
       // 才會輪到「覆蓋目前修改」的確認框 —— 那才是這一段要稽核的對象。
       await main.locator('[data-import-preview]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+      // 先開預覽、最後才弄髒編輯器再按確認:自動存檔有延遲,負載重的 runner 上若先弄髒,
+      // 預覽出現前就被存成乾淨,覆蓋確認框便不會出現(曾在 CI 誤報 state-unreached)。
+      await ta.fill(typed)
       await main.locator('[data-import-confirm]').click().catch(() => {})
       await sleep(900)
       await inspectDialog(main, label, { cancel: '取消' })
@@ -475,7 +477,6 @@ async function phaseToasts(main, tag) {
   if (await clickBtn(main, 't=新講稿')) {
     await sleep(700)
     // 匯入只有在「內文」被弄髒時才會要求覆蓋確認;光是標題不算。
-    await main.locator('main textarea').first().fill('稽核用的未存內容').catch(() => {})
     await main.locator('input[type=file]').setInputFiles({
       name: '稽核匯入.md',
       mimeType: 'text/markdown',
@@ -483,6 +484,9 @@ async function phaseToasts(main, tag) {
     })
     // 先過「匯入預覽」,才會輪到 ConfirmHost 的覆蓋確認框(見 A1 同名註解)。
     await main.locator('[data-import-preview]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+    // 先開預覽、最後才弄髒編輯器再按確認:自動存檔有延遲,負載重的 runner 上若先弄髒,
+    // 預覽出現前就被存成乾淨,覆蓋確認框便不會出現(曾在 CI 誤報 state-unreached)。
+    await main.locator('main textarea').first().fill('稽核用的未存內容').catch(() => {})
     await main.locator('[data-import-confirm]').click().catch(() => {})
     await sleep(900)
     const open = await main.evaluate(() => !!document.querySelector('[role="dialog"]'))
