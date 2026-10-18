@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+import { zipSync, strToU8 } from 'fflate'
+import { decodeText } from '../encoding'
+import { stripSubtitles } from '../subtitles'
+import { htmlToText, rtfToText } from '../markup'
+import { docxToText, pptxToText } from '../ooxml'
+import { applySplitMode, chapterIndexAt, detectSplitMode, parseChapters, splitByBlankLines } from '../chapters'
+import { buildImportPreview, formatFromName, ImportError } from '../index'
+import { MAX_ZIP_ENTRIES } from '../limits'
+
+/** 以 TextDecoder 反推出「字 → 位元組」,就能在測試裡產生真正的 Big5 / GBK 檔 */
+function encoder(label: 'big5' | 'gbk'): (s: string) => Uint8Array {
+  const map = new Map<string, number[]>()
+  const dec = new TextDecoder(label)
+  const lead0 = label === 'big5' ? 0xa1 : 0x81
+  for (let a = lead0; a <= 0xfe; a++)
+    for (let b = 0x40; b <= 0xfe; b++) {
+      if (b === 0x7f) continue
+      const ch = dec.decode(new Uint8Array([a, b]))
+      if (ch.length === 1 && ch !== '\uFFFD' && !map.has(ch)) map.set(ch, [a, b])
+    }
+  return (s) => {
+    const out: number[] = []
+    for (const ch of s) {
+      if (ch.charCodeAt(0) < 0x80) out.push(ch.charCodeAt(0))
+      else out.push(...(map.get(ch) ?? [0x3f]))
+    }
+    return new Uint8Array(out)
+  }
+}
+const SAMPLE_TW = '大家好，今天要跟各位介紹我們的新產品。這個產品可以幫助你在會議中更有自信，也可以讓整個團隊的工作變得更簡單。'
+const SAMPLE_CN = '大家好，今天要跟各位介绍我们的新产品。这个产品可以帮助你在会议中更有自信，也可以让整个团队的工作变得更简单。'
+
+describe('編碼偵測', () => {
+  it('UTF-8 / BOM / UTF-16', () => {
+    expect(decodeText(new TextEncoder().encode(SAMPLE_TW)).encoding).toBe('utf-8')
+    const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('你好')])
+    expect(decodeText(bom)).toEqual({ text: '你好', encoding: 'utf-8-bom' })
+    const u16 = new Uint8Array([0xff, 0xfe, 0x60, 0x4f, 0x7d, 0x59])
+    expect(decodeText(u16)).toEqual({ text: '你好', encoding: 'utf-16le' })
+  })
+  it('Big5 繁體檔', () => {
+    const r = decodeText(encoder('big5')(SAMPLE_TW))
+    expect(r.encoding).toBe('big5')
+    expect(r.text).toBe(SAMPLE_TW)
+  })
+  it('GBK 簡體檔', () => {
+    const r = decodeText(encoder('gbk')(SAMPLE_CN))
+    expect(r.encoding).toBe('gbk')
+    expect(r.text).toBe(SAMPLE_CN)
+  })
+})
+
+describe('字幕去時間碼', () => {
+  it('srt', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:03,000\n大家好\n\n2\n00:00:03,500 --> 00:00:05,000\n<i>歡迎</i>收看\n第二行\n'
+    expect(stripSubtitles(srt)).toBe('大家好\n歡迎收看\n第二行')
+  })
+  it('vtt(含 WEBVTT 標頭、NOTE、cue 識別碼、樣式標籤)', () => {
+    const vtt = 'WEBVTT\n\nNOTE 這是註解\n還是註解\n\nintro\n00:01.000 --> 00:03.000 align:start\n<c.yellow>大家好</c>\n\n00:00:04.000 --> 00:00:06.000\n<00:00:04.500>第二句\n'
+    expect(stripSubtitles(vtt)).toBe('大家好\n第二句')
+  })
+})
+
+describe('html / rtf', () => {
+  it('html:標題成 # 章節、去 script/style、解實體', () => {
+    const t = htmlToText('<html><head><title>x</title><style>p{}</style></head><body><h1>開場</h1><p>你好&amp;歡迎&#33;</p><script>alert(1)</script><h2>第二部分</h2><p>內容<br>換行</p></body></html>')
+    expect(t).toBe('# 開場\n\n你好&歡迎!\n\n# 第二部分\n\n內容\n換行')
+  })
+  it('rtf:段落、Unicode 與 Big5 位元組', () => {
+    const rtf = '{\\rtf1\\ansi\\ansicpg950{\\fonttbl{\\f0 Arial;}}\\f0 Hello\\par \\u20320?\\u22909?\\par \\\'a7\\\'41\\\'a6\\\'6e}'
+    expect(rtfToText(rtf)).toBe('Hello\n你好\n你好')
+  })
+})
+
+function makeDocx(body: string): Uint8Array {
+  return zipSync({ 'word/document.xml': strToU8(`<w:document><w:body>${body}</w:body></w:document>`) })
+}
+
+describe('docx / pptx', () => {
+  it('docx:標題樣式變 # 章節,一般段落保留,實體解碼', () => {
+    const d = makeDocx(
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一章</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t xml:space="preserve">大家好 &amp; 歡迎</w:t></w:r><w:r><w:tab/><w:t>你</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>小節</w:t></w:r></w:p>'
+    )
+    expect(docxToText(d)).toBe('# 第一章\n大家好 & 歡迎\t你\n## 小節')
+  })
+  it('pptx:每張投影片一章;有備忘稿用備忘稿,沒有用投影片文字;頁碼欄位不入稿', () => {
+    const slide = (n: string[]): string =>
+      `<p:sld>${n.map((t) => `<a:p><a:r><a:t>${t}</a:t></a:r></a:p>`).join('')}</p:sld>`
+    const notes = (t: string): string =>
+      `<p:notes><p:sp><p:nvSpPr><p:nvPr><p:ph type="sldNum"/></p:nvPr></p:nvSpPr><a:p><a:fld type="slidenum"><a:t>1</a:t></a:fld></a:p></p:sp><p:sp><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:sp></p:notes>`
+    const z = zipSync({
+      'ppt/slides/slide2.xml': strToU8(slide(['市場分析', '要點 A'])),
+      'ppt/slides/slide1.xml': strToU8(slide(['開場', '副標'])),
+      'ppt/notesSlides/notesSlide1.xml': strToU8(notes('這是第一張的講稿'))
+    })
+    const r = pptxToText(z)
+    expect(r.slides).toBe(2)
+    expect(r.slidesWithNotes).toBe(1)
+    expect(r.text).toBe('# 開場\n這是第一張的講稿\n\n# 市場分析\n要點 A')
+  })
+  it('壞掉的 zip → corrupt', () => {
+    expect(() => docxToText(new Uint8Array([1, 2, 3, 4, 5]))).toThrowError(ImportError)
+  })
+  it('zip 炸彈:單項解壓後超過 20MB 被擋(宣告大小,不真的解壓)', () => {
+    const big = new Uint8Array(30 * 1024 * 1024)
+    const z = zipSync({ 'word/document.xml': big }, { level: 9 })
+    expect(z.length).toBeLessThan(200_000)
+    try {
+      docxToText(z)
+      throw new Error('should throw')
+    } catch (e) {
+      expect(e).toBeInstanceOf(ImportError)
+      expect((e as ImportError).code).toBe('zip-bomb')
+    }
+  })
+  it('zip 炸彈:塞一堆不需要的巨大項目也算進總量', () => {
+    const files: Record<string, Uint8Array> = { 'word/document.xml': strToU8('<w:p><w:r><w:t>x</w:t></w:r></w:p>') }
+    for (let i = 0; i < 4; i++) files[`media/b${i}.bin`] = new Uint8Array(19 * 1024 * 1024)
+    const z = zipSync(files, { level: 9 })
+    expect(() => docxToText(z)).toThrowError(/壓縮結構異常/)
+  })
+  it(`zip 項目數超過 ${MAX_ZIP_ENTRIES} 被擋`, () => {
+    const files: Record<string, Uint8Array> = { 'word/document.xml': strToU8('<w:p/>') }
+    for (let i = 0; i <= MAX_ZIP_ENTRIES; i++) files[`f/${i}`] = new Uint8Array(1)
+    expect(() => docxToText(zipSync(files))).toThrowError(ImportError)
+  })
+})
+
+describe('章節', () => {
+  const md = '前言\n\n# 開場\n內容一\n## 重點\n內容二\n#沒有空白不算\n# 結尾\n再見'
+  it('parseChapters 只認 # 到 ### 且標題後要有空白', () => {
+    const c = parseChapters(md)
+    expect(c.map((x) => x.title)).toEqual(['開場', '重點', '結尾'])
+    expect(md.slice(c[0].offset, c[0].offset + 4)).toBe('# 開場')
+  })
+  it('chapterIndexAt', () => {
+    const c = parseChapters(md)
+    expect(chapterIndexAt(c, 0)).toBe(-1)
+    expect(chapterIndexAt(c, c[1].offset + 2)).toBe(1)
+    expect(chapterIndexAt(c, 9999)).toBe(2)
+  })
+  it('依空行切章:每塊前面加 # 第 N 段;只有一塊不動;已有標題不動', () => {
+    expect(splitByBlankLines('甲\n\n\n乙\n丙\n\n丁')).toBe('# 第 1 段\n甲\n\n# 第 2 段\n乙\n丙\n\n# 第 3 段\n丁')
+    expect(splitByBlankLines('只有一塊\n沒有空行')).toBe('只有一塊\n沒有空行')
+    expect(applySplitMode(md, 'blank-lines')).toBe(md)
+    expect(detectSplitMode(md)).toBe('headings')
+    expect(detectSplitMode('沒有標題')).toBe('none')
+  })
+})
+
+describe('buildImportPreview', () => {
+  it('副檔名對應', () => {
+    expect(formatFromName('a.DOCX')).toBe('docx')
+    expect(formatFromName('a.htm')).toBe('html')
+    expect(formatFromName('a.exe')).toBeNull()
+  })
+  it('srt 預覽:去時間碼、無警告;Big5 txt 有編碼警告', async () => {
+    const srt = await buildImportPreview('a.srt', new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n你好\n'))
+    expect(srt.text).toBe('你好')
+    expect(srt.warnings).toEqual([])
+    const big5 = await buildImportPreview('b.txt', encoder('big5')(SAMPLE_TW))
+    expect(big5.encoding).toBe('big5')
+    expect(big5.warnings[0]).toMatch(/Big5/)
+  })
+  it('空內容 / 過大 / 非 PDF', async () => {
+    await expect(buildImportPreview('a.txt', new TextEncoder().encode('  \n '))).rejects.toMatchObject({ code: 'empty' })
+    await expect(buildImportPreview('a.txt', new Uint8Array(3 * 1024 * 1024))).rejects.toMatchObject({ code: 'too-large' })
+    await expect(buildImportPreview('a.pdf', new Uint8Array(30 * 1024 * 1024))).rejects.toMatchObject({ code: 'too-large' })
+    await expect(buildImportPreview('a.pdf', new TextEncoder().encode('not a pdf at all'))).rejects.toMatchObject({ code: 'corrupt' })
+    await expect(buildImportPreview('a.exe', new Uint8Array(4))).rejects.toMatchObject({ code: 'unsupported' })
+  })
+})

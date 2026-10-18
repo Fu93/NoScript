@@ -16,11 +16,11 @@ test('匯入 .docx:顯示不支援提示,編輯器不被打開', async () => {
     await main.evaluate((x) => window.__auditForce?.('app.navigate', x), 'scripts')
     await expect(main.locator('text=選擇或建立一份講稿')).toBeVisible({ timeout: 10_000 })
     await main.locator('input[type=file]').setInputFiles({
-      name: '期末報告.docx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      buffer: Buffer.from('PK\u0003\u0004 not really a docx')
+      name: '期末報告.doc',
+      mimeType: 'application/msword',
+      buffer: Buffer.from('legacy binary doc')
     })
-    await expect(main.locator('text=/不支援.*docx|docx.*不支援/').first()).toBeVisible({ timeout: 3_000 })
+    await expect(main.locator('text=/不支援.*[.]doc|[.]doc.*不支援/').first()).toBeVisible({ timeout: 3_000 })
     expect(await main.locator('textarea').count()).toBe(0)
   } finally {
     await app.close().catch(() => undefined)

@@ -144,6 +144,7 @@ export const BLOCKING_SPECS = [
   // 設定頁調字級/不透明度:隱藏的浮層短暫顯示當預覽
   'settings-live-preview.spec.ts',
   'onboarding-tour.spec.ts',
+  'scripts-import-formats.spec.ts',
   'visual.spec.ts'
 ]
 

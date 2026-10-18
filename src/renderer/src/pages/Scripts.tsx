@@ -15,6 +15,8 @@ import { confirmDialog } from '../lib/confirm'
 import { runCloseFlush, useCloseGuard } from '../lib/closeGuard'
 import { setCaptureIndicator } from '../lib/captureIndicator'
 import { describeImportTooLarge, describeImportUnsupported } from '../lib/scriptImport'
+import { buildImportPreview, ImportError, type ImportPreview } from '../lib/import'
+import { ImportPreviewDialog } from '../components/ImportPreviewDialog'
 import { shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
 import { formatLastUsed, sortScripts } from '../lib/scriptOrder'
 import type { ScriptOrder } from '../lib/scriptOrder'
@@ -33,6 +35,7 @@ export default function Scripts({
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [draft, setDraft] = useState<{ title: string; content: string }>({ title: '', content: '' })
   const [query, setQuery] = useState('')
+  const [importPending, setImportPending] = useState<{ name: string; preview: ImportPreview } | null>(null)
   /**
    * 清單排序。預設 edited —— 與原本的 orderBy(updatedAt).reverse() 完全一致,
    * 所以加上這個功能之後,使用者看到的預設排列不會變。
@@ -402,9 +405,20 @@ export default function Scripts({
       toast.error(tooLarge)
       return
     }
-    const text = await file.text()
+    // 讀成位元組 → 解析 → 先給使用者預覽,確認後才寫進編輯器(applyImport)
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const preview = await buildImportPreview(file.name, bytes)
+      setImportPending({ name: file.name, preview })
+    } catch (err) {
+      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案:${(err as Error).message}`)
+    }
+  }
+
+  const applyImport = async (fileName: string, text: string): Promise<void> => {
+    setImportPending(null)
     if (dirty && !(await confirmDiscard('匯入的內容會覆蓋目前的修改。', '放棄變更並匯入'))) return
-    const title = file.name.replace(/\.(txt|md|markdown)$/i, '') || '未命名講稿'
+    const title = fileName.replace(/\.[^./\\]+$/, '') || '未命名講稿'
     // 先確定有編輯目標,否則下面的 setDraft 會被寫進不渲染的 state(見 ensureTarget)
     await ensureTarget(title)
     setDraft({ title, content: text })
@@ -911,6 +925,14 @@ export default function Scripts({
 
   return (
     <div className="flex h-full">
+      {importPending && (
+        <ImportPreviewDialog
+          fileName={importPending.name}
+          preview={importPending.preview}
+          onCancel={() => setImportPending(null)}
+          onConfirm={(t) => void applyImport(importPending.name, t)}
+        />
+      )}
       {/* 講稿列表 */}
       <div className="flex w-72 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="space-y-2.5 p-4">
@@ -920,7 +942,7 @@ export default function Scripts({
             </button>
             <button
               className="btn-outline text-xs"
-              title="匯入 .txt / .md"
+              title="匯入講稿:.txt .md .docx .pptx .pdf .rtf .html .srt .vtt"
               onClick={() => fileInputRef.current?.click()}
             >
               <FolderOpen size={14} />
@@ -928,7 +950,7 @@ export default function Scripts({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md,.markdown,text/plain"
+              accept=".txt,.md,.markdown,.srt,.vtt,.docx,.pptx,.pdf,.rtf,.html,.htm"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]

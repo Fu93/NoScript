@@ -3,13 +3,13 @@ import { describeImportUnsupported } from '../scriptImport'
 
 describe('describeImportUnsupported(A4:不支援的副檔名要講清楚)', () => {
   it('.txt / .md / .markdown(任意大小寫)可匯入', () => {
-    for (const n of ['a.txt', '稿.MD', 'x.Markdown', 'a.b.txt']) expect(describeImportUnsupported(n), n).toBeNull()
+    for (const n of ['a.txt', '稿.MD', 'x.Markdown', 'a.b.txt', 'a.docx', 'a.PPTX', 'a.pdf', 'a.rtf', 'a.html', 'a.srt', 'a.vtt']) expect(describeImportUnsupported(n), n).toBeNull()
   })
   it('沒有副檔名的純文字檔放行', () => {
     expect(describeImportUnsupported('README')).toBeNull()
   })
-  it('Word/PDF/簡報:說出檔名類型,並教他另存 .txt 或貼上', () => {
-    for (const n of ['報告.docx', '報告.DOC', 'a.pdf', 'a.pptx', 'a.rtf', 'a.odt']) {
+  it('舊版 Word/簡報等:說出檔名類型,並教他另存或貼上', () => {
+    for (const n of ['報告.DOC', 'a.ppt', 'a.odt', 'a.xlsx']) {
       const m = describeImportUnsupported(n)
       expect(m, n).toMatch(/不支援/)
       expect(m, n).toMatch(/\.txt/)
