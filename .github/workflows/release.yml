@@ -1,24 +1,32 @@
-name: Release
+name: Release (private draft)
 
-# 發佈流程:git tag v0.x.x && git push origin v0.x.x
-# → electron-builder 產出 NSIS 安裝包 + latest.yml(自動更新清單)
-# → 附加到同名 GitHub Release。
-# electron-updater 以 publish.provider=github(electron-builder.yml)對應,
-# 使用者端啟動 30 秒後自動檢查並下載(src/main/updater.ts)。
-#
-# e2e 不在這裡跑:tag 釘住的 commit 在 master 上已跑過完整 CI(含封鎖 e2e 套件),
-# 發佈作業保持精簡以縮短「推 tag → Release 可下載」的時間。
+# 流程:git tag v0.x.x && git push origin v0.x.x
+# - 建置 Windows + macOS 安裝檔(electron-builder --publish never,**不會**發佈到任何地方),
+#   上傳為 workflow artifacts。
+# - 之後在**本倉庫(私有 NoScript)**建立一個 **draft** Release 並附上安裝檔;
+#   使用內建 GITHUB_TOKEN(contents: write),不會推到其他倉庫,也不會公開發佈。
+# - macOS 版為 Beta,未在實體 Mac 驗證;未設定簽章 secrets 時產出未簽章安裝檔。
+# - 可用 workflow_dispatch 手動只跑建置(不建立 Release)。
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -37,11 +45,64 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      # --publish always 由 npm 附加到 script 尾端,正好落在 electron-builder 上
-      # (不落在 electron-vite build):建置 + 產 latest.yml + 上傳到 GitHub Release。
-      # GH_TOKEN 用內建的 GITHUB_TOKEN 即可;首個 Release 可能不存在,
-      # electron-builder 會以 tag 名自動建立 draft release。
-      - name: Build installer and publish to GitHub Releases
-        run: npm run dist -- --publish always
+      - name: Build app
+        run: npm run build
+
+      - name: Package (Windows)
+        if: matrix.os == 'windows-latest'
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK == '' && 'false' || 'true' }}
+
+      - name: Add koffi darwin binaries for both archs (macOS)
+        if: matrix.os == 'macos-latest'
+        run: npm install --no-save --force @koromix/koffi-darwin-arm64@3.3.3 @koromix/koffi-darwin-x64@3.3.3
+
+      - name: Package (macOS)
+        if: matrix.os == 'macos-latest'
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK == '' && 'false' || 'true' }}
+
+      - name: Verify macOS bundle (static, gate)
+        if: matrix.os == 'macos-latest'
+        run: bash scripts/verify-mac-bundle.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  draft-release:
+    # 只在 tag 推送時建立;只寫入本倉庫
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Create draft release in this repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          flags="--draft"
+          case "$TAG" in *-*) flags="$flags --prerelease";; esac
+          gh release create "$TAG" installers/* --repo "$REPO" --title "$TAG" \
+            --notes "私有草稿 Release。macOS 版為 Beta,**未在實體 Mac 驗證**;未設定簽章 secrets 時為未簽章安裝檔。" \
+            $flags

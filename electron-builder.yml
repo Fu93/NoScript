@@ -1,11 +1,9 @@
 appId: tw.fu93.ai-teleprompter
 productName: AI 提詞機
-# 自動更新:推 tag → GitHub Actions 產安裝包+latest.yml → 使用者端 electron-updater 檢查
-# (CI 需加 GH_TOKEN 執行 `electron-builder --publish always`;push tag 前不會觸發)
-publish:
-  provider: github
-  owner: Fu93
-  repo: ai-teleprompter
+# 不發佈:本倉庫(Fu93/NoScript)保持私有,不推送到任何公開倉庫(包含 ai-teleprompter)。
+# publish: null 讓 electron-builder 不產生 app-update.yml,也不會因環境有 GH_TOKEN 而自動發佈。
+# 安裝檔由 CI 以 --publish never 建置,上傳為 workflow artifacts / 私有 draft Release(.github/workflows/release.yml)。
+publish: null
 directories:
   output: dist
 # files 不排除 node_modules:electron-builder 會自動只帶 package.json dependencies
