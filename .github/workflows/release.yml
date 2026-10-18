@@ -72,7 +72,7 @@ jobs:
         if: matrix.os == 'macos-latest'
         run: bash scripts/verify-mac-bundle.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.os }}
           path: |
