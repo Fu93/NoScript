@@ -21,6 +21,7 @@
  *
  * 執行需先 `npm run build`;AI_TP_E2E 由 playwright.config 注入(userData 隔離)。
  */
+import { dumpFailure } from './helpers/diagnose'
 import { test, expect, _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 
@@ -160,6 +161,9 @@ test('離開步驟 0 會關掉相機,Esc 在步驟 1 停止朗讀', async () => 
 
     await main.keyboard.press('Escape')
     await expect(main.locator('button', { hasText: '開始朗讀' })).toBeVisible({ timeout: 10_000 })
+  } catch (e) {
+    await dumpFailure(main, 'calibration-escape', '用手動距離繼續')
+    throw e
   } finally {
     await app.close().catch(() => undefined)
   }

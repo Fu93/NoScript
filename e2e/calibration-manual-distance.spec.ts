@@ -29,6 +29,7 @@ import { test, expect } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
 import { e2eEnv, envSummary } from './helpers/env'
 import './helpers/auditBridge'
+import { dumpFailure } from './helpers/diagnose'
 
 test('手動觀看距離:打錯的數字被夾限,而且存進 profile 的是欄位裡的那個值', async () => {
   test.setTimeout(90_000)
@@ -91,6 +92,9 @@ test('手動觀看距離:打錯的數字被夾限,而且存進 profile 的是欄
         { timeout: 10_000, intervals: [200, 400] }
       )
       .toBe(60)
+  } catch (e) {
+    await dumpFailure(main, 'calibration-manual-distance', '用手動距離繼續')
+    throw e
   } finally {
     await app.close().catch(() => undefined)
   }

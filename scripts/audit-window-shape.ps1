@@ -52,13 +52,22 @@ public static class W {
 }
 "@
 [void][W]::SetProcessDPIAware()
+Add-Type -AssemblyName System.Windows.Forms
+# The overlay must be fully on screen: CopyFromScreen cannot read pixels past the screen edge, so any
+# corner that hangs off-screen would read as 'not transparent' and fail for a reason unrelated to shape.
+# CI runners have a 1024x768 desktop while the fixed x=560 puts a 720-wide panel's right edge at 1280.
+# We only move the window left until it fits; the pixel thresholds below are untouched.
+$screenW = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+Write-Host "[env] primary screen width = $screenW"
 $bgScript = Join-Path $PSScriptRoot 'audit-window-shape-bg.ps1'
 
 function Launch-App([string]$shape) {
   $ud = Join-Path $env:TEMP ("ns-shape-ud-" + $shape + "-" + [guid]::NewGuid().ToString("N").Substring(0,8))
   if (Test-Path $ud) { Remove-Item -Recurse -Force $ud }
   New-Item -ItemType Directory -Force -Path $ud | Out-Null
-  $ov = @{ compact = ($shape -eq 'pill'); lensMode = $false; clickThrough = $false; captureProtected = [bool]$CaptureProtected; x = 560; y = 40 }
+  $ovW = if ($shape -eq 'expanded') { 720 } else { 320 }
+  $ovX = [Math]::Max(0, [Math]::Min(560, $screenW - $ovW - 40))
+  $ov = @{ compact = ($shape -eq 'pill'); lensMode = $false; clickThrough = $false; captureProtected = [bool]$CaptureProtected; x = $ovX; y = 40 }
   if ($shape -eq 'expanded') { $ov.width = 720; $ov.height = 260 }
   $json = @{ overlay = $ov } | ConvertTo-Json -Depth 5
   [IO.File]::WriteAllText((Join-Path $ud 'settings.json'), $json, (New-Object Text.UTF8Encoding $false))
