@@ -841,6 +841,24 @@ export default function SettingsPage({
     }
   }
 
+  /**
+   * 即時預覽(B4 最小版,限制見 lib/overlayPreview.ts):調字級/不透明度/行距時,
+   * 浮層若隱藏就短暫顯示,停手後自動隱藏;離開設定頁立即收回。
+   * ⚠️ 這兩個 hook 必須在下面「if (!settings) return」之前:放在後面會讓設定載入前後
+   * hook 數量不同(rules-of-hooks),React 會直接丟錯。
+   */
+  const previewRef = useRef<ReturnType<typeof createOverlayPreview> | null>(null)
+  if (!previewRef.current) {
+    previewRef.current = createOverlayPreview({
+      isVisible: () => window.api.overlayIsVisible(),
+      show: () => window.api.overlayToggle(),
+      hide: () => window.api.overlayHide()
+    })
+  }
+  useEffect(() => {
+    const pv = previewRef.current
+    return () => void pv?.dispose()
+  }, [])
   if (!settings) return <div className="p-8 text-sm text-ink-400">載入中…</div>
 
   const o = settings.overlay
@@ -883,22 +901,6 @@ export default function SettingsPage({
   const patchO = (patch: Partial<AppSettings['overlay']>): Promise<void> =>
     update({ overlay: patch })
 
-  /**
-   * 即時預覽(B4 最小版,限制見 lib/overlayPreview.ts):調字級/不透明度/行距時,
-   * 浮層若隱藏就短暫顯示,停手後自動隱藏;離開設定頁立即收回。
-   */
-  const previewRef = useRef<ReturnType<typeof createOverlayPreview> | null>(null)
-  if (!previewRef.current) {
-    previewRef.current = createOverlayPreview({
-      isVisible: () => window.api.overlayIsVisible(),
-      show: () => window.api.overlayToggle(),
-      hide: () => window.api.overlayHide()
-    })
-  }
-  useEffect(() => {
-    const pv = previewRef.current
-    return () => void pv?.dispose()
-  }, [])
   const patchPreview = (patch: Partial<AppSettings['overlay']>): Promise<void> => {
     void previewRef.current?.ping().catch(() => undefined)
     return patchO(patch)

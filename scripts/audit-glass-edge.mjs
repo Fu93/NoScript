@@ -207,10 +207,21 @@ const SURFACES = [
 
 for (const [id, toolTitle] of SURFACES) {
   const ok = await overlay
-    .evaluate((t) => {
-      const b = Array.from(document.querySelectorAll('button')).find((x) =>
-        (x.getAttribute('title') || '').includes(t)
-      )
+    .evaluate(async (t) => {
+      const find = () =>
+        Array.from(document.querySelectorAll('button')).find((x) => (x.getAttribute('title') || '').includes(t))
+      let b = find()
+      // 貼鏡模式收在「更多」選單:找不到就先打開再找
+      if (!b && !document.querySelector('[data-more-popover]')) {
+        const trigger = document.querySelector('[data-more-trigger]')
+        if (trigger) {
+          trigger.click()
+          for (let i = 0; i < 20 && !b; i++) {
+            await new Promise((r) => setTimeout(r, 50))
+            b = find()
+          }
+        }
+      }
       if (!b) return false
       b.click()
       return true
