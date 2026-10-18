@@ -119,6 +119,32 @@ describe('雲端語音辨識的出站端點在 fetch 之前就被擋', () => {
    * 政策是黑名單:區網自架的 Whisper 服務(vLLM / LM Studio / Tailscale、
    * 或同一個 NAT 下的機器)必須照常通,否則就是把產品弄壞。
    */
+  it('公網 http 被擋(金鑰與錄音不走明文),一個請求都沒送出', async () => {
+    const res = await cloudTranscribe('http://api.example.com/v1')
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatch(/https/)
+    expect(m.fetched).toEqual([])
+  })
+
+  it('fetch 以 redirect:error 送出(不跟隨轉址到 metadata/內網)', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ text: 'ok' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await cloudTranscribe('https://api.example.com/v1')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.redirect).toBe('error')
+  })
+
+  it('畸形參數(音訊不是位元組、model 空)在 fetch 前被拒', async () => {
+    m.ipcHandlers.clear()
+    registerIpc()
+    const h = m.ipcHandlers.get(IPC.CloudTranscribe)!
+    const r1 = (await h({}, { baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'w', audio: 'oops' })) as { ok: boolean }
+    const r2 = (await h({}, { baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: '', audio: new Uint8Array(1) })) as { ok: boolean }
+    const r3 = (await h({}, null)) as { ok: boolean }
+    expect([r1.ok, r2.ok, r3.ok]).toEqual([false, false, false])
+    expect(m.fetched).toEqual([])
+  })
+
   it('區網自架照常送出', async () => {
     const res = await cloudTranscribe('http://192.168.1.20:8000/v1')
     expect(res.ok).toBe(true)

@@ -15,6 +15,10 @@ import { importJsonFile } from './importJsonFile'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
+import { clampMaxBytes, isSafeExternalUrl, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
+
+/** 匯入備份的大小硬上限(renderer 傳來的 maxBytes 不得超過) */
+const MAX_IMPORT_BYTES_HARD = 200 * 1024 * 1024
 import {
   applyOverlayMinSize,
   applyOverlayWindowSettings,
@@ -365,13 +369,11 @@ export function registerIpc(): void {
   }))
 
   // ---- 雲端語音辨識代理 ----
-  ipcMain.handle(IPC.CloudTranscribe, async (_e, args: {
-    baseUrl: string
-    apiKey: string
-    model: string
-    audio: Uint8Array
-    language?: string
-  }) => {
+  ipcMain.handle(IPC.CloudTranscribe, async (_e, rawArgs: unknown) => {
+    // IPC 邊界:先驗形狀與大小,再談端點政策
+    const checked = validateCloudTranscribeArgs(rawArgs)
+    if (!checked.ok) return { ok: false, error: checked.error }
+    const args = checked.value
     // 出站端點先過政策。STT 這條尤其不該漏 ——
     // 它會把**錄音內容** POST 出去,擋下來等於少洩漏一次使用者的聲音。
     const endpoint = normalizeCloudEndpointUrl(args.baseUrl, '/audio/transcriptions')
@@ -389,6 +391,8 @@ export function registerIpc(): void {
         method: 'POST',
         headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
         body: form,
+        // 不跟隨轉址:通過政策的 https 端點若 302 到 metadata/內網,就不該跟過去
+        redirect: 'error',
         signal: AbortSignal.timeout(60_000)
       })
       if (!res.ok) {
@@ -406,7 +410,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.SaveRecording, async (_e, args: { bytes: Uint8Array; defaultName: string }) => {
     if (!state.mainWindow) return { ok: false, error: 'no-window' }
     const { canceled, filePath } = await dialog.showSaveDialog(state.mainWindow, {
-      defaultPath: args.defaultName,
+      defaultPath: sanitizeFileName(args?.defaultName, '提詞錄影.webm'),
       filters: [{ name: '影片', extensions: ['webm', 'mp4'] }]
     })
     if (canceled || !filePath) return { ok: false, error: 'canceled' }
@@ -454,7 +458,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.VideoRecordingSave, async (_e, args: { defaultName: string }) => {
     state.isRecording = false
     try {
-      return await saveVideoRecording(String(args?.defaultName || '提詞錄影.webm'))
+      return await saveVideoRecording(sanitizeFileName(args?.defaultName, '提詞錄影.webm'))
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -670,18 +674,12 @@ export function registerIpc(): void {
   })
 
   // ---- 開外部連結(只准 http/https)----
-  ipcMain.handle(IPC.OpenExternal, async (_e, url: string) => {
-    if (typeof url !== 'string') return false
-    let parsed: URL
-    try {
-      parsed = new URL(url)
-    } catch {
-      return false
-    }
-    // 只准 http/https。file:// 等於開本機檔案,javascript: 等於注入腳本,
-    // data: 可以拿來做 phishing 頁面。winston 這裡寧可拒絕得比需要的更嚴。
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-    await shell.openExternal(parsed.toString())
+  ipcMain.handle(IPC.OpenExternal, async (_e, url: unknown) => {
+    // 只准 http/https、無內嵌帳密、無控制字元(見 ipcGuards.isSafeExternalUrl)。
+    // file:// 等於開本機檔案,javascript: 等於注入腳本,data: 可拿來做釣魚頁。
+    const safe = isSafeExternalUrl(url)
+    if (!safe) return false
+    await shell.openExternal(safe)
     return true
   })
 
@@ -752,8 +750,9 @@ export function registerIpc(): void {
   // ---- 匯出檔案 ----
   ipcMain.handle(IPC.ExportFile, async (_e, args: { defaultName: string; content: string }) => {
     if (!state.mainWindow) return { ok: false, error: 'no-window' }
+    if (typeof args?.content !== 'string') return { ok: false, error: 'invalid-args' }
     const { canceled, filePath } = await dialog.showSaveDialog(state.mainWindow, {
-      defaultPath: args.defaultName
+      defaultPath: sanitizeFileName(args.defaultName, 'export.txt')
     })
     if (canceled || !filePath) return { ok: false, error: 'canceled' }
     try {
@@ -770,19 +769,23 @@ export function registerIpc(): void {
     const { canceled, filePaths } = await dialog.showOpenDialog(state.mainWindow, {
       properties: ['openFile'],
       filters: [{ name: 'AI 提詞機備份', extensions: ['json'] }],
-      ...(args?.defaultName ? { defaultPath: args.defaultName } : {})
+      ...(args?.defaultName ? { defaultPath: sanitizeFileName(args.defaultName, 'backup.json') } : {})
     })
     if (canceled || filePaths.length === 0) return { ok: false, error: 'canceled' }
     // 讀取與大小上限都在 importJsonFile 裡(可單元測試)。
     // 原本這段寫在 handler 裡,而 handler 是 ipcMain.handle 的閉包 —— 測不到,
     // 導致「先讀進來才檢查大小」這個順序錯誤一直沒有人看出來。見該模組檔頭。
-    return importJsonFile(filePaths[0], args?.maxBytes)
+    return importJsonFile(filePaths[0], typeof args?.maxBytes === 'number' ? clampMaxBytes(args.maxBytes, MAX_IMPORT_BYTES_HARD, MAX_IMPORT_BYTES_HARD) : undefined)
   })
 
   // ---- 安全儲存裡的金鑰(keys.enc;雲端語音辨識用)----
   ipcMain.handle(IPC.KeysGet, () => getUserKeys())
 
-  ipcMain.handle(IPC.KeysSet, (_e, keys: Record<string, unknown>) => setUserKeys(keys))
+  ipcMain.handle(IPC.KeysSet, (_e, keys: unknown) => {
+    // 只收已知欄位、限制長度(見 ipcGuards.sanitizeSecureKeys)
+    const clean = sanitizeSecureKeys(keys)
+    return clean ? setUserKeys(clean) : false
+  })
 
   // ---- 電源:錄音/轉錄期間阻止系統睡眠 ----
   // 開會的人常常已經沒在碰電腦(正是系統會想睡覺的時候),而 OS 睡眠會直接

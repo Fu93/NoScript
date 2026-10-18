@@ -2,6 +2,7 @@ import { app, net, protocol } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { logMain } from './logging'
+import { isInsideDir } from './pathGuard'
 import { APP_ASSET_HOST, APP_ASSET_SERVABLE_PREFIX, APP_RECORD_HOST, APP_SCHEME } from '@shared/appOrigin'
 
 /**
@@ -119,7 +120,7 @@ export async function handleAppRequest(request: Request, rendererDir: string): P
       }
       for (const root of recordingRoots()) {
         const abs = join(root, rel)
-        if (!abs.startsWith(root)) continue
+        if (!isInsideDir(root, abs)) continue
         try {
           const res = await net.fetch(pathToFileURL(abs).toString(), { bypassCustomProtocolHandlers: true })
           if (res.ok) {
@@ -138,7 +139,7 @@ export async function handleAppRequest(request: Request, rendererDir: string): P
     const base = join(rendererDir, APP_ASSET_SERVABLE_PREFIX)
     const abs = join(rendererDir, rel)
     // host 與前綴雙重檢查:app://bundle/mediapipe/… 之外的請求一律 404
-    if (url.host !== APP_ASSET_HOST || !rel.startsWith(APP_ASSET_SERVABLE_PREFIX) || !abs.startsWith(base)) {
+    if (url.host !== APP_ASSET_HOST || !rel.startsWith(APP_ASSET_SERVABLE_PREFIX) || !isInsideDir(base, abs)) {
       return new Response('not found', { status: 404 })
     }
     const res = await net.fetch(pathToFileURL(abs).toString(), { bypassCustomProtocolHandlers: true })

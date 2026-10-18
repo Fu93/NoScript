@@ -135,3 +135,27 @@ describe('describeOutboundDenial', () => {
     }
   })
 })
+
+describe('明文 http 只限本機/區網(API Key 與錄音不得以明文送上公網)', () => {
+  it('公網主機走 http → insecure-scheme', () => {
+    for (const u of ['http://api.example.com/v1', 'http://8.8.8.8/v1', 'http://1.2.3.4:8000/v1', 'http://[2001:db8::1]/v1', 'http://172.32.0.1/v1', 'http://100.128.0.1/v1']) {
+      expect(denied(u), u).toBe('insecure-scheme')
+    }
+  })
+  it('同樣主機改 https → 通過', () => {
+    expect(normalizeCloudEndpointUrl('https://api.example.com/v1', '/x')).toEqual({ ok: true, url: 'https://api.example.com/v1/x' })
+    expect(normalizeCloudEndpointUrl('https://8.8.8.8/v1', '/x').ok).toBe(true)
+  })
+  it('本機/區網/Tailscale/內網主機名走 http → 通過', () => {
+    for (const u of ['http://localhost:8000/v1', 'http://127.0.0.1/v1', 'http://[::1]:8080/v1', 'http://172.16.0.5/v1', 'http://172.31.255.1/v1', 'http://192.168.0.2/v1', 'http://100.64.0.1/v1', 'http://100.127.255.254/v1', 'http://[fd12::1]/v1', 'http://box.local:8000/v1', 'http://my-nas/v1', 'http://host.tail1234.ts.net:8000/v1', 'http://[::ffff:192.168.1.5]/v1']) {
+      expect(normalizeCloudEndpointUrl(u, '/x').ok, u).toBe(true)
+    }
+  })
+  it('有人用 localhost 開頭的公網網域騙過判斷 → 仍拒絕', () => {
+    expect(denied('http://localhost.evil.com/v1')).toBe('insecure-scheme')
+    expect(denied('http://127.0.0.1.evil.com/v1')).toBe('insecure-scheme')
+  })
+  it('拒絕訊息說得出「請改用 https」', () => {
+    expect(describeOutboundDenial('insecure-scheme')).toMatch(/https/)
+  })
+})

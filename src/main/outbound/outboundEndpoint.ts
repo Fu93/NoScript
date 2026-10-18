@@ -24,7 +24,7 @@
 import { canonicalHost, isIPv6Host, mappedIPv4FromIPv6 } from './ipHost'
 
 /** 拒絕原因。給使用者看的訊息在呼叫端組成,這裡只提供穩定的代碼。 */
-export type OutboundDenyReason = 'invalid-url' | 'scheme' | 'credentials' | 'blocked-host'
+export type OutboundDenyReason = 'invalid-url' | 'scheme' | 'insecure-scheme' | 'credentials' | 'blocked-host'
 
 /**
  * 判別式 union:`if (!r.ok) r.reason` 之後 TypeScript 就知道 r.url 一定是
@@ -61,6 +61,31 @@ function isDenyListedIPv4(ip: string): boolean {
   if (a >= 224 && a <= 239) return true // multicast
   if (a >= 240) return true // reserved
   return false
+}
+
+function isPrivateOrLocalIPv4(ip: string): boolean {
+  const p = ip.split('.').map(Number)
+  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false
+  const [a, b] = p
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+}
+
+/**
+ * 明文 http 只准用在「本機 / 區網 / Tailscale / 內網主機名」。
+ * 公網主機必須 https —— 否則 API Key(Authorization 標頭)與錄音內容會以明文走過公網。
+ * 注意:主機名無法在這裡解析 DNS,所以「看起來是公網的名字」一律視為公網
+ * (localhost.evil.com 不會因為以 localhost 開頭就放行)。
+ * 已知限制:DNS 名稱本身可能解析到私網(DNS rebinding),這一層擋不到。
+ */
+export function isPrivateOrLocalHost(hostRaw: string): boolean {
+  const host = canonicalHost(hostRaw)
+  if (host === 'localhost') return true
+  const mapped = mappedIPv4FromIPv6(host)
+  if (mapped !== null) return isPrivateOrLocalIPv4(mapped)
+  if (isIPv6Host(host)) return host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host)
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateOrLocalIPv4(host)
+  if (!host.includes('.')) return true // 單一標籤主機名(區網 NAS 之類)
+  return ['.localhost', '.local', '.lan', '.internal', '.home.arpa', '.ts.net'].some((s) => host.endsWith(s))
 }
 
 function isDenyListedHost(hostRaw: string): boolean {
@@ -103,6 +128,7 @@ export function normalizeCloudEndpointUrl(raw: unknown, suffix: string): Outboun
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return deny('scheme')
   if (url.username || url.password) return deny('credentials')
   if (isDenyListedHost(url.hostname)) return deny('blocked-host')
+  if (url.protocol === 'http:' && !isPrivateOrLocalHost(url.hostname)) return deny('insecure-scheme')
 
   // query / fragment 對 base URL 沒有意義(它們描述的是「某一支資源」而不是
   // 「伺服器的根」),而且拼在後綴前面會讓最終 URL 變成
@@ -116,6 +142,7 @@ export function normalizeCloudEndpointUrl(raw: unknown, suffix: string): Outboun
 export const OUTBOUND_DENY_MESSAGE: Record<OutboundDenyReason, string> = {
   'invalid-url': 'API 位址格式不正確,請填完整的網址(例如 https://api.example.com/v1)',
   scheme: '只支援 http:// 與 https:// 的 API 位址',
+  'insecure-scheme': '公網位址必須使用 https://(只有本機與區網位址可以用 http://),否則 API Key 與錄音會以明文傳送',
   credentials: 'API 位址裡不可以包含帳號密碼,請把驗證放在 API Key 欄位',
   'blocked-host': '這個位址看起來是雲端 metadata 或保留網段,不能當作 API 位址'
 }

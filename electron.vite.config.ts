@@ -22,7 +22,16 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()]
   },
   renderer: {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // 只在 dev server:HMR 需要 ws/http localhost;正式建置的 CSP 不含這些
+      {
+        name: 'dev-csp-connect-src',
+        apply: 'serve',
+        transformIndexHtml: (html: string) => html.replace('connect-src ', 'connect-src ws://localhost:* http://localhost:* ')
+      }
+    ],
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
