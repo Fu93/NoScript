@@ -383,7 +383,7 @@ export default function SettingsPage({
     if (rendererPlatform() !== 'darwin') return
     void window.api.macCaptureStatus().then(setMacStatus).catch(() => undefined)
   }, [])
-  const [simDataUrl, setSimDataUrl] = useState<string | null>(null)
+  const [simShots, setSimShots] = useState<Array<{ label: string; dataUrl: string; hasOverlay: boolean }> | null>(null)
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
   /**
    * 目前被關掉的一次性提示(顯示在重設鈕旁邊)。
@@ -1239,10 +1239,11 @@ export default function SettingsPage({
             className="btn-outline text-xs"
             onClick={async () => {
               setSimBusy(true)
-              setSimDataUrl(null)
+              setSimShots(null)
               try {
                 const res = await window.api.shareSimulation()
-                if (res.ok && res.dataUrl) setSimDataUrl(res.dataUrl)
+                if (res.ok && res.shots && res.shots.length > 0) setSimShots(res.shots)
+                else if (res.ok && res.dataUrl) setSimShots([{ label: '螢幕', dataUrl: res.dataUrl, hasOverlay: true }])
                 else toast.error(res.error ?? '擷取失敗')
               } finally {
                 setSimBusy(false)
@@ -1261,12 +1262,22 @@ export default function SettingsPage({
               Beta 進階擷取排除(未實機驗證):{describeMacCapture(macStatus)}
             </div>
           )}
-          {simDataUrl && (
+          {simShots && (
             <div className="anim-rise mt-2 overflow-hidden rounded-lg border border-rule">
-              <img src={simDataUrl} alt="螢幕擷取模擬" className="w-full" />
+              {simShots.map((shot, i) => (
+                <div key={i} data-share-shot={shot.hasOverlay ? 'overlay' : 'other'}>
+                  {simShots.length > 1 && <div className="bg-ink-100 px-3 py-1 text-[11px] text-ink-400">{shot.label}</div>}
+                  <img src={shot.dataUrl} alt="螢幕擷取模擬" className="w-full" />
+                </div>
+              ))}
               <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
                 {shareTestNote(rendererPlatform()).pass}
               </div>
+              {simShots.length > 1 && (
+                <div className="px-3 py-1.5 text-[11px] text-ink-400">
+                  已拍下全部 {simShots.length} 個螢幕,浮層所在的螢幕排第一;請逐張確認浮層沒有出現。
+                </div>
+              )}
             </div>
           )}
         </div>

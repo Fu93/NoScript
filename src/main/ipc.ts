@@ -15,6 +15,7 @@ import { importJsonFile } from './importJsonFile'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
+import { planShareShots } from '@shared/shareSimulation'
 import { clampMaxBytes, isSafeExternalUrl, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
 
 /** 匯入備份的大小硬上限(renderer 傳來的 maxBytes 不得超過) */
@@ -473,7 +474,7 @@ export function registerIpc(): void {
     resolveOrphanRecordings(args?.mode === 'keep' ? 'keep' : 'discard')
   )
 
-  // ---- 分享前模擬測試:回傳主螢幕擷取縮圖(擷取保護生效時浮層不會出現)----
+  // ---- 分享前模擬測試:回傳全部螢幕的擷取縮圖(擷取保護生效時浮層不會出現)----
   ipcMain.handle(IPC.ShareSimulation, async () => {
     try {
       const sources = await desktopCapturer.getSources({
@@ -481,7 +482,17 @@ export function registerIpc(): void {
         thumbnailSize: { width: 960, height: 540 }
       })
       if (sources.length === 0) return { ok: false, error: 'no-screen' }
-      return { ok: true, dataUrl: sources[0].thumbnail.toDataURL() }
+      // 每個螢幕都拍,浮層所在的排第一(原本只取 sources[0],浮層在別的螢幕時測試與事實無關)
+      const primaryId = screen.getPrimaryDisplay().id
+      const displays = screen.getAllDisplays().map((d) => ({ id: d.id, primary: d.id === primaryId, bounds: d.bounds }))
+      const ow = state.overlayWindow
+      const overlayBounds = ow && !ow.isDestroyed() ? ow.getBounds() : null
+      const shots = planShareShots(
+        sources.map((s) => ({ displayId: s.display_id, dataUrl: s.thumbnail.toDataURL() })),
+        displays,
+        overlayBounds
+      )
+      return { ok: true, dataUrl: shots[0].dataUrl, shots }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }

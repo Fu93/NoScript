@@ -170,7 +170,14 @@ export interface Api {
   /** 更新已下載完成(等使用者重啟安裝);見 APP_UPDATE_DOWNLOADED */
   onUpdateDownloaded(cb: (info: UpdateDownloadedInfo) => void): Unsubscribe
   /** 分享前模擬測試:回傳主螢幕擷取縮圖(浮層應為隱形) */
-  shareSimulation(): Promise<{ ok: boolean; dataUrl?: string; error?: string }>
+  shareSimulation(): Promise<{
+    ok: boolean
+    /** 浮層所在螢幕的縮圖(相容舊欄位) */
+    dataUrl?: string
+    /** 全部螢幕,浮層所在的排第一 */
+    shots?: Array<{ label: string; dataUrl: string; primary: boolean; hasOverlay: boolean }>
+    error?: string
+  }>
   /** 貼鏡模式吸附:把浮層移到螢幕上緣指定角落 */
   snapOverlayCorner(corner: 'tl' | 'tc' | 'tr'): Promise<void>
   /** 浮層置中:掉出畫面(拔螢幕/改解析度)時的保險 */
