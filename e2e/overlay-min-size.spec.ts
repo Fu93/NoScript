@@ -423,6 +423,14 @@ async function runTier(t: TierCase): Promise<void> {
     // ── 6. 播放/暫停:這一顆的 title 就是它現在會做的事 —— 按下去必須翻面 ──
     const playBtn = overlay.locator('[data-overlay-toolbar="1"] button[title^="播放"]')
     const pauseBtn = overlay.locator('[data-overlay-toolbar="1"] button[title^="暫停"]')
+    // 前一步(關閉→overlayShow 叫回來 / 藥丸→展開 morph)剛重掛工具列時,這一瞬間播放與暫停可能都還不在 DOM。
+    // 先等其中一顆出現再同步讀(原本直接 count() 就是 bar 級偶發失敗的根因,20 次裡重現 2 次,見 polish 證據)。
+    await expect
+      .poll(async () => (await pauseBtn.count()) + (await playBtn.count()), {
+        timeout: 10_000,
+        message: `${t.tier} 級:工具列重掛後 10 秒內沒出現播放/暫停`
+      })
+      .toBeGreaterThan(0)
     const wasPlaying = (await pauseBtn.count()) > 0
     expect(
       wasPlaying ? 1 : await playBtn.count(),
