@@ -1,0 +1,38 @@
+name: 回報問題
+description: 回報程式錯誤
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 請勿貼上 API 金鑰、token、完整轉錄內容或個人檔案路徑。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: package.json 的 version 或安裝檔檔名
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 作業系統
+      options: [Windows 11, Windows 10, macOS (Apple Silicon), macOS (Intel), 其他]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期與實際結果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 診斷資訊（已遮罩）
+      render: text

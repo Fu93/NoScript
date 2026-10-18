@@ -24,6 +24,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:baseline": "node --no-warnings scripts/lint-baseline.mjs",
+    "scan:secrets": "node scripts/scan-secrets.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node --no-warnings scripts/run-e2e.mjs blocking",
