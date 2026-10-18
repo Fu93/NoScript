@@ -440,6 +440,7 @@ export const CONTROLS = [
   { key: key('overlay', 'button', '模式'), step: 'overlay', note: 'overlay.displayMode 真的切換' },
   { key: key('overlay', 'button', 'A+'), step: 'overlay', note: 'overlay.fontSize 真的變大(鈕上文字是 A+;title 是「字體放大」)' },
   { key: key('overlay', 'button', 'A-'), step: 'overlay', note: 'overlay.fontSize 真的變小' },
+  { key: key('overlay', 'button', '更多'), step: 'overlay', note: '「更多」選單真的開/關(role=menu 出現、aria-expanded 同步)' },
 
   // ───────────── 對話框 / toast / 崩潰 ─────────────
   { key: idKey('dialog', 'confirm-ok'), step: 'dialogs', note: '確認鈕真的執行破壞性操作' },
@@ -572,6 +573,7 @@ export function ENUMERATE({ pageId, scope }) {
     if (tag === 'textarea') return 'textarea'
     if (tag === 'input') return 'input:' + (el.getAttribute('type') || 'text').toLowerCase()
     const role = el.getAttribute('role')
+    if (role === 'menuitem') return 'button' // 「更多」選單項目:對帳時等同浮層上的按鈕
     if (role) return role
     return 'button'
   }
@@ -587,7 +589,26 @@ export function ENUMERATE({ pageId, scope }) {
    * textContent 與 aria-label 是內容本身(「關閉通知」、「開始提詞」),
    * 在那裡切字會把不同的控制項壓成同一個 key。
    */
+  /**
+   * 浮層「更多」選單裡的項目(data-more-item):穩定的稽核名稱。
+   * 這些控制項原本是工具列上的按鈕,登記表與探針用的是當時的名字(A+、↺、螢幕擷取隱形…);
+   * 搬進選單後 DOM 的文字變成選單用的短標籤(字體放大、回到開頭、擷取隱形),
+   * 為了不讓登記表與每一支探針各改一遍而漂移,列舉端在這裡明確對照回登記名。
+   * (選單關著時 DOM 裡沒有它們 —— 稽核端會先打開「更多」再列舉,見 audit-effects 的 scan。)
+   */
+  const MORE_ITEM_AUDIT_NAME = {
+    'font-up': 'A+',
+    'font-down': 'A-',
+    mirror: '鏡像',
+    recenter: '浮層置頂置中',
+    lens: '貼鏡模式',
+    capture: '螢幕擷取隱形',
+    'click-through': '滑鼠穿透',
+    restart: '↺'
+  }
   const nameOf = (el) => {
+    const moreItem = el.getAttribute('data-more-item')
+    if (moreItem && MORE_ITEM_AUDIT_NAME[moreItem]) return MORE_ITEM_AUDIT_NAME[moreItem]
     const label = el.closest('label')
     const tag = el.tagName.toLowerCase()
     const aria = norm(el.getAttribute('aria-label'))

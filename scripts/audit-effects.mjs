@@ -1116,7 +1116,7 @@ const SEED_SCROLL_CONTENT = Array.from(
 
 const clickByTitle = (win, title, opts = {}) =>
   win.evaluate(
-    ({ t, scope }) => {
+    async ({ t, scope }) => {
       const root = scope ? document.querySelector(scope) : document
       if (!root) return false
       const norm = (s) => (s || '').replace(/\s+/g, ' ').trim()
@@ -1125,7 +1125,20 @@ const clickByTitle = (win, title, opts = {}) =>
         const c = raw.split(/[（(:：]/)[0].trim()
         return c.length >= 2 ? c : raw
       }
-      const b = [...root.querySelectorAll('button,[role=button]')].find((x) => cut(x.getAttribute('title')) === t)
+      const find = () => [...root.querySelectorAll('button,[role=button]')].find((x) => cut(x.getAttribute('title')) === t)
+      let b = find()
+      // 浮層的次要按鈕(字級、鏡像、置頂置中、主視窗、貼鏡、擷取隱形、穿透、回到開頭)收在「更多」選單裡:
+      // 找不到就先打開選單再找(選單關著時 DOM 裡沒有它們)。
+      if (!b && !document.querySelector('[data-more-popover]')) {
+        const trigger = document.querySelector('[data-more-trigger]')
+        if (trigger) {
+          trigger.click()
+          for (let i = 0; i < 20 && !b; i++) {
+            await new Promise((r) => setTimeout(r, 50))
+            b = find()
+          }
+        }
+      }
       if (!b) return false
       if (b.disabled) return 'disabled'
       b.click()
@@ -1284,14 +1297,23 @@ async function stepOverlay(app, main) {
   const overlayTitle = (title) =>
     overlay
       .evaluate(
-        (t) =>
-          [...document.querySelectorAll('button[title]')]
+        async (t) => {
+          // 次要按鈕收在「更多」選單:找不到就先打開(見 clickByTitle)
+          if (!document.querySelector('[data-more-popover]')) {
+            const trigger = document.querySelector('[data-more-trigger]')
+            if (trigger) {
+              trigger.click()
+              await new Promise((r) => setTimeout(r, 250))
+            }
+          }
+          return [...document.querySelectorAll('button[title]')]
             .map((x) => x.getAttribute('title') || '')
             .find((x) => {
               const raw = x.replace(/\s+/g, ' ').trim()
               const cut = raw.split(/[（(:：]/)[0].trim()
               return (cut.length >= 2 ? cut : raw) === t
-            }) ?? null,
+            }) ?? null
+        },
         normalizeTitle(title)
       )
       .catch(() => null)
@@ -1500,6 +1522,34 @@ async function stepOverlay(app, main) {
     pFontDown.unreachable('找不到「字體放大」按鈕,後續的縮小無從比較')
   }
 
+  // ── (更多) 選單開關:按下去彈出層真的出現(role=menu、aria-expanded=true),再按一次收起 ──
+  const pMore = probe(key('overlay', 'button', '更多'), '浮層')
+  {
+    const state = () =>
+      overlay.evaluate(() => ({
+        popover: !!document.querySelector('[data-more-popover]'),
+        expanded: document.querySelector('[data-more-trigger]')?.getAttribute('aria-expanded') ?? null
+      }))
+    const closed0 = await state().catch(() => null)
+    if (!closed0) {
+      pMore.unreachable('量不到「更多」選單狀態')
+    } else {
+      if (closed0.popover) await overlay.evaluate(() => document.querySelector('[data-more-trigger]')?.click())
+      await sleep(300)
+      const c1 = await state()
+      await overlay.evaluate(() => document.querySelector('[data-more-trigger]')?.click())
+      await sleep(300)
+      const o1 = await state()
+      await overlay.evaluate(() => document.querySelector('[data-more-trigger]')?.click())
+      await sleep(300)
+      const c2 = await state()
+      if (!c1.popover && o1.popover && o1.expanded === 'true' && !c2.popover) {
+        pMore.works(`選單 關(${c1.popover}) → 開(popover=${o1.popover}, aria-expanded=${o1.expanded}) → 關(${c2.popover})`, EVIDENCE.DOM)
+      } else {
+        pMore.dead(`「更多」切換不一致:${JSON.stringify({ c1, o1, c2 })}`)
+      }
+    }
+  }
   /**
    * 這裡原本還有三組:(h) Panic 救援、(i) 「該你說話了」/ 即時教練兩顆開關,
    * 以及 (i2) 教練提示條的靜音與恢復。
@@ -1661,10 +1711,21 @@ const clickText = (win, text, opts = {}) =>
 const clickEffectId = (win, id, index = 0) =>
   win
     .evaluate(
-      ([i, n]) => {
-        const list = [...document.querySelectorAll(`[data-effect-id="${i}"]`)].filter(
-          (e) => e.getBoundingClientRect().width > 0
-        )
+      async ([i, n]) => {
+        const q = () =>
+          [...document.querySelectorAll(`[data-effect-id="${i}"]`)].filter((e) => e.getBoundingClientRect().width > 0)
+        let list = q()
+        // 浮層「更多」選單裡的項目(例如 overlay-show-main):選單關著時不在 DOM,先打開再找
+        if (!list[n] && !document.querySelector('[data-more-popover]')) {
+          const trigger = document.querySelector('[data-more-trigger]')
+          if (trigger) {
+            trigger.click()
+            for (let k = 0; k < 20 && !list[n]; k++) {
+              await new Promise((r) => setTimeout(r, 50))
+              list = q()
+            }
+          }
+        }
         const el = list[n]
         if (!el) return false
         if (el.disabled) return 'disabled'
@@ -3945,8 +4006,32 @@ async function stepInventory(app, main, stt) {
    * 有了它,「某顆控制項其實出現在 dialog/confirm 裡」這種結論不用跑第二次稽核。
    */
   const scan = async (win, pageId, scope, stateId) => {
-    const list = await win.evaluate(ENUMERATE, { pageId, scope: scope ?? null }).catch(() => null)
+    let list = await win.evaluate(ENUMERATE, { pageId, scope: scope ?? null }).catch(() => null)
     if (!list) return 0
+    // 浮層:次要按鈕在「更多」選單裡,選單關著時列舉不到 —— 打開再列舉一次並合併,列完收起來
+    if (pageId === 'overlay') {
+      const opened = await win
+        .evaluate(async () => {
+          if (document.querySelector('[data-more-popover]')) return false
+          const trigger = document.querySelector('[data-more-trigger]')
+          if (!trigger) return false
+          trigger.click()
+          await new Promise((r) => setTimeout(r, 300))
+          return !!document.querySelector('[data-more-popover]')
+        })
+        .catch(() => false)
+      if (opened) {
+        const more = await win.evaluate(ENUMERATE, { pageId, scope: scope ?? null }).catch(() => null)
+        if (more) list = [...list, ...more]
+        await win
+          .evaluate(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+            const t = document.querySelector('[data-more-trigger]')
+            if (document.querySelector('[data-more-popover]') && t) t.click()
+          })
+          .catch(() => undefined)
+      }
+    }
     for (const c of list) {
       const k = baseKey(c.key)
       const prev = enumerated.get(k)

@@ -410,10 +410,21 @@ async function main() {
       await main.evaluate(() => window.api.overlaySetSize(720, 260)).catch(() => {})
       await sleep(700)
       const switched = await overlay
-        .evaluate((t) => {
-          const b = Array.from(document.querySelectorAll('button')).find((x) =>
-            (x.getAttribute('title') || '').includes(t)
-          )
+        .evaluate(async (t) => {
+          const find = () =>
+            Array.from(document.querySelectorAll('button')).find((x) => (x.getAttribute('title') || '').includes(t))
+          let b = find()
+          // 貼鏡模式收在「更多」選單:找不到就先打開再找
+          if (!b && !document.querySelector('[data-more-popover]')) {
+            const trigger = document.querySelector('[data-more-trigger]')
+            if (trigger) {
+              trigger.click()
+              for (let i = 0; i < 20 && !b; i++) {
+                await new Promise((r) => setTimeout(r, 50))
+                b = find()
+              }
+            }
+          }
           if (!b) return false
           b.click()
           return true
@@ -925,11 +936,24 @@ async function main() {
     const clickOverlayButton = (include, exclude) =>
       overlay
         .evaluate(
-          ([inc, exc]) => {
-            const b = [...document.querySelectorAll('button')].find((x) => {
-              const t = x.getAttribute('title') || ''
-              return t.includes(inc) && (!exc || !t.includes(exc))
-            })
+          async ([inc, exc]) => {
+            const find = () =>
+              [...document.querySelectorAll('button')].find((x) => {
+                const t = x.getAttribute('title') || ''
+                return t.includes(inc) && (!exc || !t.includes(exc))
+              })
+            let b = find()
+            // 次要按鈕(貼鏡、鏡像、擷取隱形、穿透…)收在「更多」選單:找不到就先打開再找
+            if (!b && !document.querySelector('[data-more-popover]')) {
+              const trigger = document.querySelector('[data-more-trigger]')
+              if (trigger) {
+                trigger.click()
+                for (let i = 0; i < 20 && !b; i++) {
+                  await new Promise((r) => setTimeout(r, 50))
+                  b = find()
+                }
+              }
+            }
             if (!b) return false
             b.click()
             return true
