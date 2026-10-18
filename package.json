@@ -35,6 +35,7 @@
     "make-audio-fixture": "node --no-warnings scripts/make-audio-fixture.mjs",
     "make-tray-icons": "node --no-warnings scripts/make-tray-icons.mjs",
     "dist": "electron-vite build && electron-builder",
+    "smoke:installer": "node --no-warnings scripts/smoke-installer.mjs",
     "audit:journey": "node --no-warnings scripts/audit-journey.mjs",
     "release:checks": "node --no-warnings scripts/release-checks.mjs",
     "reap:e2e-tmp": "node --no-warnings scripts/reap-e2e-tmp.mjs"

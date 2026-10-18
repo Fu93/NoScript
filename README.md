@@ -13,14 +13,18 @@
 
 ## 系統需求
 
-- Windows 10 22H2 或 Windows 11（玻璃材質效果需 Win11 22H2+，不支援時自動降級）
+- **Windows 10 22H2 或 Windows 11**（已驗證；玻璃材質效果需 Win11 22H2+，不支援時自動降級）
+- **macOS（arm64 / x64）**：有 dmg 建置設定與 CI，但**尚未在 Mac 實機驗證**；螢幕擷取隱形在 Mac 只能盡力而為、不保證（見 [docs/PLATFORMS.md](docs/PLATFORMS.md)）
 - 麥克風（語音跟讀需要）
 
 ## 安裝
 
-從 [GitHub Releases](https://github.com/Fu93/ai-teleprompter/releases) 下載 `AI 提詞機 Setup x.x.x.exe` 安裝。
+從 [GitHub Releases](https://github.com/Fu93/ai-teleprompter/releases) 下載：
 
-> 安裝程式未做數位簽章，Windows SmartScreen 可能顯示「Windows 已保護您的電腦」——點「更多資訊」→「仍要執行」即可。這是開源專案省下憑證費用的取捨，安裝包本身可在本 repo 以 `npm run dist` 重新建置驗證。
+- Windows：`AI-Teleprompter-Setup-x.x.x-x64.exe`（安裝版）或 `AI-Teleprompter-Portable-x.x.x-x64.exe`（免安裝）
+- macOS（未實機驗證）：`AI-Teleprompter-x.x.x-arm64.dmg` / `-x64.dmg`
+
+> 安裝程式未做數位簽章，Windows SmartScreen 可能顯示「Windows 已保護您的電腦」——點「更多資訊」→「仍要執行」即可。macOS 未簽章/未公證的 dmg 需在 Finder 對 App 按右鍵 →「打開」。這是開源專案省下憑證費用的取捨，安裝包本身可在本 repo 以 `npm run dist` 重新建置驗證。簽章與公證的 CI secrets 見 [docs/PLATFORMS.md](docs/PLATFORMS.md)。
 
 ## 使用前準備
 
@@ -53,13 +57,13 @@
 ```bash
 npm install
 npm run dev          # 開發（兩視窗熱重載）
-npm test             # 1217 單元測試（107 個檔案）
+npm test             # 1240 單元測試（109 個檔案）
 npm run lint         # ESLint（0 error；warning 上限由 eslint-baseline.json 釘住）
 npm run lint:baseline # 確認 warning 沒有超過 baseline（發布閘門會跑）
 npm run test:e2e     # Playwright e2e 封鎖套件（先 npm run build；與 CI 同一份清單）
 npm run test:e2e:advisory # 會跑但不擋 merge 的那一支（理由寫在 e2e/manifest.mjs）
 npm run release      # 發布閘門：build → lint → typecheck → unit → 6 支稽核 → e2e
-npm run dist         # NSIS 安裝包
+npm run dist         # 目前平台的安裝包（Windows: NSIS + Portable；macOS: dmg）
 ```
 
 **e2e 測試清單的唯一出處是 [e2e/manifest.mjs](e2e/manifest.mjs)**：分成「擋 merge 的封鎖套件」與「會跑但不擋的 advisory」，每一支都必須寫明理由。
