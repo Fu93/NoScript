@@ -48,7 +48,9 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     // 負載重的 runner 上這段可能已超過 8 秒,此時「剛開時不吵人」這條斷言本身不成立
     // (不是 App 缺陷)。只在確實是剛開(< 5 秒)時才斷言;其餘的斷言照常執行。
     if (Date.now() - clickedAt < 5_000) await expect(hint).toHaveCount(0) // 剛開時不吵人
-    await expect(hint).toBeVisible({ timeout: 14_000 })
+    // 提示本身仍是 8 秒門檻(單元測試守住);這裡的等待上限放到 40 秒只為容納
+    // 負載重的 runner 上臉部偵測每幀變慢、取樣間隔拉長 —— 仍然要求它必須出現。
+    await expect(hint).toBeVisible({ timeout: 40_000 })
     await expect(hint).toContainText('正對鏡頭')
     await expect(hint).toContainText('光線')
     await expect(hint).toContainText('手動輸入距離')
