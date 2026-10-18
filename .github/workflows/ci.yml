@@ -118,7 +118,7 @@ jobs:
       # 上傳條件是 always() 而不是 failure():
       # 「跑了但紅」與「沒跑」必須在 artifacts 上可分辨。原先只在 failure()
       # 上傳,而全綠時使用者無從知道那一組到底跑了沒有。
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-artifacts
@@ -158,7 +158,7 @@ jobs:
       - name: UI/UX audits (blocking)
         run: npm run audit
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: audit-artifacts
