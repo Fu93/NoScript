@@ -34,6 +34,7 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     })
     const open = main.locator('button', { hasText: '開啟攝影機偵測' })
     await expect(open).toBeVisible({ timeout: 10_000 })
+    const clickedAt = Date.now()
     await open.click()
     const opened = await main
       .locator('button', { hasText: '等待距離穩定' })
@@ -43,7 +44,10 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     test.skip(!opened, '臉部模型在此環境載不起來,相機打不開 —— 無法驗證')
 
     const hint = main.locator('[data-testid="no-face-hint"]')
-    await expect(hint).toHaveCount(0) // 剛開時不吵人
+    // 提示計時從相機開啟起算,但「等待距離穩定」要等模型載入才出現。
+    // 負載重的 runner 上這段可能已超過 8 秒,此時「剛開時不吵人」這條斷言本身不成立
+    // (不是 App 缺陷)。只在確實是剛開(< 5 秒)時才斷言;其餘的斷言照常執行。
+    if (Date.now() - clickedAt < 5_000) await expect(hint).toHaveCount(0) // 剛開時不吵人
     await expect(hint).toBeVisible({ timeout: 14_000 })
     await expect(hint).toContainText('正對鏡頭')
     await expect(hint).toContainText('光線')
