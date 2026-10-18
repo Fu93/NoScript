@@ -41,7 +41,7 @@ import { localWipeContextMessage, wipeRendererLocalData } from '../lib/wipeLocal
 import { DENSITY_MODE_LABEL, suggestDisplayMode } from '../lib/densityAdvice'
 import { SETTINGS_SECTIONS } from '../lib/settingsSections'
 import { replayTour } from '../lib/tour'
-import { captureProtectionNote, displayAccelerator } from '@shared/platform'
+import { captureProtectionNote, displayAccelerator, shareTestNote } from '@shared/platform'
 import { rendererPlatform } from '../lib/rendererPlatform'
 import {
   ONE_TIME_HINTS_CHANGED_EVENT,
@@ -1190,7 +1190,7 @@ export default function SettingsPage({
           checked={o.glass}
           onChange={(v) => patchO({ glass: v })}
         />
-        <Switch label="螢幕擷取隱形" hint="開啟後，視訊軟體分享畫面與錄影都看不到浮層" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
+        <Switch label="螢幕擷取隱形" hint="開啟後，多數視訊軟體的分享畫面與錄影看不到浮層（各軟體差異見下方說明）" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
         <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">
           {captureProtectionNote(rendererPlatform()).text}
         </p>
@@ -1214,13 +1214,13 @@ export default function SettingsPage({
             分享前模擬測試
           </button>
           <div className="mt-1.5 text-[11px] text-ink-400">
-            擷取主螢幕縮圖給你看「視訊軟體實際分享到的畫面」— 浮層不應出現;有出現代表擷取保護未生效。
+            {shareTestNote(rendererPlatform()).intro}
           </div>
           {simDataUrl && (
             <div className="anim-rise mt-2 overflow-hidden rounded-lg border border-rule">
               <img src={simDataUrl} alt="螢幕擷取模擬" className="w-full" />
               <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
-                若浮層沒有出現在上方截圖,隱形即生效 ✓
+                {shareTestNote(rendererPlatform()).pass}
               </div>
             </div>
           )}

@@ -1693,6 +1693,7 @@ export default function OverlayApp(): JSX.Element {
                 else chunkElsRef.current.delete(i)
               }}
               onWheelAdjust={adjustFollowOffset}
+              bottomInset={chapters.length > 0 && !isCompact ? 26 : 0}
             />
           )}
           {displayMode === 'phrase' && <PhraseSurface model={model} state={state} fontSize={o.fontSize} />}

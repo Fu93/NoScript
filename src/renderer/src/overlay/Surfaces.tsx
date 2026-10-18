@@ -9,6 +9,7 @@ import { PhraseVisuals } from '../lib/teleprompter/constants'
 import type { EngineState } from '../lib/teleprompter/engine'
 import type { ScriptModel } from '../lib/teleprompter/scriptModel'
 import { tokenGapAt } from '../lib/teleprompter/modeTransforms'
+import { splitChapterText } from '../lib/teleprompter/chapterText'
 
 export const MODES: Array<{ id: OverlayDisplayMode; label: string; icon: typeof AlignJustify }> = [
   { id: 'scroll', label: '連續捲動', icon: AlignJustify },
@@ -120,6 +121,40 @@ export function ToolBtn({
 
 // ── 模式畫面 ──
 
+/**
+ * 章節標題渲染(捲動模式)。
+ * 慣例(提詞機/字幕 UI):標題是「路標」不是台詞 —— 比正文小、半透明、上方留白拉開段落,
+ * 且不顯示 Markdown 的 `#` 標記。標記字元仍留在 DOM(寬度 0 的 inline-block 內),
+ * 因為跳章靠 DOM 文字長度對回原文位置;見 lib/teleprompter/chapterText.ts。
+ */
+export function renderChapterText(text: string): ReactNode {
+  return splitChapterText(text).map((seg, i) =>
+    seg.kind === 'text' ? (
+      seg.text
+    ) : (
+      <span
+        key={i}
+        data-chapter-heading="1"
+        className="block first:mt-0"
+        style={{
+          fontSize: '0.6em',
+          lineHeight: 1.4,
+          letterSpacing: '0.16em',
+          opacity: 0.62,
+          marginTop: '1.6em',
+          marginBottom: '0.5em'
+        }}
+      >
+        <span data-chapter-mark="1" style={{ display: 'inline-block', width: 0, overflow: 'hidden', verticalAlign: 'top' }}>
+          {seg.mark}
+        </span>
+        {seg.title}
+        {seg.eol}
+      </span>
+    )
+  )
+}
+
 export function ScrollSurface({
   model,
   settings,
@@ -128,7 +163,8 @@ export function ScrollSurface({
   followChunks,
   activeChunk,
   chunkElRef,
-  onWheelAdjust
+  onWheelAdjust,
+  bottomInset = 0
 }: {
   model: ScriptModel
   settings: AppSettings['overlay']
@@ -138,12 +174,15 @@ export function ScrollSurface({
   activeChunk: number
   chunkElRef: (i: number, el: HTMLSpanElement | null) => void
   onWheelAdjust: (deltaY: number) => void
+  /** 底部固定留白(px):章節徽章住在這一條,捲動的正文不會滑到它底下 */
+  bottomInset?: number
 }): JSX.Element {
   return (
     <div
       ref={scrollRef}
-      className="h-full cursor-pointer overflow-y-auto px-7 py-5"
-      style={{ scrollbarWidth: 'none' }}
+      data-scroll-surface="1"
+      className="min-h-0 flex-1 cursor-pointer overflow-y-auto px-7 py-5"
+      style={{ scrollbarWidth: 'none', marginBottom: bottomInset }}
       onClick={followChunks ? undefined : onTogglePlay}
       onWheel={(e) => onWheelAdjust(e.deltaY)}
     >
@@ -173,12 +212,11 @@ export function ScrollSurface({
                     isRead && 'text-studio-400'
                   )}
                 >
-                  {chunk.text}
-                  {'\n'}
+                  {renderChapterText(chunk.text + '\n')}
                 </span>
               )
             })
-          : model.content}
+          : renderChapterText(model.content)}
       </div>
       <div className="h-[40vh]" />
     </div>
