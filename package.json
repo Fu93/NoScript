@@ -4,6 +4,14 @@
   "description": "AI 提詞機 — 提詞浮層 / 語音跟讀 / 錄影提詞",
   "main": "./out/main/index.js",
   "author": "Fu93",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fu93/NoScript.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Fu93/NoScript/issues"
+  },
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",

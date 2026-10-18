@@ -24,3 +24,18 @@ tmp-ui-audit/
 # 與上一項同性質:一次性的觀察記錄,證據與結論都已寫進 docs/UX_FINDINGS.md,
 # 原始檔不進版控(每次重新產生,而且體積會隨截圖數量失控)。
 tmp-ux/
+
+# 機敏檔案:任何金鑰 / 憑證 / 環境變數檔都不進版控
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*.provisionprofile
+
+# 編輯器 / 工具與測試覆蓋率產物
+.idea/
+coverage/
+Thumbs.db
