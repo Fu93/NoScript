@@ -32,7 +32,24 @@
 
 **結論(與 App 文案一致)**:Windows 10 2004+ 是本專案的主要支援路徑;macOS 只能「盡力而為」,macOS 15 之後不可依賴。重要場合請務必用實際的軟體小窗實測,或把提詞放在第二螢幕。
 
+## macOS Beta:進階擷取排除(私有 API)—— **未在 Mac 驗證**
+
+設定頁(僅 Mac 顯示)有一顆預設關閉的 Beta 開關「進階擷取排除(私有 API)」,與上面的 `setContentProtection` **並存**。
+
+- **做法**:以 koffi 動態載入 CoreGraphics 私有符號,照 Chromium `native_widget_ns_window_bridge.mm` 的用法:
+  `CGSMainConnectionID()` → `CGRegionCreateWithRect({0,0,w,h})` → `CGSSetWindowCaptureExcludeShape(cid, windowId, region)` → `CFRelease(region)`;關閉時以 null 區域清除;視窗改尺寸時重套。
+- **啟用條件**:僅 darwin、僅 Developer ID 直發版、使用者手動開啟(有確認對話)。
+- **Mac App Store 建置完全不含**:三道保險 —— runtime `process.mas`、編譯期旗標 `__PRIVATE_CAPTURE_API__`(`AI_TP_DISTRIBUTION=mas` 時為 false,私有符號與 koffi 載入整段死碼刪除)、`npm run check:mas-build -- --expect=absent` 對 `out/` 做 grep 驗證(一般建置用 `--expect=present`)。本專案目前沒有 mas 打包目標。
+- **降級**:符號不存在 → 「不可用(找不到符號)」;koffi/二進位載入失敗 → 「不可用」;取不到視窗 id、CGError 非 0、例外 → 「失敗」並附原因。全部不拋出,狀態顯示在設定頁、分享前測試與錄前自檢卡。
+- **已知不確定(全部未驗證)**:
+  1. 視窗 id 取自 `BrowserWindow.getMediaSourceId()`(`window:<id>:0`),是否等於此 API 要的 CGWindowID 未證實。
+  2. 此 API 在 macOS 15/26 以後對 ScreenCaptureKit 是否有效、是否被未來系統移除,未知。
+  3. 私有符號對公證(notarization)的影響未知(符號是執行期動態查找,靜態掃描不一定抓到)。
+  4. 違反 Mac App Store 審查 2.5.1;因此不得進 MAS。
+  5. 不保證 OBS、QuickTime、Shift-Cmd-5、Zoom、Teams、Meet 任何一個擋得住 —— 以 MAC_VERIFICATION_CHECKLIST 的 H 節逐項實測。
+
 ## App 內的對應文案
 
 - 設定頁「螢幕擷取隱形」下的說明與「分享前模擬測試」的說明/通過訊息,由 `src/shared/platform.ts` 的 `captureProtectionNote` / `shareTestNote` 產生,並有單元測試鎖住措辭(不得宣稱「保證隱形」或「隱形即生效」)。
+- Beta 開關的標題與警語由 `src/shared/macCapture.ts` 的 `MAC_CAPTURE_BETA_LABEL` / `MAC_CAPTURE_BETA_WARNING` 提供,狀態文字由 `describeMacCapture` 產生,單元測試鎖住「Beta、未實機驗證、系統更新後可能失效、不保證所有錄製軟體」且不得宣稱保證。
 - 「分享前模擬測試」用的是 Electron `desktopCapturer` 的擷取路徑,只代表**這一條**路徑;macOS 上它走哪一種擷取 API 我們未驗證。
