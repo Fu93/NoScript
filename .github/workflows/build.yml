@@ -86,6 +86,13 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      # koffi(Mac Beta 私有擷取排除用,MIT)的預編譯二進位在各平台是 optionalDependencies,npm 只會裝
+      # 與 runner 相符的那一份;macos-latest 是 arm64,但這裡要交叉打包 x64 dmg,所以兩種架構都補裝。
+      # 缺了的後果是安全降級(Beta 顯示「不可用」),不會崩潰。未在 Mac 驗證。
+      - name: Add koffi darwin binaries for both archs (macOS)
+        if: matrix.os == 'macos-latest'
+        run: npm install --no-save --force @koromix/koffi-darwin-arm64@3.3.3 @koromix/koffi-darwin-x64@3.3.3
+
       - name: Package (macOS, signed)
         if: matrix.os == 'macos-latest' && steps.sign.outputs.sign == 'true'
         run: npx electron-builder --mac --arm64 --x64 --publish never -c.mac.notarize=${{ steps.sign.outputs.notarize }}
