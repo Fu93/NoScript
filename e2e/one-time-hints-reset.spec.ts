@@ -82,6 +82,10 @@ test('倒數偏好的勾選框:乾淨 profile 會跑倒數,兩個方向都真的
       await main.evaluate((k) => localStorage.getItem(k), REC_COUNTDOWN_OFF_KEY),
       '前提:乾淨的 profile 不該有倒數偏好'
     ).toBeNull()
+    // 3-2-1 倒數只有 3 秒:runner 慢時真實時間會讓倒數在斷言前就跑完、浮層消失。
+    // 按下前把頁面時鐘凍住,倒數便停在 3,勾選的前後都不會被真實時間推走。
+    await main.clock.install()
+    await main.clock.pauseAt(Date.now() + 1_000)
     await main.locator('button', { hasText: '錄影提詞' }).first().click()
 
     const box = main
