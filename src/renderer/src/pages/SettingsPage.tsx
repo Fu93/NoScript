@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createOverlayPreview } from '../lib/overlayPreview'
 import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
+import { describeGazeStatus } from '../lib/gazeStatus'
 import { useSettings } from '../lib/store'
 import { describeError } from '../lib/describeError'
 import {
@@ -16,11 +17,6 @@ import { toast } from '../lib/toast'
 import { useHotkeyConflicts } from '../lib/hotkeys'
 import { cn, formatDateTime } from '../lib/utils'
 import type { AppSettings, GazeInfo } from '@shared/types'
-import {
-  DEFAULT_VIEWING_DISTANCE_CM,
-  gazeOffsetDeg,
-  pxToCm96dpi
-} from '../lib/calibration'
 import {
   MAX_PACE_CPM,
   MIN_PACE_CPM,
@@ -385,6 +381,8 @@ export default function SettingsPage({
   }, [])
   const [simShots, setSimShots] = useState<Array<{ label: string; dataUrl: string; hasOverlay: boolean }> | null>(null)
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
+  // 離開設定頁:縮圖一併丟棄(不留在記憶體)
+  useEffect(() => () => setSimShots(null), [])
   /**
    * 目前被關掉的一次性提示(顯示在重設鈕旁邊)。
    *
@@ -1129,22 +1127,30 @@ export default function SettingsPage({
               px→cm 用 calibration.ts 的 96dpi 假設(與 visualAngleDeg 同一套);
               offsetPx 的幾何(錨點距螢幕物理上緣 + 文字帶在視窗內的偏移)
               在 main/gaze.ts。臉距未校準時用文獻典型值 50cm 並**標明**,不裝作精確。 */}
-          <div className="mt-1.5 text-[11px] text-ink-400">
-            {!gaze ? (
-              '浮層尚未開啟(進一次貼鏡模式後可校正)'
-            ) : !gaze.anchored ? (
-              '未校正 — 進貼鏡模式,把浮層拖到攝影機正下方,按工具列「◎ 鎖定」'
-            ) : gaze.stale ? (
-              '已校正,但錨點所在的螢幕已拔除 — 進貼鏡重新按「◎ 鎖定」(目前吸附會退回上中)'
-            ) : (
-              `已校正（${gaze.cameraLabel ?? '攝影機'}）:文字帶頂緣在鏡頭下方 ≈ ${
-                (pxToCm96dpi(gaze.offsetPx ?? 0)).toFixed(1)
-              } cm,視線偏角 ${gazeOffsetDeg(
-                gaze.offsetPx ?? 0,
-                settings.personal.profile?.viewingDistanceCm ?? DEFAULT_VIEWING_DISTANCE_CM
-              ).toFixed(1)}°（臉距 ${
-                settings.personal.profile?.viewingDistanceCm ?? DEFAULT_VIEWING_DISTANCE_CM
-              } cm${settings.personal.profile ? '' : ',未校準預設'}）`
+          {(() => {
+            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm)
+            return (
+              <div className="mt-1.5 min-w-0 whitespace-normal break-words text-[11px] leading-relaxed text-ink-400" data-gaze-state={g.state}>
+                <div className="font-medium text-ink-200">{g.summary}</div>
+                <div>{g.detail}</div>
+              </div>
+            )
+          })()}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              className="btn-outline text-xs"
+              onClick={async () => {
+                const p = await window.api.overlayGetLastPayload()
+                await window.api.overlayShow(p)
+                toast.info('浮層已打開:① 把它拖到攝影機正下方 ② 切到貼鏡模式 ③ 按工具列「◎ 鎖定」。完成後回到這裡會顯示已校正。')
+              }}
+            >
+              開始校正
+            </button>
+            {gaze?.anchored && (
+              <button className="btn-outline text-xs" onClick={() => patchO({ gazeAnchor: null })}>
+                重設錨點
+              </button>
             )}
           </div>
         </div>
@@ -1274,9 +1280,24 @@ export default function SettingsPage({
               {simShots.map((shot, i) => (
                 <div key={i} data-share-shot={shot.hasOverlay ? 'overlay' : 'other'}>
                   {simShots.length > 1 && <div className="bg-ink-100 px-3 py-1 text-[11px] text-ink-400">{shot.label}</div>}
-                  <img src={shot.dataUrl} alt="螢幕擷取模擬" className="w-full" />
+                  <div className="relative">
+                    <img src={shot.dataUrl} alt="螢幕擷取模擬" className="w-full" />
+                    <button
+                      type="button"
+                      data-testid="sim-shot-close"
+                      aria-label="刪除這張縮圖"
+                      className="absolute right-2 top-2 rounded-md bg-ink-950/80 px-2 py-0.5 text-xs text-white"
+                      onClick={() => setSimShots((cur) => { const n = (cur ?? []).filter((_, k) => k !== i); return n.length ? n : null })}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
               ))}
+              <div className="flex items-center justify-between px-3 py-1.5">
+                <span className="text-[11px] text-ink-400">縮圖只在記憶體裡,不寫入磁碟、不上傳;關閉即丟棄。</span>
+                <button className="btn-outline text-xs" onClick={() => setSimShots(null)}>關閉並刪除</button>
+              </div>
               <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
                 {shareTestNote(rendererPlatform()).pass}
               </div>
