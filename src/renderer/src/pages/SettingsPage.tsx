@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createOverlayPreview } from '../lib/overlayPreview'
 import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { describeGazeStatus } from '../lib/gazeStatus'
+import { cssDpiFromPhysical } from '@shared/edidSize'
 import { ASSUMED_SCREEN_DPI, dpiErrorPercent, dpiFromSpec, dpiNeedsCorrection, loadScreenDpi, saveScreenDpi, type ScreenDpi } from '../lib/screenDpi'
 import { useSettings } from '../lib/store'
 import { describeError } from '../lib/describeError'
@@ -385,6 +386,22 @@ export default function SettingsPage({
   /** 螢幕實體尺度:尺量驗證 / 手動 / 96dpi 假設(Electron 不提供實體 mm,見 lib/screenDpi.ts) */
   const [screenDpi, setScreenDpi] = useState<ScreenDpi>(() => loadScreenDpi(typeof localStorage === 'undefined' ? undefined : localStorage))
   const [diagInch, setDiagInch] = useState('')
+  /** 免輸入:主程序讀 EDID 的結果;undefined = 還沒回來,null = 讀不到/不合理 */
+  const [edidDpi, setEdidDpi] = useState<ScreenDpi | null | undefined>(undefined)
+  const [edidInfo, setEdidInfo] = useState<string>('')
+  const [showManualDpi, setShowManualDpi] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void window.api.displaySize().then((r) => {
+      if (!alive) return
+      const dpi = r.ok && r.widthMm && r.nativePxW && r.scaleFactor ? cssDpiFromPhysical(r.widthMm, r.nativePxW, r.scaleFactor) : null
+      setEdidDpi(dpi ? { cssDpi: dpi, source: 'edid' } : null)
+      if (r.ok) setEdidInfo(`${Math.round((r.widthMm ?? 0))}×${Math.round(r.heightMm ?? 0)} mm`)
+    }).catch(() => alive && setEdidDpi(null))
+    return () => { alive = false }
+  }, [])
+  // 有效 dpi:手動/手填 > EDID > 假設
+  const effectiveDpi: ScreenDpi = screenDpi.source !== 'assumed' ? screenDpi : edidDpi ?? ASSUMED_SCREEN_DPI
   const [dpiDraft, setDpiDraft] = useState('')
   const applyDpi = (d: ScreenDpi | null): void => {
     const next = d ?? ASSUMED_SCREEN_DPI
@@ -1138,7 +1155,7 @@ export default function SettingsPage({
               offsetPx 的幾何(錨點距螢幕物理上緣 + 文字帶在視窗內的偏移)
               在 main/gaze.ts。臉距未校準時用文獻典型值 50cm 並**標明**,不裝作精確。 */}
           {(() => {
-            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm, screenDpi)
+            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm, effectiveDpi)
             return (
               <div className="mt-1.5 min-w-0 whitespace-normal break-words text-[11px] leading-relaxed text-ink-400" data-gaze-state={g.state}>
                 <div className="font-medium text-ink-200">{g.summary}</div>
@@ -1147,7 +1164,16 @@ export default function SettingsPage({
             )
           })()}
           <div className="mt-3 min-w-0 rounded-lg border border-rule p-3 text-[11px] text-ink-400" data-testid="dpi-verify">
-            <div className="font-medium text-ink-200">螢幕實體尺寸（用規格，不需要量尺）</div>
+            <div className="font-medium text-ink-200">螢幕實體尺寸</div>
+            {edidDpi === undefined && <div className="mt-1">正在讀取螢幕資訊…</div>}
+            {edidDpi && (
+              <div className="mt-1" data-dpi-source="edid">
+                已自動讀到螢幕實體尺寸 {edidInfo}（EDID，免輸入）→ {edidDpi.cssDpi} dpi。{screenDpi.source !== 'assumed' ? '你手動設定的值優先。' : ''}
+                {!showManualDpi && <button className="btn-ghost ml-1" onClick={() => setShowManualDpi(true)}>手動覆寫</button>}
+              </div>
+            )}
+            {edidDpi === null && <div className="mt-1">讀不到可信的螢幕尺寸（外接/虛擬螢幕或系統不提供），請手動填寫螢幕對角線。</div>}
+            {(edidDpi === null || showManualDpi || screenDpi.source !== 'assumed') && (<>
             <div className="mt-1">
               填入你螢幕銘牌/規格上的對角線英寸（例如 15.6、24、27）。程式用原生解析度 {Math.round(window.screen.width * window.devicePixelRatio)}×{Math.round(window.screen.height * window.devicePixelRatio)}（縮放 {window.devicePixelRatio}）算出實體 dpi，視線偏角會改用它。
             </div>
@@ -1184,6 +1210,8 @@ export default function SettingsPage({
               {screenDpi.source !== 'assumed' && `，與 96dpi 假設相差 ${dpiErrorPercent(screenDpi)}%${dpiNeedsCorrection(screenDpi) ? '，已用於視線偏角（假設值偏差較大）' : '，偏差在 3% 內'}`}
               。精度取決於標示的對角線（通常約 ±0.5%）。
             </div>
+            </>)}
+            {edidDpi && screenDpi.source === 'assumed' && <div className="mt-1">目前採用：{edidDpi.cssDpi} dpi（螢幕 EDID，估計；EDID 回報的是面板可視區，誤差通常 ±1–2%）。</div>}
           </div>          <div className="mt-2 flex flex-wrap gap-2">
             <button
               className="btn-outline text-xs"
@@ -1252,12 +1280,6 @@ export default function SettingsPage({
         <Slider label="行距" value={o.lineHeight} min={1.1} max={2.4} step={0.1} onChange={(v) => patchPreview({ lineHeight: v })} />
         <Slider label="不透明度" value={o.opacity} min={0.15} max={1} step={0.01} onChange={(v) => patchPreview({ opacity: v })} />
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
-        <Switch
-          label="玻璃折射"
-          hint="【實驗功能,尚未驗證肉眼可見】自動截圖看不到視窗後方的桌面,無法比對折射差異;不支援的系統會退回一般模糊。面板邊緣折射背後的桌面 —— 這是浮層邊緣那道折射的來源。不用系統毛玻璃材質：那種材質是畫在整個視窗矩形上的，會在面板四個圓角外露出方形補丁"
-          checked={o.glass}
-          onChange={(v) => patchO({ glass: v })}
-        />
         <Switch label="螢幕擷取隱形" hint="開啟後，多數視訊軟體的分享畫面與錄影看不到浮層（各軟體差異見下方說明）" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
         <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">
           {captureProtectionNote(rendererPlatform()).text}

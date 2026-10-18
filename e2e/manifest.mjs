@@ -157,9 +157,7 @@ export const BLOCKING_SPECS = [
  * 「忘了放進 blocking」而升級,於是它開始製造假紅燈,而那正是它被分類
  * 出來要避免的東西。
  */
-export const ADVISORY_SPECS = [
-  { file: 'glass-diff.spec.ts', reason: '玻璃折射開/關像素差異(量測用,不作為合併閘門)' }
-]
+export const ADVISORY_SPECS = []
 
 /** 兩份清單合起來的檔名清單(供完整性測試比對磁碟)。 */
 export const ALL_SPECS = [...BLOCKING_SPECS, ...ADVISORY_SPECS.map((s) => s.file)].sort()

@@ -626,14 +626,6 @@
     -electron-corner-smoothing: 0%;
   }
 
-  /* ── 真折射:Chromium SVG backdrop-filter;不支援時 @supports 自動降級 ── */
-  @supports (backdrop-filter: url(#x)) {
-    .glass-refract {
-      -webkit-backdrop-filter: url(#liquid-glass-f);
-      backdrop-filter: url(#liquid-glass-f);
-    }
-  }
-
   /* ── 藥丸內容的事件動畫(狀態改變才播,不是進場就播)── */
   @keyframes di-pop-in {
     0% {
@@ -834,7 +826,6 @@
     .glass,
     .glass-overlay,
     .glass-pill,
-    .glass-refract,
     .input,
     .segmented,
     .btn-outline {

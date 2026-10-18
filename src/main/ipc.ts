@@ -16,6 +16,7 @@ import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
 import { planShareShots } from '@shared/shareSimulation'
+import { getDisplaySize } from './displayInfo'
 import { clampMaxBytes, isSafeExternalUrl, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
 
 /** 匯入備份的大小硬上限(renderer 傳來的 maxBytes 不得超過) */
@@ -475,6 +476,13 @@ export function registerIpc(): void {
   )
 
   // ---- 分享前模擬測試:回傳全部螢幕的擷取縮圖(擷取保護生效時浮層不會出現)----
+  ipcMain.handle(IPC.DisplaySize, async () => {
+    try {
+      return await getDisplaySize()
+    } catch {
+      return { ok: false, reason: 'error' }
+    }
+  })
   ipcMain.handle(IPC.ShareSimulation, async () => {
     try {
       const sources = await desktopCapturer.getSources({

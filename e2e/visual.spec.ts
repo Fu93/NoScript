@@ -3,7 +3,7 @@
  * 執行:npx playwright test e2e/visual.spec.ts(需先 npm run build)
  *
  * 觸發路徑皆為真實使用者操作(可重現):
- * - 折射:開浮層 → 收合成藥丸;Chromium 不支援時驗證「降級路徑」(無折射 class = 正確 fallback)
+ * - 浮層:開浮層 → 收合成藥丸(折射功能已移除)
  *
  * 產出(test-results/screenshots/,gitignored;刻意刷新文件截圖用 scripts/capture-ui.mjs):
  * - 14-pill-refraction.png    藥丸折射 + specular(CSS 變數注入後)
@@ -73,11 +73,6 @@ test('藥丸折射 + 輪廓光截圖', async () => {
       '浮層必須真的帶到剛剛輸入的講稿內容 —— 只驗外觀會讓「空白浮層」一直通過'
     ).toContain(SENTINEL)
 
-    // 引擎能力偵測(與 app 內 CSS.supports 同判準)
-    const chromiumRefract = await overlay.evaluate(() =>
-      CSS.supports('backdrop-filter', 'url(#x)') || CSS.supports('-webkit-backdrop-filter', 'url(#x)')
-    )
-
     // 15:展開浮層整體狀態
     await overlay.screenshot({ path: 'test-results/screenshots/15-overlay-refraction.png' })
 
@@ -86,21 +81,9 @@ test('藥丸折射 + 輪廓光截圖', async () => {
     await overlay.waitForTimeout(1200) // 等 morph 彈簧收斂
 
     const info = await overlay.evaluate(() => ({
-      hasFilter: !!document.getElementById('liquid-glass'),
-      filterId: document.getElementById('liquid-glass')?.querySelector('filter')?.id ?? null,
-      hasRefractClass: !!document.querySelector('.glass-refract'),
       hasRim: !!document.querySelector('.lg-rim')
     }))
 
-    if (chromiumRefract) {
-      // 支援引擎:filter 注入 + pill 套用折射
-      expect(info.hasFilter).toBe(true)
-      expect(info.filterId).toBe('liquid-glass-f')
-      expect(info.hasRefractClass).toBe(true)
-    } else {
-      // 降級路徑:不套折射 class(@supports 擋住)= 正確 fallback
-      expect(info.hasRefractClass).toBe(false)
-    }
     // 輪廓改由 CSS 的方向性 rim light 表達;游標 specular 與彩色呼吸光暈
     // 都已移除(見 CHANGELOG 的 Liquid Glass 改版),這裡確保它們不會回來。
     expect(info.hasRim).toBe(true)

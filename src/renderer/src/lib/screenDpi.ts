@@ -10,7 +10,7 @@ export const MM_PER_INCH = 25.4
 export const MIN_CSS_DPI = 50
 export const MAX_CSS_DPI = 250
 
-export type DpiSource = 'spec' | 'manual' | 'assumed'
+export type DpiSource = 'edid' | 'spec' | 'manual' | 'assumed'
 export interface ScreenDpi {
   cssDpi: number
   source: DpiSource

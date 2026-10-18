@@ -61,7 +61,6 @@ import {
   usableEscapeKeys,
 } from '../lib/clickThroughCopy'
 import { useHotkeyConflicts, watchHotkeyConflicts } from '../lib/hotkeys'
-import { useGlassRefraction } from './useGlassRefraction'
 import { OverlayDebugRoot } from './DebugHud'
 import { registerAuditControl } from '../lib/auditBridge'
 import { Segmented } from '../components/Segmented'
@@ -666,11 +665,6 @@ export default function OverlayApp(): JSX.Element {
     })()
   }
 
-  // ── Liquid Glass 真折射(P2-13)──
-  // morphing 傳進去:動畫途中位移圖快取的是舊尺寸/舊半徑,那時候套折射會把背景
-  // 往錯的方向推(一瞬間的扭曲)。收斂後立刻重建再掛回來,見 hook 說明。
-  const { refractOk, specRef } = useGlassRefraction(o?.glass ?? false, morphing)
-
   // ---- 全域熱鍵事件(main 廣播):播放/暫停 + 語速步進 ----
   // 浮層可被滑鼠穿透或失焦,鍵盤控制只剩全域熱鍵這條路
   const settingsRef = useRef(settings)
@@ -817,8 +811,6 @@ export default function OverlayApp(): JSX.Element {
         followChunk: activeChunk,
         followProgress,
         lastHeard,
-        glass: o.glass,
-        refractOk,
         captureProtected: o.captureProtected,
         clickThrough: o.clickThrough,
         alwaysOnTop: o.alwaysOnTop,
@@ -917,7 +909,6 @@ export default function OverlayApp(): JSX.Element {
     // drag region 會吞掉滑鼠事件:雙擊展開不再可用,以展開按鈕取代(拖曳價值更高)
     return (
       <div
-        ref={specRef}
         data-overlay-surface="pill"
         className={cn(
           'dynamic-island-pill glass-pill lg-rim flex h-full cursor-default select-none items-center gap-2 rounded-full px-3.5',
@@ -926,7 +917,6 @@ export default function OverlayApp(): JSX.Element {
           // 終點 --pill-r 與 rounded-full 夾出的半徑相同,切換瞬間形狀不會跳。
           // 公式在 global.css 的 .is-shape-morphing。
           morphing && 'is-shape-morphing',
-          refractOk && o.glass && !morphing && 'glass-refract',
         )}
         title="拖曳可移動位置（大小在設定頁的「藥丸大小」調整）"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}

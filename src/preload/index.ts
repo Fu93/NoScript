@@ -66,6 +66,7 @@ const api: Api = {
   showMain: () => ipcRenderer.invoke(IPC.AppShowMain),
   onUpdateDownloaded: (cb: (info: UpdateDownloadedInfo) => void) => on(APP_UPDATE_DOWNLOADED, cb),
   shareSimulation: () => ipcRenderer.invoke(IPC.ShareSimulation),
+  displaySize: () => ipcRenderer.invoke(IPC.DisplaySize),
   snapOverlayCorner: (corner: 'tl' | 'tc' | 'tr') => ipcRenderer.invoke(IPC.OverlaySnapCorner, corner),
   recenterOverlay: () => ipcRenderer.invoke(IPC.OverlayRecenter),
   setGazeAnchor: (cameraLabel: string) => ipcRenderer.invoke(IPC.OverlaySetGazeAnchor, cameraLabel),

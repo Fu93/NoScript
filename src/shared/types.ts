@@ -24,12 +24,6 @@ export interface OverlaySettings {
    * 合法性由 @shared/overlayShapes 的 clampPillScale 把關(設定檔可能被手改)。
    */
   pillScale: number
-  /**
-   * 玻璃折射:面板邊緣的 Liquid Glass 折射層(useGlassRefraction 的 SVG 位移圖)。
-   * 不含系統視窗材質 —— 材質畫在視窗矩形上,會在面板圓角外露出方形補丁,
-   * 理由與量測見 windows.ts 的 createOverlayWindow。
-   */
-  glass: boolean
   fontSize: number
   lineHeight: number
   /**
@@ -174,7 +168,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     compact: false,
     lensMode: false,
     pillScale: 1,
-    glass: true,
     fontSize: 30,
     lineHeight: 1.7,
     paceCpm: DEFAULT_PACE_CPM,
@@ -261,6 +254,7 @@ export const IPC = {
   VideoRecordingOrphans: 'util:video-recording-orphans',
   VideoRecordingResolveOrphans: 'util:video-recording-resolve-orphans',
   ShareSimulation: 'system:share-simulation',
+  DisplaySize: 'system:display-size',
   OverlaySnapCorner: 'overlay:snap-corner',
   OverlayRecenter: 'overlay:recenter',
   /** 貼鏡「◎ 鎖定」:把浮層目前位置存成凝視錨點 */

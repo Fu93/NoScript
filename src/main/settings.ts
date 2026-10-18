@@ -134,6 +134,8 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   const invalid = validateSettingsPatch(parsed)
   if (invalid !== null) throw new Error(invalid)
   const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), parsed)
+  // 已移除的舊欄位(玻璃折射):舊設定檔還帶著它,載入時丟掉,不報錯也不再寫回
+  delete (merged.overlay as unknown as Record<string, unknown>)['glass']
   // 語速只存在滑桿到得了的格線上(見 shared/scrollPace.ts 的 snapPace)。
   //
   // 舊版把校準量到的任意整數直接寫進 overlay.paceCpm;那種落盤值讀回來之後,

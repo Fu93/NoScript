@@ -47,8 +47,7 @@ export function settingsSummary(settings: AppSettings): Record<string, string | 
     stt_key_set: !!settings.stt.cloud.apiKey,    overlay_display_mode: settings.overlay.displayMode,
     overlay_click_through: settings.overlay.clickThrough,
     overlay_capture_protected: settings.overlay.captureProtected,
-    overlay_mac_private_capture_beta: settings.overlay.macPrivateCapture === true,    overlay_glass: settings.overlay.glass,
-    // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
+    overlay_mac_private_capture_beta: settings.overlay.macPrivateCapture === true,    // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
     calibrated: settings.personal.profile ? 'true' : 'false',
     // 固定 0,之後由 buildDiagnosticsReport 蓋掉。
     // 這裡不直接讀 state:settingsSummary 是純函式,而引入 state 會讓它

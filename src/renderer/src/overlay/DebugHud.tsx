@@ -46,8 +46,6 @@ export interface OverlayDebugData {
   followChunk: number
   followProgress: number
   lastHeard: string
-  glass: boolean
-  refractOk: boolean
   captureProtected: boolean
   clickThrough: boolean
   alwaysOnTop: boolean
@@ -161,8 +159,6 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
           progress: Number(d.followProgress.toFixed(3)),
           lastHeard: d.lastHeard
         },
-        glass: d.glass,
-        refractOk: d.refractOk,
         captureProtected: d.captureProtected,
         clickThrough: d.clickThrough,
         alwaysOnTop: d.alwaysOnTop,
@@ -233,7 +229,7 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
             v={`${data.followStatus} · chunk ${data.followChunk} · ${(data.followProgress * 100).toFixed(0)}%`}
           />
           <Row k="聽到" v={data.lastHeard || '—'} />
-          <Row k="材質" v={`glass=${data.glass} 折射=${data.refractOk} 透明=${data.opacity}`} />
+          <Row k="材質" v={`透明=${data.opacity}`} />
           <Row
             k="視窗層"
             v={`擷取保護=${data.captureProtected} 穿透=${data.clickThrough} 置頂=${data.alwaysOnTop}`}

@@ -30,7 +30,7 @@ export function describeGazeStatus(
   const offsetCm = cssPxToMm(gaze.offsetPx ?? 0, dpi) / 10
   const cm = offsetCm.toFixed(1)
   const deg = ((Math.atan(offsetCm / dist) * 180) / Math.PI).toFixed(1)
-  const dpiNote = dpi.source === 'assumed' ? '螢幕尺度為 96dpi 假設(可在下方填入螢幕規格校正)' : `螢幕尺度 ${dpi.cssDpi}dpi(${dpi.source === 'spec' ? '螢幕規格' : '手動'})`
+  const dpiNote = dpi.source === 'assumed' ? '螢幕尺度為 96dpi 假設(讀不到螢幕 EDID 時可手動校正)' : `螢幕尺度 ${dpi.cssDpi}dpi(${dpi.source === 'edid' ? '螢幕 EDID' : dpi.source === 'spec' ? '螢幕規格' : '手動'})`
   return {
     state: 'calibrated',
     summary: `已校正(${gaze.cameraLabel ?? '攝影機'}):視線偏角約 ${deg}°(估計)`,

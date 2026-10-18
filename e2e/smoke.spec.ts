@@ -62,7 +62,6 @@ test('設定讀寫經 IPC 生效', async () => {
     // 持久化設定可能被使用者改過 → 驗證結構與合法值域,不假設具體值
     expect(['scroll', 'phrase', 'bullet', 'karaoke']).toContain(settings.overlay.displayMode)
     expect(['local', 'cloud']).toContain(settings.stt.engine)
-    expect(settings.overlay.glass).toBeDefined()
     // 寫入→讀回往返
     const roundTrip = await main.evaluate(async () => {
       const prev = (await window.api.getSettings()).overlay.rate

@@ -18,3 +18,8 @@ IPD 虹膜尺度量測 + 離群剔除 + 來源標示;視距來源說明與公式
 
 ## 未落地(列為計畫)
 (信用卡尺度與尺量驗證已依用戶要求取消)臉寬/多地標第二條視距推導、遠近兩點一致性檢查。
+
+## 2026-10-18 更新:免輸入螢幕尺寸、視距交叉驗證、移除玻璃折射
+- **玻璃折射已移除**(glassRefraction/useGlassRefraction/設定開關/稽核 key/e2e);舊設定檔的 `overlay.glass` 載入時丟棄,不報錯(`legacyGlass.test.ts`)。
+- **螢幕實體尺寸:EDID 自動讀取(Windows)**。`src/main/displayInfo.ts` 以 PowerShell 取 WMI `WmiMonitorBasicDisplayParams`(僅作用中螢幕)→ 登錄 EDID(DTD 的 mm 精度優先,否則 cm);`EnumDisplayDevices/EnumDisplaySettings` 取每個 GDI 螢幕的原生解析度與 monitor code,以「原生解析度 + 主螢幕旗標」對應到 Electron display,無法區分就不猜。合理性:寬 100–1200mm、長寬比與解析度差 ≤10%。取不到才顯示手動對角線欄位。優先序:手動 > EDID > 手填對角線 > 96 假設,來源標籤誠實顯示。macOS CGDisplayScreenSize **未實作**(無法實測)。限制:EDID 回報面板可視區,誤差約 ±1–2%;同型號雙螢幕同解析度時無法對應(退回手動);虛擬/外接轉接器可能給假值(合理性檢查擋一部分)。
+- **視距交叉驗證**:`lib/distanceCrossCheck.ts`(純函式 + 合成 landmark 測試)——瞳距與外眼角距(約 90mm)各自針孔推距離,差距大則降信心並提示重量。**尚未接進校準頁**。限制:焦距錯誤讓兩者同比例偏移,交叉驗證抓不到;遠近兩點只檢查比例一致,不給絕對尺度。焦距仍用 65° 視角假設(瀏覽器 track settings 通常沒有 FOV)。

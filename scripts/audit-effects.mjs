@@ -2747,7 +2747,6 @@ async function stepSettingsExtra(app, main, stt) {
   // 所以留著不會紅燈,只會每次都 `continue`(找不到開關而記 unreachable)。
   const SWITCHES = [
     ['鏡像模式', 'overlay.mirror'],
-    ['玻璃折射', 'overlay.glass'],
     ['螢幕擷取隱形', 'overlay.captureProtected'],
     ['滑鼠穿透', 'overlay.clickThrough'],
     ['永遠置頂', 'overlay.alwaysOnTop']

@@ -170,6 +170,8 @@ export interface Api {
   /** 更新已下載完成(等使用者重啟安裝);見 APP_UPDATE_DOWNLOADED */
   onUpdateDownloaded(cb: (info: UpdateDownloadedInfo) => void): Unsubscribe
   /** 分享前模擬測試:回傳主螢幕擷取縮圖(浮層應為隱形) */
+  /** 目前主螢幕的實體尺寸(EDID,Windows)。ok:false 時呼叫端退回手動/假設 */
+  displaySize(): Promise<{ ok: boolean; widthMm?: number; heightMm?: number; nativePxW?: number; nativePxH?: number; scaleFactor?: number; code?: string; reason?: string }>
   shareSimulation(): Promise<{
     ok: boolean
     /** 浮層所在螢幕的縮圖(相容舊欄位) */

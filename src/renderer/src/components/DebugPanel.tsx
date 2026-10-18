@@ -367,14 +367,6 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
     [refresh]
   )
 
-  const patchOverlay = useCallback(
-    (patch: Record<string, unknown>): void => {
-      void window.api.setSettings({ overlay: patch })
-      debugLog('debug', '改設定', patch)
-    },
-    []
-  )
-
   if (!open) return null
 
   const o = settings?.overlay
@@ -486,10 +478,6 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
 
             <Section title="跟讀 / 材質">
               <Row k="跟讀" v={follow ? `${follow.status ?? '?'} · chunk ${follow.activeChunk ?? -1}` : '—'} />
-              <Row
-                k="玻璃"
-                v={snapshot ? `glass=${String(snapshot['glass'])} 折射=${String(snapshot['refractOk'])}` : '—'}
-              />
               <Row
                 k="擷取保護"
                 v={snapshot ? `${String(snapshot['captureProtected'])} · 點擊穿透 ${String(snapshot['clickThrough'])}` : '—'}
@@ -618,7 +606,6 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
                 >
                   滑鼠穿透
                 </Btn>
-                <Btn onClick={() => patchOverlay({ glass: !(o?.glass ?? true) })}>玻璃折射</Btn>
                 <Btn onClick={() => void window.api.overlayHide()}>隱藏浮層</Btn>
               </div>
             </Section>
