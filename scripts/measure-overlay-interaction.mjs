@@ -1,4 +1,4 @@
-/**
+﻿/**
  * measure-overlay-interaction.mjs — 浮層按鈕「點擊 → 狀態變化」延遲與事件迴圈卡頓量測。
  * 執行:npm run build && node scripts/measure-overlay-interaction.mjs [--os] [--chars=10000] [--out=DIR]
  *   預設用 CDP 派送的滑鼠事件(Playwright);--os 另以 Win32 SendInput 做**真實 OS 滑鼠點擊**
@@ -7,6 +7,7 @@
 import { _electron as electron } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { tmpdir } from 'os'
 import { spawnSync } from 'child_process'
 
 process.env.AI_TP_E2E = '1'
