@@ -58,7 +58,7 @@ describe('W4 一次性鏡頭校正的接線', () => {
 
   it('有校正時不再宣稱用了 FOV 假設（hfovDeg 誠實化）', () => {
     expect(calibrationPage).toContain(
-      'hfovDeg: manualDistance == null && scaleRefRef.current == null ? DEFAULT_HFOV_DEG : 0'
+      'hfovDeg: manualDistance == null && scaleRefRef.current == null ? hfovRef.current : 0'
     )
   })
 

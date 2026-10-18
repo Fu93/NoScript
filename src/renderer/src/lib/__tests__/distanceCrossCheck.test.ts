@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from 'vitest'
-import { OUTER_EYE_WIDTH_MM, crossCheckDistance, distanceMm, focalPxFromHfov, nearFarConsistent } from '../distanceCrossCheck'
+import { OUTER_EYE_WIDTH_MM, crossCheckDistance, crossCheckMulti, distanceMm, focalPxFromHfov, hfovFromTrack, median, nearFarConsistent } from '../distanceCrossCheck'
 
 const f = focalPxFromHfov(640, 65)
 const px = (mm: number, cm: number): number => (f * mm) / (cm * 10)
@@ -32,3 +32,35 @@ describe('視距多地標交叉驗證(合成)', () => {
     expect(nearFarConsistent({ px: px(63, 40), cm: 40 }, { px: px(63, 80), cm: 100 }).ok).toBe(false)
   })
 })
+
+describe('多路徑交叉驗證 / 焦距來源', () => {
+  const r = (name: 'ipd' | 'outerEye' | 'eyeMouth', realMm: number, cm: number) => ({ name, label: name, realMm, px: px(realMm, cm) })
+  it('三條路徑一致 → high,誤差下限 5%', () => {
+    const m = crossCheckMulti({ focalPx: f, routes: [r('ipd', 63, 60), r('outerEye', 90, 60), r('eyeMouth', 67, 60)] })!
+    expect(m.confidence).toBe('high')
+    expect(m.meanCm).toBeCloseTo(60, 6)
+    expect(m.errCm).toBeCloseTo(3, 6)
+  })
+  it('其中一條偏 25% → 低信心並提示', () => {
+    const m = crossCheckMulti({ focalPx: f, routes: [r('ipd', 63, 60), r('outerEye', 90, 60), { ...r('eyeMouth', 67, 60), realMm: 67 * 1.25 }] })!
+    expect(m.confidence).toBe('low')
+    expect(m.advice).toContain('重量')
+  })
+  it('少於兩條有效 → null', () => {
+    expect(crossCheckMulti({ focalPx: f, routes: [r('ipd', 63, 60), { name: 'outerEye', label: 'x', realMm: 90, px: 0 }] })).toBeNull()
+  })
+  it('hfovFromTrack:沒有欄位 → assumed;有合理 FOV → track;離譜值 → assumed', () => {
+    expect(hfovFromTrack({ width: 640 }, {}, 65)).toEqual({ hfovDeg: 65, source: 'assumed' })
+    expect(hfovFromTrack({ horizontalFieldOfView: 78 }, {}, 65)).toEqual({ hfovDeg: 78, source: 'track' })
+    expect(hfovFromTrack({ horizontalFieldOfView: 400 }, {}, 65).source).toBe('assumed')
+    const d = hfovFromTrack({ focalLengthMm: 3, sensorWidthMm: 4.8 }, {}, 65)
+    expect(d.source).toBe('track')
+    expect(d.hfovDeg).toBeCloseTo(77.3, 0)
+  })
+  it('median', () => {
+    expect(median([3, 1, 2])).toBe(2)
+    expect(median([])).toBe(0)
+  })
+})
+
+

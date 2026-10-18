@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+﻿import type { JSX } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Camera,
@@ -17,6 +17,16 @@ import type { PersonalProfile } from '@shared/types'
 import { useSettings } from '../lib/store'
 import { describeError, type ErrorContext } from '../lib/describeError'
 import { cn } from '../lib/utils'
+import {
+  CONFIDENCE_LABEL,
+  EYE_MOUTH_MM,
+  OUTER_EYE_WIDTH_MM,
+  crossCheckMulti,
+  focalPxFromHfov,
+  hfovFromTrack,
+  median,
+  type MultiCheck
+} from '../lib/distanceCrossCheck'
 import { aggregateIpd, ipdMmFromIris, type IpdMeasurement } from '../lib/ipdMeasure'
 import {
   CAMERA_FIRST_FRAME_TIMEOUT_MS,
@@ -167,6 +177,11 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [cameraOn, setCameraOn] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [distanceCm, setDistanceCm] = useState<number | null>(null)
+  /** 水平視角:相機 track 有明確 FOV 才用 'track',否則是假設值(單一來源,見 hfovFromTrack) */
+  const hfovRef = useRef<number>(DEFAULT_HFOV_DEG)
+  const [hfovSource, setHfovSource] = useState<'track' | 'assumed'>('assumed')
+  const [crossCheck, setCrossCheck] = useState<MultiCheck | null>(null)
+  const crossBufRef = useRef<{ ipd: number[]; outer: number[]; mouth: number[] }>({ ipd: [], outer: [], mouth: [] })
   const [stable, setStable] = useState(false)
   /** 頭歪掉被拒框(W3):只影響提示,不影響存下來的值。 */
   const [poseOffAxis, setPoseOffAxis] = useState(false)
@@ -288,6 +303,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     historyRef.current = []
     emaRef.current = new Ema(0.12)
     setDistanceCm(null)
+    setCrossCheck(null)
+    crossBufRef.current = { ipd: [], outer: [], mouth: [] }
     setStable(false)
     const attempt = ++camAttemptRef.current
     const isCurrent = (): boolean => attempt === camAttemptRef.current
@@ -301,6 +318,13 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         return
       }
       streamRef.current = stream
+      {
+        const tr = stream.getVideoTracks()[0]
+        const caps = (tr?.getCapabilities?.() ?? undefined) as Record<string, unknown> | undefined
+        const h = hfovFromTrack(tr?.getSettings?.() as Record<string, unknown> | undefined, caps, DEFAULT_HFOV_DEG)
+        hfovRef.current = h.hfovDeg
+        setHfovSource(h.source)
+      }
       const video = videoRef.current
       if (video) {
         video.srcObject = stream
@@ -534,6 +558,13 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         // 記下這一格的瞳孔像素距離：一次性校正的參考對就是「一個已知距離
         // ↔ 當時的像素瞳距」（見 docs/plan-calibration-accuracy.md 的 W4）。
         lastPixelIpdRef.current = det.normalizedIpd * det.frameWidth
+        {
+          const b = crossBufRef.current
+          b.ipd.push(lastPixelIpdRef.current)
+          b.outer.push(det.outerEyePx)
+          b.mouth.push(det.eyeMouthPx)
+          for (const a of [b.ipd, b.outer, b.mouth]) if (a.length > 30) a.shift()
+        }
         // 真正的瞳距樣本:像素瞳距 ÷ 虹膜直徑 × 11.7mm(只收正面畫格;滑動視窗 60 格)
         if (det.irisDiameterPx > 0) {
           const s = ipdMmFromIris({ pixelIpd: lastPixelIpdRef.current, irisDiameterPx: det.irisDiameterPx })
@@ -545,7 +576,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           normalizedIpd: det.normalizedIpd,
           frameWidthPx: det.frameWidth,
           ipdMm: ipdRef.current,
-          hfovDeg: DEFAULT_HFOV_DEG,
+          hfovDeg: hfovRef.current,
           // 有校正就用校正（乘積吸收掉 f_x 與瞳距假設），沒有才走 65° 公式。
           scaleRef: scaleRefRef.current ?? undefined
         })
@@ -554,6 +585,19 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         if (now - lastUiUpdate > 200) {
           lastUiUpdate = now
           setDistanceCm(smoothed)
+          {
+            const b = crossBufRef.current
+            setCrossCheck(
+              crossCheckMulti({
+                focalPx: focalPxFromHfov(det.frameWidth, hfovRef.current),
+                routes: [
+                  { name: 'ipd', label: `瞳距 ${ipdRef.current.toFixed(0)}mm`, realMm: ipdRef.current, px: median(b.ipd) },
+                  { name: 'outerEye', label: `外眼角寬 ${OUTER_EYE_WIDTH_MM}mm`, realMm: OUTER_EYE_WIDTH_MM, px: median(b.outer) },
+                  { name: 'eyeMouth', label: `眼-嘴 ${EYE_MOUTH_MM}mm`, realMm: EYE_MOUTH_MM, px: median(b.mouth) }
+                ]
+              })
+            )
+          }
           const est = aggregateIpd(ipdSamplesRef.current)
           setIpdEstimate(est)
           // 單一來源:量測成功就直接寫入(除非使用者手動覆蓋過);不用再按「採用」
@@ -943,7 +987,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       // 手動距離或一次性校正都已經把 FOV 假設换掉了（前者使用者自己講、後者由
       // 乘積吸收），只有兩者都沒有的情況才真的在用 65°。留著這個欄位的
       // 意義是讓設定頁能說清楚「這個距離是怎麼來的」。
-      hfovDeg: manualDistance == null && scaleRefRef.current == null ? DEFAULT_HFOV_DEG : 0,
+      hfovDeg: manualDistance == null && scaleRefRef.current == null ? hfovRef.current : 0,
       // 一次性鏡頭校正：在已知距離量到的像素瞳距。沒有就不寫（選填欄位）。
       ...(scaleRefRef.current
         ? {
@@ -1197,6 +1241,16 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               視距來源【{describeDistanceSource({ manual: manualDistance != null, hasScaleRef: scaleRefRef.current != null, ipdMm, ipdSource }).tag}】
               {describeDistanceSource({ manual: manualDistance != null, hasScaleRef: scaleRefRef.current != null, ipdMm, ipdSource }).text}
             </div>
+            {cameraOn && crossCheck && manualDistance == null && (
+              <div className="mb-2 text-[11px] text-ink-400" data-testid="distance-crosscheck">
+                多路徑交叉驗證(信心:{CONFIDENCE_LABEL[crossCheck.confidence]}):
+                {crossCheck.routes.map((r) => ` ${r.label} → ${r.cm.toFixed(0)} cm`).join('；')}。
+                綜合約 {crossCheck.meanCm.toFixed(0)} ± {crossCheck.errCm.toFixed(0)} cm(估計)。
+                視角 {hfovRef.current.toFixed(0)}°【{hfovSource === 'track' ? '相機回報' : '假設'}】
+                {hfovSource === 'assumed' ? '——視角錯誤會讓各路徑同比例偏移,交叉驗證抓不到。' : '。'}
+                {crossCheck.advice && <span className="text-warn" data-testid="distance-crosscheck-advice"> {crossCheck.advice}</span>}
+              </div>
+            )}
             <div className="label">
               視距（由 IPD 推導，估計值；可手動覆蓋）：
               {manualDistance != null
@@ -1233,6 +1287,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               <button
                 className="btn-outline ml-auto whitespace-nowrap text-xs"
                 disabled={manualDistanceNow == null}
+                /* 旅程卡點:輸入後直接點這顆時,mousedown 會先讓欄位 blur → 提交草稿 → 旁邊出現「清除」鈕,
+                   ml-auto 讓這顆往左跳,mouseup 落在空地,第一下點擊被吞掉。阻止 mousedown 的焦點轉移,
+                   click 時由 continueWithManualDistance 自己提交草稿(值不變)。 */
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={continueWithManualDistance}
               >
                 <Ruler size={13} /> 用手動距離繼續

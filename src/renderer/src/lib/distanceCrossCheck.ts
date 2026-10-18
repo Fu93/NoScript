@@ -62,3 +62,70 @@ export function nearFarConsistent(near: { px: number; cm: number }, far: { px: n
   const error = Math.abs(pixelRatio - distRatio) / distRatio
   return { ok: error <= tol, error }
 }
+
+// ───────── 多路徑交叉驗證(2026-10-18 起接進校準頁)─────────
+/** 眼中點到嘴(stomion)的成人平均約 67mm,個體差與抬頭低頭影響大 → 最弱的一條,容忍度放寬 */
+export const EYE_MOUTH_MM = 67
+export interface Route { name: 'ipd' | 'outerEye' | 'eyeMouth'; label: string; realMm: number; px: number }
+export interface MultiCheck {
+  routes: { name: Route['name']; label: string; cm: number }[]
+  meanCm: number
+  /** 保守誤差(cm):取「各路徑半距」與「5% 平均」的較大者 */
+  errCm: number
+  spread: number
+  confidence: Confidence
+  advice: string | null
+}
+export function crossCheckMulti(i: { focalPx: number; routes: Route[] }): MultiCheck | null {
+  const rs = i.routes
+    .map((r) => ({ name: r.name, label: r.label, cm: distanceMm(i.focalPx, r.realMm, r.px) / 10 }))
+    .filter((r) => r.cm > 0)
+  if (rs.length < 2) return null
+  const cms = rs.map((r) => r.cm)
+  const mean = cms.reduce((a, b) => a + b, 0) / cms.length
+  const range = Math.max(...cms) - Math.min(...cms)
+  const spread = range / mean
+  const confidence: Confidence = spread <= 0.1 ? 'high' : spread <= 0.18 ? 'medium' : 'low'
+  return {
+    routes: rs,
+    meanCm: mean,
+    errCm: Math.max(range / 2, mean * 0.05),
+    spread,
+    confidence,
+    advice: confidence === 'low' ? '各路徑推出的距離差很多:請正面對鏡頭、頭不要歪或仰、坐穩後重量。' : null
+  }
+}
+
+export const CONFIDENCE_LABEL: Record<Confidence, string> = { high: '高', medium: '中', low: '低' }
+
+export function median(xs: readonly number[]): number {
+  const s = xs.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b)
+  if (s.length === 0) return 0
+  const m = s.length >> 1
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+
+/**
+ * 從相機 track 的 settings/capabilities 找水平視角。標準 MediaStreamTrack **沒有** FOV 欄位,
+ * 絕大多數瀏覽器/相機會回 assumed;這裡只接受明確的 FOV 欄位(或 焦距mm + 感光元件寬mm),
+ * 且必須落在 30–130° 才採信,否則退回假設值並標示。
+ */
+export function hfovFromTrack(
+  settings: Record<string, unknown> | undefined,
+  capabilities: Record<string, unknown> | undefined,
+  fallbackDeg: number
+): { hfovDeg: number; source: 'track' | 'assumed' } {
+  const num = (o: Record<string, unknown> | undefined, k: string): number | null => {
+    const v = o?.[k]
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  }
+  const fov = num(settings, 'horizontalFieldOfView') ?? num(capabilities, 'horizontalFieldOfView') ?? num(settings, 'fieldOfView')
+  if (fov != null && fov >= 30 && fov <= 130) return { hfovDeg: fov, source: 'track' }
+  const fl = num(settings, 'focalLengthMm')
+  const sw = num(settings, 'sensorWidthMm')
+  if (fl != null && sw != null) {
+    const d = (2 * Math.atan(sw / 2 / fl) * 180) / Math.PI
+    if (d >= 30 && d <= 130) return { hfovDeg: d, source: 'track' }
+  }
+  return { hfovDeg: fallbackDeg, source: 'assumed' }
+}

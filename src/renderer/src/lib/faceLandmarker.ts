@@ -111,6 +111,10 @@ export interface IrisDetection {
   frontal: boolean | null
   /** 兩眼虹膜橫向直徑平均(px);用來估計真正的瞳距 mm(見 lib/ipdMeasure.ts)。取不到 = 0 */
   irisDiameterPx: number
+  /** 兩外眼角(landmark 33/263)像素距離;取不到 = 0 */
+  outerEyePx: number
+  /** 眼中點到嘴中心(13/14 中點)像素距離;取不到 = 0 */
+  eyeMouthPx: number
 }
 
 /** 對 video 當前幀偵測；找不到臉回傳 null */
@@ -133,7 +137,21 @@ export function detectIris(landmarker: FaceLandmarker, video: HTMLVideoElement):
   // 姿態矩陣是**每一張臉一個**(這裡 numFaces=1),少了它就只能不把關 ——
   // 不是「當成正面」,所以這裡傳的是 null 而不是 true。
   const poseMatrix = (result.facialTransformationMatrixes ?? [])[0]
+  const o1 = lm[33]
+  const o2 = lm[263]
+  const l1 = lm[13]
+  const l2 = lm[14]
+  const outerEyePx = o1 && o2 ? Math.hypot((o1.x - o2.x) * frameWidth, (o1.y - o2.y) * frameHeight) : 0
+  const eyeMouthPx =
+    l1 && l2
+      ? Math.hypot(
+          ((modelRight.x + modelLeft.x) / 2 - (l1.x + l2.x) / 2) * frameWidth,
+          ((modelRight.y + modelLeft.y) / 2 - (l1.y + l2.y) / 2) * frameHeight
+        )
+      : 0
   return {
+    outerEyePx,
+    eyeMouthPx,
     frontal: isFrontalMatrix(poseMatrix?.data),
     irisDiameterPx: irisScaleFromLandmarks(lm, frameWidth, frameHeight)?.irisDiameterPx ?? 0,
     normalizedIpd: pixelIpd / frameWidth,
