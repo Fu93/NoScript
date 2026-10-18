@@ -1,5 +1,6 @@
 import type { GazeInfo } from '@shared/types'
-import { DEFAULT_VIEWING_DISTANCE_CM, gazeOffsetDeg, pxToCm96dpi } from './calibration'
+import { DEFAULT_VIEWING_DISTANCE_CM } from './calibration'
+import { ASSUMED_SCREEN_DPI, cssPxToMm, type ScreenDpi } from './screenDpi'
 
 /**
  * 凝視錨點狀態文字(純函式,設定頁與測試共用)。
@@ -13,7 +14,8 @@ export type GazeState = 'overlay-closed' | 'uncalibrated' | 'stale' | 'calibrate
 
 export function describeGazeStatus(
   gaze: GazeInfo | null,
-  viewingDistanceCm: number | undefined
+  viewingDistanceCm: number | undefined,
+  dpi: ScreenDpi = ASSUMED_SCREEN_DPI
 ): { state: GazeState; summary: string; detail: string } {
   if (!gaze) {
     return { state: 'overlay-closed', summary: '尚未開啟浮層', detail: '按「開始校正」會打開浮層,再依步驟鎖定。' }
@@ -25,11 +27,13 @@ export function describeGazeStatus(
     return { state: 'stale', summary: '已校正,但錨點所在的螢幕已拔除', detail: '請重設後重新校正(目前吸附會退回上中)。' }
   }
   const dist = viewingDistanceCm && viewingDistanceCm > 0 ? viewingDistanceCm : DEFAULT_VIEWING_DISTANCE_CM
-  const cm = pxToCm96dpi(gaze.offsetPx ?? 0).toFixed(1)
-  const deg = gazeOffsetDeg(gaze.offsetPx ?? 0, dist).toFixed(1)
+  const offsetCm = cssPxToMm(gaze.offsetPx ?? 0, dpi) / 10
+  const cm = offsetCm.toFixed(1)
+  const deg = ((Math.atan(offsetCm / dist) * 180) / Math.PI).toFixed(1)
+  const dpiNote = dpi.source === 'assumed' ? '螢幕尺度為 96dpi 假設(可在下方填入螢幕規格校正)' : `螢幕尺度 ${dpi.cssDpi}dpi(${dpi.source === 'spec' ? '螢幕規格' : '手動'})`
   return {
     state: 'calibrated',
     summary: `已校正(${gaze.cameraLabel ?? '攝影機'}):視線偏角約 ${deg}°(估計)`,
-    detail: `來源:你鎖定的浮層位置。文字帶頂緣在鏡頭下方約 ${cm} cm,臉距 ${dist} cm${viewingDistanceCm && viewingDistanceCm > 0 ? '' : '(未校準,用預設值)'}。`
+    detail: `來源:你鎖定的浮層位置。文字帶頂緣在鏡頭下方約 ${cm} cm,臉距 ${dist} cm${viewingDistanceCm && viewingDistanceCm > 0 ? '' : '(未校準,用預設值)'}。${dpiNote}。`
   }
 }

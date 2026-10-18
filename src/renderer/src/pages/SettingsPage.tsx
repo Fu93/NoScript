@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createOverlayPreview } from '../lib/overlayPreview'
 import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { describeGazeStatus } from '../lib/gazeStatus'
+import { ASSUMED_SCREEN_DPI, dpiErrorPercent, dpiFromSpec, dpiNeedsCorrection, loadScreenDpi, saveScreenDpi, type ScreenDpi } from '../lib/screenDpi'
 import { useSettings } from '../lib/store'
 import { describeError } from '../lib/describeError'
 import {
@@ -381,6 +382,15 @@ export default function SettingsPage({
   }, [])
   const [simShots, setSimShots] = useState<Array<{ label: string; dataUrl: string; hasOverlay: boolean }> | null>(null)
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
+  /** 螢幕實體尺度:尺量驗證 / 手動 / 96dpi 假設(Electron 不提供實體 mm,見 lib/screenDpi.ts) */
+  const [screenDpi, setScreenDpi] = useState<ScreenDpi>(() => loadScreenDpi(typeof localStorage === 'undefined' ? undefined : localStorage))
+  const [diagInch, setDiagInch] = useState('')
+  const [dpiDraft, setDpiDraft] = useState('')
+  const applyDpi = (d: ScreenDpi | null): void => {
+    const next = d ?? ASSUMED_SCREEN_DPI
+    setScreenDpi(next)
+    saveScreenDpi(typeof localStorage === 'undefined' ? undefined : localStorage, d)
+  }
   // 離開設定頁:縮圖一併丟棄(不留在記憶體)
   useEffect(() => () => setSimShots(null), [])
   /**
@@ -1128,7 +1138,7 @@ export default function SettingsPage({
               offsetPx 的幾何(錨點距螢幕物理上緣 + 文字帶在視窗內的偏移)
               在 main/gaze.ts。臉距未校準時用文獻典型值 50cm 並**標明**,不裝作精確。 */}
           {(() => {
-            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm)
+            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm, screenDpi)
             return (
               <div className="mt-1.5 min-w-0 whitespace-normal break-words text-[11px] leading-relaxed text-ink-400" data-gaze-state={g.state}>
                 <div className="font-medium text-ink-200">{g.summary}</div>
@@ -1136,7 +1146,45 @@ export default function SettingsPage({
               </div>
             )
           })()}
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-3 min-w-0 rounded-lg border border-rule p-3 text-[11px] text-ink-400" data-testid="dpi-verify">
+            <div className="font-medium text-ink-200">螢幕實體尺寸（用規格，不需要量尺）</div>
+            <div className="mt-1">
+              填入你螢幕銘牌/規格上的對角線英寸（例如 15.6、24、27）。程式用原生解析度 {Math.round(window.screen.width * window.devicePixelRatio)}×{Math.round(window.screen.height * window.devicePixelRatio)}（縮放 {window.devicePixelRatio}）算出實體 dpi，視線偏角會改用它。
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input aria-label="螢幕對角線,單位英寸" type="number" min={5} max={100} step={0.1} className="input w-24" value={diagInch} onChange={(e) => setDiagInch(e.target.value)} />
+              <span>英寸</span>
+              <button
+                className="btn-outline text-xs"
+                onClick={() => {
+                  const d = dpiFromSpec(window.screen.width * window.devicePixelRatio, window.screen.height * window.devicePixelRatio, Number(diagInch), window.devicePixelRatio)
+                  if (!d) toast.error('算不出合理的 dpi，請確認對角線英寸（5–100）')
+                  else applyDpi(d)
+                }}
+              >
+                套用
+              </button>
+              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-28" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
+              <button
+                className="btn-outline text-xs"
+                onClick={() => {
+                  const v = Number(dpiDraft)
+                  if (Number.isFinite(v) && v >= 50 && v <= 250) applyDpi({ cssDpi: v, source: 'manual' })
+                  else toast.error('dpi 需在 50–250 之間')
+                }}
+              >
+                手動覆寫
+              </button>
+              {screenDpi.source !== 'assumed' && (
+                <button className="btn-outline text-xs" onClick={() => applyDpi(null)}>還原 96dpi 假設</button>
+              )}
+            </div>
+            <div className="mt-1" data-dpi-source={screenDpi.source}>
+              目前：{screenDpi.cssDpi} dpi（{screenDpi.source === 'spec' ? '螢幕規格計算' : screenDpi.source === 'manual' ? '手動' : '96dpi 假設，未校正'}）
+              {screenDpi.source !== 'assumed' && `，與 96dpi 假設相差 ${dpiErrorPercent(screenDpi)}%${dpiNeedsCorrection(screenDpi) ? '，已用於視線偏角（假設值偏差較大）' : '，偏差在 3% 內'}`}
+              。精度取決於標示的對角線（通常約 ±0.5%）。
+            </div>
+          </div>          <div className="mt-2 flex flex-wrap gap-2">
             <button
               className="btn-outline text-xs"
               onClick={async () => {
@@ -1206,7 +1254,7 @@ export default function SettingsPage({
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
         <Switch
           label="玻璃折射"
-          hint="面板邊緣折射背後的桌面 —— 這是浮層邊緣那道折射的來源。不用系統毛玻璃材質：那種材質是畫在整個視窗矩形上的，會在面板四個圓角外露出方形補丁"
+          hint="【實驗功能,尚未驗證肉眼可見】自動截圖看不到視窗後方的桌面,無法比對折射差異;不支援的系統會退回一般模糊。面板邊緣折射背後的桌面 —— 這是浮層邊緣那道折射的來源。不用系統毛玻璃材質：那種材質是畫在整個視窗矩形上的，會在面板四個圓角外露出方形補丁"
           checked={o.glass}
           onChange={(v) => patchO({ glass: v })}
         />
