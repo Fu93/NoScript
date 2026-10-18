@@ -41,7 +41,8 @@
     "reap:e2e-tmp": "node --no-warnings scripts/reap-e2e-tmp.mjs"
   },
   "dependencies": {
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "koffi": "^3.3.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
