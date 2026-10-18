@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * permissions.test.ts — 權限白名單(P2-10)。
@@ -124,6 +124,17 @@ describe('decidePermission —— 白名單是唯一的入口', () => {
 })
 
 describe('installPermissionHandlers —— 兩個 handler 都要裝', () => {
+  // 這一組驗的是「通用的 handler 決策」(Windows / Linux 路徑:決策後直接 callback)。
+  // macOS 在 media 通過後會改走系統 TCC 詢問(permissions.ts 的 darwin 分支,需要 electron 的
+  // systemPreferences),那條路徑不在這裡 mock;所以把平台固定成 win32,讓測試在任何 OS 上
+  // 都測同一條路徑,而不是在 macOS runner 上莫名走進 TCC 分支。
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', realPlatform)
+  })
   beforeEach(() => {
     h.request.mockReset()
     h.check.mockReset()

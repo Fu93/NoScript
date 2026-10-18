@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, sep } from 'node:path'
 import { E2E_ROOT_PREFIX, defaultE2ERoot, resolveE2EIsolation } from '../e2eIsolation'
 
 /**
@@ -20,7 +21,9 @@ const base = {
   isPackaged: false,
   e2e: '1',
   pinned: undefined as string | undefined,
-  systemTemp: 'C:\\Temp',
+  // 路徑用 os.tmpdir() + path.join 組出來:測試要在 Windows / macOS / Linux 都成立,
+  // 不能寫死 'C:\\Temp'(那在 POSIX 上不是分隔符號,前綴比對會誤判)
+  systemTemp: join(tmpdir(), 'noscript-test-systemp'),
   now: 1_700_000_000_000
 }
 
@@ -54,7 +57,7 @@ describe('resolveE2EIsolation', () => {
   })
 
   it('釘住時:根就是釘住的那個路徑,而且標記 pinned=true', () => {
-    const pinned = 'C:\\Temp\\ai-tp-recquit-123'
+    const pinned = join(tmpdir(), 'ai-tp-recquit-123')
     const got = resolveE2EIsolation({ ...base, pinned })
     expect(got!.root).toBe(pinned)
     expect(got!.userData).toBe(pinned)
@@ -71,9 +74,9 @@ describe('resolveE2EIsolation', () => {
     // 這是「回收 = 刪一個目錄」與「錄影不會落在機器共用目錄」兩件事的**共同前提**。
     // 少搬任何一個,temp 就回到 %TEMP% 的共用狀態:第十二輪的跨閘門汙染
     // (audit:effects 被別人的錄影殘檔弄紅)就是那個狀態下的產物。
-    for (const pinned of [undefined, 'C:\\Temp\\ai-tp-pinned']) {
+    for (const pinned of [undefined, join(tmpdir(), 'ai-tp-pinned')]) {
       const got = resolveE2EIsolation({ ...base, pinned })!
-      const root = got.root.endsWith('\\') ? got.root : `${got.root}\\`
+      const root = got.root.endsWith(sep) ? got.root : `${got.root}${sep}`
       for (const p of [got.userData, got.temp, got.videos]) {
         // userData 就是根本身;temp / videos 在它之下。兩者都算「在根之下」
         // (前綴比對必須帶分隔符,否則 ...-1234 會被 ...-123 這個根誤收)
@@ -88,7 +91,7 @@ describe('resolveE2EIsolation', () => {
 
 describe('defaultE2ERoot', () => {
   it('目錄名以回收器認得的前綴開頭(刪錯目錄比不刪更糟)', () => {
-    const p = defaultE2ERoot('C:\\Temp', 42)
+    const p = defaultE2ERoot(join(tmpdir(), 'x'), 42)
     expect(p.endsWith(`${E2E_ROOT_PREFIX}42`)).toBe(true)
     expect(E2E_ROOT_PREFIX).toBe('ai-teleprompter-e2e-')
   })

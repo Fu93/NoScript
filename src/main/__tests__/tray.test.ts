@@ -16,9 +16,20 @@
  *
  * 落盤走 mock:這裡要驗的是「有沒有要求落盤」,不是檔案內容(也不該在測試裡寫磁碟)。
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { join } from 'path'
 import { DEFAULT_SETTINGS } from '@shared/types'
+
+// 這一組驗的是 Windows 路徑:.ico 圖示 + resize(16px) 的匣圖示。tray.ts 依 process.platform 分支
+// (darwin 會呼叫 setTemplateImage,這裡的 nativeImage mock 沒有它),所以把平台固定成 win32,
+// 讓測試在 Windows / macOS / Linux 的 CI 上都量同一條路徑。macOS 匣圖示行為**未**在這裡驗證。
+const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  Object.defineProperty(process, 'platform', realPlatform)
+})
 
 const saveSettingsMock = vi.fn()
 vi.mock('../settings', () => ({
