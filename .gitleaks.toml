@@ -1,0 +1,14 @@
+# gitleaks 設定:沿用內建規則,只放行「遮罩 / 防護」測試與偵測規則裡刻意寫的假金鑰。
+title = "NoScript gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "刻意的假金鑰:observability 遮罩測試、outbound 防護測試、偵測規則本身"
+paths = [
+  '''src/main/__tests__/observability\.test\.ts''',
+  '''src/main/__tests__/outboundFetchGuard\.test\.ts''',
+  '''src/shared/observability\.ts''',
+  '''e2e/settings-persistence\.spec\.ts''',
+]

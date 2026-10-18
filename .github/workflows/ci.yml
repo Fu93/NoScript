@@ -5,7 +5,42 @@ on:
     branches: [master]
   pull_request:
 
+# 最小權限:預設只讀;需要更多的 job 自己宣告
+permissions:
+  contents: read
+
+# 同一個分支/PR 有新推送時取消舊的執行
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # 機敏掃描:gitleaks 官方 action(個人帳號的私有倉庫可免費使用,不需 license)+ 本機腳本
+  secrets-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Local secret scan (scripts/scan-secrets.mjs)
+        run: node scripts/scan-secrets.mjs
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
   test:
     # e2e 走真 Electron 視窗(顯示/全域熱鍵),windows runner 免 xvfb 可直接跑
     runs-on: windows-latest
@@ -20,6 +55,17 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Third-party license allowlist
+        run: npm run notices:check
+
+      # npm audit 只報告、不擋建置(continue-on-error);結果看 job 日誌與 summary
+      - name: npm audit (report only)
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo '### npm audit (omit dev, report only)' >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev --audit-level=high | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Typecheck
         run: npm run typecheck
