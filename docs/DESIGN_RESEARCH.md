@@ -1,5 +1,7 @@
 # 設計研究綜合報告(2026-09-27)
 
+> **歷史紀錄**:本文件停在撰寫當時。2026-10-15 產品已縮小為純提詞機(移除錄音轉錄、練習教練、AI 助理);提到那些功能的句子不代表現況。現況見 [README](../README.md) 與 [docs/README.md](README.md)。
+
 > 兩路子代理研究:競品標杆(Cluely 2026 現況、Final Round AI、LockedIn、Sensei、Yoodli、Poised、PromptSmart、廣播級提示機)+ 設計方法(Apple Liquid Glass/HIG、動效配方、提詞可讀性科學、Windows 玻璃坑)。本文件只留**可執行結論**。
 
 ## 先說好消息:三個既有決策被研究背書

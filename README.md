@@ -1,76 +1,119 @@
 # AI 提詞機
 
-在重要場合自信開口的桌面工具。
+給**螢幕錄製創作者**(教學影片、直播、Vlog、開箱)與**要上台或錄影做報告的學生**用的桌面提詞機:講稿浮在螢幕上、跟著你的聲音走,而你錄下來或分享出去的畫面裡(在支援的平台上)看不到它。
 
-- **提詞浮層**：永遠置頂的玻璃質感浮層，邊演講邊看稿，螢幕分享時可完全隱形。四種顯示模式（連續捲動／逐句短語／重點要點／逐詞卡拉OK）、可收合成一行藥丸、貼鏡模式讓你看稿像直視鏡頭。
-- **語音跟讀**：浮層聽你唸到哪裡，自動跟著捲（本地 Whisper 完全離線，或填自己的 OpenAI 相容端點換更快更準）。
-- **錄影提詞**：用攝影機錄下這一段的同時看稿，浮層對錄影隱形。
-- **個人化校準**：兩個小測驗量你的眼距與語速，字級、捲動速度與預估時長自動配成你的最適值。
-- **資料在你手上**：講稿只存在這台電腦；備份是一個你決定放哪裡的 JSON 檔；「刪除所有本機資料」真的把每一項刪乾淨。
+- **提詞浮層**:永遠置頂的透明浮層,可用連續捲動、逐句短語、逐詞高亮、重點要點、貼鏡模式(靠近鏡頭)等顯示方式;可穿透滑鼠、可縮成藥丸或貼鏡小窗。
+- **語音跟讀**:用本機 Whisper 聽你講到哪、自動跟著捲(離線、免費);也可以改接自己的 OpenAI 相容雲端服務。
+- **錄影提詞**:一邊看提詞一邊錄影,錄影分片即時落盤,當機或斷電不會整段消失。
+- **個人化校準**:量一下觀看距離與語速,自動配好字級、捲動速度與安全邊界。
+- **講稿匯入**:貼上或匯入 txt / md / docx / srt / vtt / pptx / pdf / rtf / html,支援章節與章節跳轉。
+- **開始前檢查**:錄之前一鍵檢查講稿、麥克風、攝影機、字級、浮層位置、擷取隱形設定與磁碟空間。
+- **分享前模擬測試**:拍下**全部螢幕**的擷取縮圖(浮層所在的螢幕排第一),讓你親眼確認浮層沒有出現在擷取畫面裡。
 
-![浮層](docs/screenshots/15-overlay-refraction.png)
-![藥丸](docs/screenshots/14-pill-refraction.png)
+![提詞浮層](docs/screenshots/15-overlay-refraction.png)
+![藥丸模式](docs/screenshots/14-pill-refraction.png)
+
+## 平台支援與限制(請先讀)
+
+| 平台 | 狀態 |
+|---|---|
+| **Windows 10 22H2 / Windows 11** | 主要支援平台,已在開發機實測(單元測試 + 端對端測試 + 安裝檔乾淨啟動)。**螢幕擷取隱形可靠**:使用系統層的視窗擷取排除(`WDA_EXCLUDEFROMCAPTURE`,Win10 2004 以上),多數視訊會議、錄影與分享軟體都看不到浮層。仍有例外:用實體相機拍螢幕、部分硬體擷取卡的鏡像輸出,以及少數軟體的個別行為。 |
+| **macOS(Apple Silicon / Intel)** | **盡力而為,未實機驗證**。開發者沒有 Mac,dmg 只由 CI 建置。系統對「視窗排除擷取」只提供有限支援:**macOS 15 之後的 ScreenCaptureKit 錄影可能仍會錄到浮層**。設定頁(僅 Mac 顯示)另有預設關閉的 **Beta 實驗功能「進階擷取排除(私有 API)」**:它呼叫 macOS 私有 API,未在真機驗證、可能在系統更新後失效、不保證所有錄製軟體都擋得住,且不會出現在 Mac App Store 版。 |
+| Linux | 不支援擷取隱形。 |
+
+**誠實的建議**:不論哪個平台,正式錄影或分享前請用你自己的軟體預錄 10 秒,確認浮層沒有出現;或把提詞放在第二螢幕。App 無法替其他軟體保證結果。各軟體的細項見 [docs/CAPTURE_COMPATIBILITY.md](docs/CAPTURE_COMPATIBILITY.md),平台差異見 [docs/PLATFORMS.md](docs/PLATFORMS.md),Mac 真機驗證步驟見 [docs/MAC_VERIFICATION_CHECKLIST.md](docs/MAC_VERIFICATION_CHECKLIST.md)。
 
 ## 系統需求
 
-- **Windows 10 22H2 或 Windows 11**（已驗證；玻璃材質效果需 Win11 22H2+，不支援時自動降級）
-- **macOS（arm64 / x64）**：有 dmg 建置設定與 CI，但**尚未在 Mac 實機驗證**；螢幕擷取隱形在 Mac 只能盡力而為、不保證（見 [docs/PLATFORMS.md](docs/PLATFORMS.md)）
-- 麥克風（語音跟讀需要）
+- **Windows 10 22H2 或 Windows 11**(隱形效果需 Win10 2004 以上;不支援時自動降級並提示)
+- **macOS(arm64 / x64)**:見上方限制
+- 語音跟讀的本機辨識需要下載一次模型(見下方隱私說明)
 
 ## 安裝
 
-從 [GitHub Releases](https://github.com/Fu93/ai-teleprompter/releases) 下載：
+從 [GitHub Releases](https://github.com/Fu93/ai-teleprompter/releases) 下載:
 
-- Windows：`AI-Teleprompter-Setup-x.x.x-x64.exe`（安裝版）或 `AI-Teleprompter-Portable-x.x.x-x64.exe`（免安裝）
-- macOS（未實機驗證）：`AI-Teleprompter-x.x.x-arm64.dmg` / `-x64.dmg`
+- Windows:`AI-Teleprompter-Setup-x.x.x-x64.exe`(安裝版)或 `AI-Teleprompter-Portable-x.x.x-x64.exe`(免安裝)
+- macOS(未實機驗證):`AI-Teleprompter-x.x.x-arm64.dmg` / `-x64.dmg`
 
-> 安裝程式未做數位簽章，Windows SmartScreen 可能顯示「Windows 已保護您的電腦」——點「更多資訊」→「仍要執行」即可。macOS 未簽章/未公證的 dmg 需在 Finder 對 App 按右鍵 →「打開」。這是開源專案省下憑證費用的取捨，安裝包本身可在本 repo 以 `npm run dist` 重新建置驗證。簽章與公證的 CI secrets 見 [docs/PLATFORMS.md](docs/PLATFORMS.md)。
+> 安裝程式目前**沒有程式碼簽章**,Windows SmartScreen 可能顯示「Windows 已保護您的電腦」——點「其他資訊 → 仍要執行」即可。macOS 未簽章/未公證的 dmg 需在 Finder 對 App 按右鍵 → 「打開」。這是為了省下憑證費用;你也可以自己 clone 這個 repo,用 `npm run dist` 重新建置。簽章與公證的 CI 設定見 [docs/PLATFORMS.md](docs/PLATFORMS.md)。
 
 ## 使用前準備
 
 | 功能 | 需要 | 預設 |
 |---|---|---|
-| 提詞浮層／錄影提詞 | 開箱即用 | — |
-| 語音跟讀 | 語音辨識引擎 | 本地 Whisper base（~145MB，首次使用自動下載一次，之後離線） |
-| 更快更準的跟讀 | 雲端 API（可選） | 設定頁填 Groq/OpenAI 相容端點 |
+| 提詞浮層與擷取隱形 | 開箱即用 | 開 |
+| 語音跟讀 | 語音辨識引擎 | 本機 Whisper base(約 145MB,首次使用自動下載一次,之後離線) |
+| 改用雲端辨識(選用) | 自備 API 位址與金鑰 | 未設定(例如 Groq 的 OpenAI 相容端點) |
 
-第一次使用建議走完「個人化校準」（兩個小測驗量眼距與語速），字級與滾動速度會自動配成你的最適值。
+第一次使用建議先做「個人化校準」(觀看距離與語速),字級與捲動速度會自動配好。
+
+## 隱私說明
+
+**你的資料預設都留在這台電腦。** 沒有帳號、沒有雲端同步、程式碼中也沒有使用分析或遙測(telemetry)。
+
+存在哪裡:
+
+| 資料 | 位置 |
+|---|---|
+| 講稿 | 瀏覽器儲存(IndexedDB,在本機使用者資料夾) |
+| 設定 | `%APPDATA%\AI 提詞機\settings.json`(macOS 為 `~/Library/Application Support/AI 提詞機`) |
+| 雲端辨識的 API Key | 以系統的 `safeStorage`(Windows DPAPI / macOS Keychain)加密存在 `keys.enc`;若系統無法加密,**不會**退回明文寫入新金鑰,但舊版遺留的明文會維持原狀以免功能中斷 |
+| 錄影 | 先寫入暫存分片,存檔後放到你選的位置 |
+| 診斷報告 | 只在本機產生,由你決定要不要複製貼到問題回報 |
+
+**哪些功能會連網**(其餘一律不連網):
+
+1. **本機語音辨識的模型下載**:首次使用時從 Hugging Face 下載 Whisper 模型並快取在本機;辨識所需的執行元件依 transformers.js 的預設行為,可能從 jsDelivr CDN 取得(此點未逐一驗證,見 [docs/PRODUCTIZATION_GAPS.md](docs/PRODUCTIZATION_GAPS.md) 的相關說明)。下載完成後辨識在本機進行,錄音不會離開電腦。
+2. **雲端語音辨識(選用,預設關)**:只有你填了 API 位址並選擇雲端引擎,才會把**錄音內容與你的 API Key**送到**你自己指定的**端點。公網位址必須用 `https://`;只有本機與區網位址可以用 `http://`。App 不會跟隨該服務的轉址。
+3. **自動更新**:安裝版啟動時會向 GitHub Releases 查詢新版,並自動下載、在下次退出時安裝。
+4. **回報問題**:設定頁的「回報問題」會把網址交給你的瀏覽器開啟(診斷內容走剪貼簿,不會自動送出)。
+
+想徹底清除:設定 → 「本機資料」→「刪除所有本機資料」。解除安裝程式不會刪除 `%APPDATA%` 下的資料(設計如此)。
 
 ## 常見問題
 
-**全域熱鍵沒反應？** 其他應用可能佔用了同一組合，到設定頁換一顆；兩顆熱鍵選同一組合時設定頁會顯示警告。
+**浮層被錄進去了怎麼辦?** 先確認「螢幕擷取隱形」是開的,再用設定頁的「分享前模擬測試」看每個螢幕的擷取結果;macOS 請見上方限制。
 
-**分享畫面時觀眾會看到浮層嗎？** 不會——工具列的「螢幕擷取隱形」預設開啟；用「分享前模擬測試」可以先看效果。
+**我的資料會被上傳嗎?** 不會,除非你主動使用雲端辨識(見上)。
 
-**麥克風指示燈在跟讀結束後還亮著？** 正常情況不會。若遇到請回報並附上記錄檔（設定頁 → 疑難排解 → 開啟記錄資料夾）。
+**麥克風沒反應?** 到系統隱私設定允許本 App 使用麥克風,然後在總覽的「開始前檢查」按「重新檢查」。
 
-**資料會上傳嗎？** 講稿只存在你的電腦。只有當你把語音辨識改成雲端引擎時，音訊才會送往你填寫的端點——設定頁的「你的資料去了哪裡」會依你當下的設定列出實際情況。
-
-**回報問題時該附什麼？** 設定頁 → 疑難排解 →「複製診斷報告」，會把版本、設定摘要（已遮蔽金鑰與講稿內容）、錯誤碼統計與近期事件一起產出。那份報告預設會離開這台電腦，所以遮蔽規則寫成了單元測試（`src/main/__tests__/observability.test.ts`）。
-
-**想換電腦、或想把資料清乾淨？** 換電腦請用設定頁 →「資料備份」→「匯出備份」把講稿整份帶走。要清掉的話，用設定頁 →「疑難排解」→「刪除所有本機資料」——它會刪掉講稿、介面偏好、設定、API 金鑰、日誌與下載好的語音模型，然後重新啟動 App（會先問兩次，刪掉就沒有回頭路）。
-
-**解除安裝之後，資料還在嗎？** 還在。解除安裝程式不會刪掉 `%APPDATA%` 底下的講稿與設定（那原本是為了讓你重裝時不丟資料）。要一次清乾淨，請在解除安裝**之前**先開 App 按「刪除所有本機資料」。
+**回報問題時要附什麼?** 設定 → 「複製診斷報告」(版本、設定摘要、錯誤統計與最近事件,不含講稿內容與 API Key)。
 
 ## 開發
 
 ```bash
 npm install
-npm run dev          # 開發（兩視窗熱重載）
-npm test             # 1333 單元測試（119 個檔案）
-npm run lint         # ESLint（0 error；warning 上限由 eslint-baseline.json 釘住）
-npm run lint:baseline # 確認 warning 沒有超過 baseline（發布閘門會跑）
-npm run test:e2e     # Playwright e2e 封鎖套件（先 npm run build；與 CI 同一份清單）
-npm run test:e2e:advisory # 會跑但不擋 merge 的那一支（理由寫在 e2e/manifest.mjs）
-npm run release      # 發布閘門：build → lint → typecheck → unit → 6 支稽核 → e2e
-npm run dist         # 目前平台的安裝包（Windows: NSIS + Portable；macOS: dmg）
+npm run dev          # 開發模式(熱更新)
+npm test             # 1333 單元測試(119 個檔案)
+npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
+npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
+npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)
+npm run test:e2e:advisory # 不阻塞 merge 的那一組(理由寫在 e2e/manifest.mjs)
+npm run release      # 發佈閘門:build → lint → typecheck → unit → 6 項檢查 → e2e
+npm run dist         # 目前平台的安裝包(Windows: NSIS + Portable;macOS: dmg)
 ```
 
-**e2e 測試清單的唯一出處是 [e2e/manifest.mjs](e2e/manifest.mjs)**：分成「擋 merge 的封鎖套件」與「會跑但不擋的 advisory」，每一支都必須寫明理由。
-新增一支 spec 沒登記會讓 `e2eManifest.test.ts` 紅燈——那是為了防止「本地閘門擋的東西比 CI 多一支」這種漂移再發生。
+**e2e 測試清單的唯一出處是 [e2e/manifest.mjs](e2e/manifest.mjs)**:「擋 merge 的阻塞套件」與「只跑但不擋的 advisory」,每一支都必須寫出理由。新增一支 spec 卻沒登記,會被 `e2eManifest.test.ts` 抓出來——為的是不讓「只在本地跑過、CI 沒跑」這種漏洞發生。
 
-技術棧：Electron 44 / React 19 / TypeScript / Tailwind 4 / transformers.js（Whisper WebGPU）/ Dexie / vitest / Playwright。
+技術棧:Electron 44 / React 19 / TypeScript / Tailwind 4 / transformers.js(Whisper WebGPU)/ Dexie / vitest / Playwright。
 
-## 授權
+## 授權與來源
 
-[MIT](LICENSE)
+本專案以 [MIT](LICENSE) 授權(Copyright (c) 2026 Fu93)。
+
+**內部移植的程式碼(來源與授權待確認)**:提詞引擎相關的少數檔案(`src/renderer/src/lib/teleprompter/` 下的 `bulletGenerator`、`constants`、`engine`、`modeTransforms`、`semanticChunker`、`sentenceSplitter`)在檔頭註明「自 flowprompt-v3 移植」或「以其為藍本重寫」。目前**無法核實**:flowprompt-v3 的原始碼不在這個專案可存取的範圍(見 [docs/FLOWPROMPT_ROADMAP_REVIEW.md](docs/FLOWPROMPT_ROADMAP_REVIEW.md)),作者 GitHub 帳號下也查不到公開的同名專案與授權檔。在作者確認該專案的著作權人與授權(若為作者本人的作品,請在此註明;若為第三方,請補上對應的授權聲明)之前,這部分的來源與授權**標為待確認**。
+
+**主要第三方元件**(授權取自各套件的 `package.json`;版本以 `package-lock.json` 為準):
+
+| 元件 | 授權 |
+|---|---|
+| Electron、React、electron-updater、zustand、fflate、koffi(僅 macOS Beta 使用) | MIT |
+| @huggingface/transformers、@mediapipe/tasks-vision、Dexie、pdfjs-dist | Apache-2.0 |
+| lucide-react | ISC |
+| Noto Sans TC 字型(@fontsource-variable) | OFL-1.1 |
+| Whisper 模型(`onnx-community/whisper-*`,首次使用時下載) | **待確認**(OpenAI Whisper 原專案為 MIT,但這些 ONNX 轉換版的授權未逐一核對) |
+| MediaPipe 臉部特徵點模型(`face_landmarker.task`,隨 App 附帶,用於個人化校準) | **待確認**(未逐一核對模型的授權條款) |
+
+開發用工具(vite、vitest、eslint、Playwright、electron-builder 等)不會出現在發佈的 App 內。

@@ -1,5 +1,7 @@
 # UI/UX 問題清單(2026-10-03)
 
+> **歷史紀錄**:本文件停在撰寫當時。2026-10-15 產品已縮小為純提詞機(移除錄音轉錄、練習教練、AI 助理);提到那些功能的句子不代表現況。現況見 [README](../README.md) 與 [docs/README.md](README.md)。
+
 > 這份清單的起點是一個不太舒服的事實:六支稽核(`audit:ui` / `audit:deep` /
 > `audit:states` / `audit:journey` / `audit:glass-edge` / `audit:effects`)在
 > 同一天全部回報 **0 problems**。也就是說,下面這些問題都不是「稽核壞了」,
