@@ -83,7 +83,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
   it('五個全部被佔住時五個都要被記下來,不是只記第一個', () => {
     registerMock.mockReturnValue(false)
     registerHotkeys()
-    expect(state.hotkeyConflicts).toHaveLength(5)
+    expect(state.hotkeyConflicts).toHaveLength(7)
   })
 
   it('先 unregisterAll —— 否則同一個實例重複註冊時會自我衝突', () => {
@@ -131,8 +131,8 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       const ev = recentEvents().filter((e) => e.name === 'startup_hotkey_conflict')
       expect(ev).toHaveLength(1)
       // 數量在 metrics 而不是 fields —— 兩者用途不同:metrics 只放數字。
-      expect(ev[0].metrics?.count).toBe(5)
-      expect(ev[0].metrics?.total).toBe(5)
+      expect(ev[0].metrics?.count).toBe(7)
+      expect(ev[0].metrics?.total).toBe(7)
       // accelerator 字串完全不出現(理由見下一條)。
       expect(ev[0].fields).toBeUndefined()
     })
@@ -163,7 +163,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       registerMock.mockReturnValue(false)
       registerHotkeys()
       const ev = recentEvents().find((e) => e.name === 'startup_hotkey_conflict')
-      expect(ev?.metrics?.count).toBe(5)
+      expect(ev?.metrics?.count).toBe(7)
     })
   })
 
@@ -192,7 +192,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       const h = ipcHandlers.get('util:diagnostics-report')
       expect(h).toBeTypeOf('function')
       const report = h?.({}, {}) as { settings: Record<string, unknown> }
-      expect(report.settings.hotkey_conflict_count).toBe(5)
+      expect(report.settings.hotkey_conflict_count).toBe(7)
     })
 
     it('全部註冊成功時報告裡是 0(這一欄不是壞的,是會變的)', () => {
@@ -252,6 +252,26 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       expect(send.mock.calls).toEqual([[IPC.OverlaySpeedStep, 1]])
     })
 
+    it('nextChapter / prevChapter 廣播 +1 / -1 給浮層', () => {
+      registerMock.mockReturnValue(true)
+      registerHotkeys()
+      const send = installOverlay()
+      callbackOf(DEFAULT_SETTINGS.hotkeys.nextChapter)!()
+      callbackOf(DEFAULT_SETTINGS.hotkeys.prevChapter)!()
+      expect(send.mock.calls).toEqual([
+        [IPC.OverlayChapterStep, 1],
+        [IPC.OverlayChapterStep, -1]
+      ])
+    })
+
+    it('浮層不可見時章節熱鍵不廣播', () => {
+      registerMock.mockReturnValue(true)
+      registerHotkeys()
+      const send = installOverlay({ visible: false })
+      callbackOf(DEFAULT_SETTINGS.hotkeys.nextChapter)!()
+      callbackOf(DEFAULT_SETTINGS.hotkeys.prevChapter)!()
+      expect(send.mock.calls).toEqual([])
+    })
     it('speedDown 廣播 -1', () => {
       registerMock.mockReturnValue(true)
       registerHotkeys()
@@ -348,7 +368,7 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       ).toHaveBeenCalled()
       const ev = recentEvents().find((e) => e.name === 'overlay_click_through_released')
       expect(ev, '「我的穿透自己跑掉了」只有日誌能回答').toBeTruthy()
-      expect(ev?.metrics?.conflicts).toBe(5)
+      expect(ev?.metrics?.conflicts).toBe(7)
     })
 
     it('還有一顆能用時,不動使用者已經開好的穿透(這是偏好,不是危險)', () => {

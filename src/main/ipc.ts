@@ -158,6 +158,17 @@ export function registerHotkeys(): void {
       state.overlayWindow.webContents.send(IPC.OverlaySpeedStep, -1)
     }
   })
+  // 章節跳轉:同樣是全域熱鍵(浮層可穿透/失焦),未顯示時忽略
+  bind(state.settings.hotkeys.nextChapter, () => {
+    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
+      state.overlayWindow.webContents.send(IPC.OverlayChapterStep, 1)
+    }
+  })
+  bind(state.settings.hotkeys.prevChapter, () => {
+    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
+      state.overlayWindow.webContents.send(IPC.OverlayChapterStep, -1)
+    }
+  })
 
   if (taken.length) {
     // 寫進診斷快照,讓 DebugPanel 的「複製診斷 JSON」與使用者的回報裡

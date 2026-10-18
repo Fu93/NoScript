@@ -111,6 +111,10 @@ export interface HotkeySettings {
   speedUp: string
   /** 語速倍率 −0.1×(全域) */
   speedDown: string
+  /** 浮層跳到下一章(全域) */
+  nextChapter: string
+  /** 浮層跳到上一章(全域) */
+  prevChapter: string
 }
 
 /** 個人化校準檔案（IPD 眼距 + 語速量測產出） */
@@ -192,7 +196,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     hideOverlay: 'Control+Alt+H',
     playPause: 'Alt+K',
     speedUp: 'Alt+Up',
-    speedDown: 'Alt+Down'
+    speedDown: 'Alt+Down',
+    nextChapter: 'Alt+Right',
+    prevChapter: 'Alt+Left'
   },
   personal: {
     profile: null
@@ -324,6 +330,7 @@ export const IPC = {
   OverlayPlayPause: 'overlay:play-pause',
   /** 全域熱鍵:語速步進 ±0.1×(main → overlay) */
   OverlaySpeedStep: 'overlay:speed-step',
+  OverlayChapterStep: 'overlay:chapter-step',
   // ===== 開發者除錯(UI/UX debug 支援;僅 src/main/debug.ts 的 gate 成立時才有作用)=====
   /** 開啟指定視窗的 DevTools(浮層是無邊框視窗,無法右鍵檢查) */
   DebugOpenDevTools: 'debug:open-devtools',

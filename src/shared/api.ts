@@ -74,6 +74,7 @@ export interface Api {
   onOverlayPlayPause(cb: () => void): Unsubscribe
   /** 全域熱鍵:語速步進 ±0.1×(main → overlay) */
   onOverlaySpeedStep(cb: (dir: 1 | -1) => void): Unsubscribe
+  onOverlayChapterStep(cb: (dir: 1 | -1) => void): Unsubscribe
 
   // 雲端語音辨識（經 main 代理，key 不留在 renderer）
   cloudTranscribe(args: CloudTranscribeArgs): Promise<{ ok: boolean; text?: string; error?: string }>

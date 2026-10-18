@@ -42,6 +42,7 @@ const api: Api = {
   keysSet: (keys) => ipcRenderer.invoke(IPC.KeysSet, keys),
   onOverlayPlayPause: (cb: () => void) => on<void>(IPC.OverlayPlayPause, cb),
   onOverlaySpeedStep: (cb: (dir: 1 | -1) => void) => on<1 | -1>(IPC.OverlaySpeedStep, cb),
+  onOverlayChapterStep: (cb: (dir: 1 | -1) => void) => on<1 | -1>(IPC.OverlayChapterStep, cb),
 
   appInfo: (): Promise<AppInfo> => ipcRenderer.invoke(IPC.AppInfo),
   saveRecording: (args: { bytes: Uint8Array; defaultName: string }) =>

@@ -44,6 +44,8 @@ export interface TeleprompterControls {
   pause(): void
   toggle(): void
   restart(): void
+  /** 章節跳轉(scroll 用像素,其餘用索引) */
+  seekTo(t: { scrollPos?: number; sentence?: number; karaokeChunk?: number; bullet?: number }): void
   next(): void
   prev(): void
 }
@@ -250,6 +252,14 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
         engine.toggle()
         if (engine.getState().status === 'playing') ensureLoop()
         else stopLoop()
+        bump()
+      },
+      seekTo: (t) => {
+        const engine = engineRef.current
+        if (!engine) return
+        engine.seekTo(t)
+        if (t.scrollPos !== undefined && scrollElRef.current) scrollElRef.current.scrollTop = engine.getState().scrollPos
+        if (engine.getState().status === 'playing') ensureLoop()
         bump()
       },
       restart: () => {

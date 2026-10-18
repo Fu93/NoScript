@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioLines,
   ChevronLeft,
@@ -37,6 +37,9 @@ import { effectiveEngineRate } from '../lib/calibration'
 import { useTeleprompterEngine } from './useTeleprompterEngine'
 import { useFollowMode } from './useFollowMode'
 import { MoreMenu } from './MoreMenu'
+import { parseChapters } from '../lib/import/chapters'
+import { chapterTargets, currentChapterByIndex, stepChapter } from '../lib/teleprompter/chapterNav'
+import { topForCharOffset } from '../lib/teleprompter/domOffsets'
 import type { MoreMenuItem } from './MoreMenu'
 import { LENS_SIZE, useMorph } from './useMorph'
 import {
@@ -159,6 +162,8 @@ export default function OverlayApp(): JSX.Element {
    */
   const playKey = (settings?.hotkeys.playPause ?? 'Alt+K').replaceAll('Control', 'Ctrl')
   const speedUpKey = (settings?.hotkeys.speedUp ?? 'Alt+Up').replaceAll('Control', 'Ctrl')
+  const nextChapterKey = (settings?.hotkeys.nextChapter ?? 'Alt+Right').replaceAll('Control', 'Ctrl')
+  const prevChapterKey = (settings?.hotkeys.prevChapter ?? 'Alt+Left').replaceAll('Control', 'Ctrl')
   const speedDownKey = (settings?.hotkeys.speedDown ?? 'Alt+Down').replaceAll('Control', 'Ctrl')
   const toggleKey = settings?.hotkeys.toggleOverlay
   /**
@@ -246,6 +251,66 @@ export default function OverlayApp(): JSX.Element {
   const controlsRef = useRef(controls)
   controlsRef.current = controls
 
+  // ---- 章節:標題行(# …)就是章節;跳章與章節進度 ----
+  const chapters = useMemo(() => parseChapters(content), [content])
+  const chapterIdx = useMemo(
+    () =>
+      chapterTargets(
+        content,
+        chapters,
+        model.sentences,
+        model.karaokeChunks,
+        model.bullets.map((b) => b.title)
+      ),
+    [content, chapters, model]
+  )
+  /** 各章在 scroll 容器內的像素位置(需要 DOM;無章節時不量) */
+  const chapterScrollTops = (): number[] | null => {
+    const el = scrollRef.current
+    if (!el || chapters.length === 0) return null
+    const tops = chapters.map((c) => topForCharOffset(el, c.offset))
+    return tops.every((t): t is number => t !== null) ? tops : null
+  }
+  const currentChapter = ((): { index: number; atStart: boolean } => {
+    if (chapters.length === 0) return { index: -1, atStart: true }
+    if (engineMode === 'scroll') {
+      const tops = chapterScrollTops()
+      const y = scrollRef.current?.scrollTop ?? 0
+      if (!tops) return { index: -1, atStart: true }
+      const i = currentChapterByIndex(tops.map((t) => Math.floor(t)), Math.floor(y) + 8)
+      return { index: i, atStart: i < 0 || y - tops[i] < 24 }
+    }
+    const starts = chapterIdx.map((t) =>
+      engineMode === 'phrase' ? t.sentence : engineMode === 'karaoke' ? t.karaokeChunk : t.bullet
+    )
+    const cur = engineMode === 'phrase' ? state?.sentenceIndex ?? 0 : engineMode === 'karaoke' ? state?.karaokeChunkIndex ?? 0 : state?.bulletIndex ?? 0
+    const i = currentChapterByIndex(starts, cur)
+    return { index: i, atStart: i < 0 || starts[i] === cur }
+  })()
+  const jumpChapter = (dir: 1 | -1): void => {
+    if (chapters.length === 0) return
+    const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)
+    if (target < 0) return
+    if (engineMode === 'scroll') {
+      const tops = chapterScrollTops()
+      if (tops) controlsRef.current.seekTo({ scrollPos: Math.max(0, tops[target] - 12) })
+      return
+    }
+    const t = chapterIdx[target]
+    controlsRef.current.seekTo({ sentence: t.sentence, karaokeChunk: t.karaokeChunk, bullet: t.bullet })
+  }
+  const jumpChapterRef = useRef(jumpChapter)
+  jumpChapterRef.current = jumpChapter
+  useEffect(() => window.api.onOverlayChapterStep((dir) => jumpChapterRef.current(dir)), [])
+  // 稽核/測試橋:不經全域熱鍵也能走同一條跳章路徑
+  useEffect(
+    () =>
+      registerAuditControl('overlay.chapterStep', (arg) => {
+        jumpChapterRef.current(Number(arg) < 0 ? -1 : 1)
+        return true
+      }),
+    []
+  )
   // ---- 語音跟讀(scroll 模式限定:Whisper + chunk 對位)----
   const follow = useFollowMode({
     settings,
@@ -457,6 +522,11 @@ export default function OverlayApp(): JSX.Element {
       // 方向鍵同理 —— 留在按鈕上當作一般的按鈕操作。
       const target = e.target as HTMLElement | null
       if (target?.closest?.('button, input, select, textarea, [role="button"]')) return
+      if (e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault()
+        jumpChapterRef.current(e.key === 'PageDown' ? 1 : -1)
+        return
+      }
       if (displayMode === 'bullet') {
         if (e.key === 'ArrowRight') controls.next()
         if (e.key === 'ArrowLeft') controls.prev()
@@ -1214,6 +1284,24 @@ export default function OverlayApp(): JSX.Element {
   // 「更多」選單的內容:次要操作(外觀 / 視窗與形態)。主要操作留在工具列上。
   // title 與舊工具列按鈕逐字相同(e2e 與稽核以 title 前綴定位)。
   const moreItems: MoreMenuItem[] = [
+    ...(chapters.length > 0
+      ? ([
+          {
+            id: 'chapter-prev',
+            label: '上一章',
+            title: `上一章(;PageUp)`,
+            icon: <span className="text-[12px] font-bold leading-none">«</span>,
+            onSelect: () => jumpChapter(-1),
+          },
+          {
+            id: 'chapter-next',
+            label: '下一章',
+            title: `下一章(;PageDown)`,
+            icon: <span className="text-[12px] font-bold leading-none">»</span>,
+            onSelect: () => jumpChapter(1),
+          },
+        ] as MoreMenuItem[])
+      : []),
     ...(isBullet
       ? []
       : [
@@ -1688,6 +1776,14 @@ export default function OverlayApp(): JSX.Element {
       {/* 進度條(軌道用暗色;內縮 24px、離底 4px、圓頭,不貼最外緣 —— 貼 border 的亮線
           讀作白邊。離底 4px + 高 2px 仍在底部狀態條(bottom-1.5)之下,不互蓋。
           填充的寬度由 progressTrackRef 每帧直寫,見上面的說明)*/}
+      {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && (
+        <div
+          data-chapter-badge="1"
+          className="pointer-events-none absolute bottom-[8px] right-6 max-w-[45%] truncate text-[10px] tracking-wide text-studio-400"
+        >
+          第 {currentChapter.index + 1} / {chapters.length} 章 · {chapters[currentChapter.index].title}
+        </div>
+      )}
       <div className="pointer-events-none absolute bottom-[4px] left-6 right-6 h-[2px] overflow-hidden rounded-full bg-studio-900">
         <div
           ref={progressTrackRef}

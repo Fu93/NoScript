@@ -56,7 +56,9 @@ const HOTKEY_LABELS: Record<string, string> = {
   toggleOverlay: '顯示浮層',
   hideOverlay: '隱藏浮層',  playPause: '播放 / 暫停',
   speedUp: '語速 +',
-  speedDown: '語速 −'
+  speedDown: '語速 −',
+  nextChapter: '下一章',
+  prevChapter: '上一章'
 }
 
 
@@ -1428,6 +1430,38 @@ export default function SettingsPage({
               </select>
             </div>
           </div>
+        </div>
+        <div className="flex gap-6 text-sm">
+          <div className="flex-1">
+            <div className="label">章節跳轉 上一章 / 下一章</div>
+            <div className="flex items-center gap-2">
+              <select
+                className="input"
+                value={settings.hotkeys.prevChapter}
+                aria-label="上一章"
+                onChange={(e) => update({ hotkeys: { prevChapter: e.target.value } })}
+              >
+                {['Alt+Left', 'Control+Alt+Left'].map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                value={settings.hotkeys.nextChapter}
+                aria-label="下一章"
+                onChange={(e) => update({ hotkeys: { nextChapter: e.target.value } })}
+              >
+                {['Alt+Right', 'Control+Alt+Right'].map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex-1" />
         </div>
         {(() => {
           // 衝突偵測:兩顆熱鍵設同一組合時,全域註冊會互相覆蓋(後註冊的贏)。

@@ -392,6 +392,8 @@ export const CONTROLS = [
   { key: key('settings', 'select', '播放 / 暫停'), step: 'settings', note: '寫進 hotkeys.playPause' },
   { key: key('settings', 'select', '加快語速'), step: 'settings', note: '寫進 hotkeys.speedUp' },
   { key: key('settings', 'select', '減慢語速'), step: 'settings', note: '寫進 hotkeys.speedDown' },
+  { key: key('settings', 'select', '上一章'), step: 'settings', note: '寫進 hotkeys.prevChapter' },
+  { key: key('settings', 'select', '下一章'), step: 'settings', note: '寫進 hotkeys.nextChapter' },
   { key: key('settings', 'select', '語言'), step: 'settings', note: '寫進 stt.language' },
   { key: key('settings', 'select', '本地模型'), step: 'settings', note: '寫進 stt.localModel' },
 

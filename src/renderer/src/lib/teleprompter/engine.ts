@@ -130,6 +130,37 @@ export class TeleprompterEngine {
     this.scrollPos = Math.max(0, Math.min(pos, this.maxScroll()))
   }
 
+  /**
+   * 章節跳轉:依目前顯示模式移到指定位置(scroll 用像素,其餘用索引)。
+   * 跳完把 completed 退回 paused(使用者往回跳 = 想再看一次);播放中維持播放。
+   */
+  seekTo(t: { scrollPos?: number; sentence?: number; karaokeChunk?: number; bullet?: number }): void {
+    const clamp = (v: number, n: number): number => Math.max(0, Math.min(Math.floor(v), Math.max(0, n - 1)))
+    switch (this.displayMode) {
+      case 'scroll':
+        if (t.scrollPos !== undefined) this.seekScroll(t.scrollPos)
+        break
+      case 'phrase':
+        if (t.sentence !== undefined) {
+          this.sentenceIndex = clamp(t.sentence, this.model.sentences.length)
+          this.phraseIndex = 0
+        }
+        break
+      case 'karaoke':
+        if (t.karaokeChunk !== undefined) {
+          this.karaokeChunkIndex = clamp(t.karaokeChunk, this.model.karaokeChunks.length)
+          this.karaokeWordIndex = 0
+        }
+        break
+      case 'bullet':
+        if (t.bullet !== undefined) this.bulletIndex = clamp(t.bullet, this.model.bullets.length)
+        break
+    }
+    this.stepElapsedMs = 0
+    this.stepDurationMs = this.computeStepDuration()
+    if (this.status === 'completed' || this.status === 'idle') this.status = 'paused'
+  }
+
   toggle(): void {
     if (this.status === 'playing') this.pause()
     else this.play()

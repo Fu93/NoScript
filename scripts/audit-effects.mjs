@@ -742,6 +742,8 @@ async function stepSettings(main) {
   await selectField(K.select('播放 / 暫停'), '播放 / 暫停', 'hotkeys.playPause')
   await selectField(K.select('加快語速'), '加快語速', 'hotkeys.speedUp')
   await selectField(K.select('減慢語速'), '減慢語速', 'hotkeys.speedDown')
+  await selectField(K.select('上一章'), '上一章', 'hotkeys.prevChapter')
+  await selectField(K.select('下一章'), '下一章', 'hotkeys.nextChapter')
   await selectField(K.select('語言'), '語言', 'stt.language')
   await selectField(K.select('本地模型'), '本地模型', 'stt.localModel')
 
