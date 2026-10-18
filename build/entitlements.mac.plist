@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Electron(V8)需要 JIT;hardenedRuntime 下沒有這兩項會啟動即崩潰 -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- 原生模組/ffmpeg 等第三方 dylib 簽署身分不同 -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- 麥克風(語音跟讀、錄影提詞)與相機(眼距校準);沒有這兩項,即使使用者同意也拿不到裝置 -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
+</dict>
+</plist>

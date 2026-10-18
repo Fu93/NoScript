@@ -31,15 +31,48 @@ extraResources:
   # 「錄音中」的匣圖示(main/tray.ts)。由 `npm run make-tray-icons` 產生 ——
   # 兩個檔案都要帶(@2x 是 Electron 的 nativeImage 慣例,少了它 200% 縮放會是糊的):
   # scripts/lib/__tests__/tray-icon.test.mjs 會確保磁碟上的資產等於產生器輸出。
+  # Mac/Linux 的匣圖示(nativeImage 只在 Windows 讀 .ico;見 shared/platform.ts trayIconFileFor)
+  - from: resources/tray-icon.png
+    to: tray-icon.png
+  - from: resources/tray-icon@2x.png
+    to: tray-icon@2x.png
   - from: resources/tray-recording.png
     to: tray-recording.png
   - from: resources/tray-recording@2x.png
     to: tray-recording@2x.png
 win:
-  target: nsis
   icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  # 簽章:設了 WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD 環境變數才會簽;沒設就產出未簽章安裝檔
+  # (SmartScreen 會警告)。CI 見 .github/workflows/build.yml。
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   unicode: true
   shortcutName: AI 提詞機
+  artifactName: AI-Teleprompter-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: AI-Teleprompter-Portable-${version}-${arch}.${ext}
+# ---- macOS(**未在 Mac 實機驗證**:此專案的開發機是 Windows,以下由 CI 的 macos-latest 建置)----
+mac:
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  # 簽章身分由環境變數 CSC_LINK / CSC_KEY_PASSWORD 提供;沒設時(CSC_IDENTITY_AUTO_DISCOVERY=false)
+  # 產出未簽章 dmg。公證由 CI 在有 APPLE_ID 等 secrets 時才開(見 build.yml),此處預設關。
+  notarize: false
+  extendInfo:
+    NSMicrophoneUsageDescription: AI 提詞機需要使用麥克風,以進行語音跟讀與錄影提詞。
+    NSCameraUsageDescription: AI 提詞機需要使用相機,以進行眼距校準與錄影提詞。
+dmg:
+  artifactName: AI-Teleprompter-${version}-${arch}.${ext}

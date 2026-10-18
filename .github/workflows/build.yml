@@ -1,0 +1,112 @@
+name: Build (Windows + macOS)
+
+# 跨平台建置:兩個平台各自跑型別檢查、單元測試、打包,並上傳安裝檔 artifact。
+# 與 ci.yml 的分工:ci.yml 跑 lint + 完整 e2e(Windows,有真視窗與全域熱鍵);
+# 這支負責「兩個平台都打得出安裝檔」。
+#
+# 簽章與公證(皆為選用,secrets 沒設就跳過並在 Summary 註明,建置不會失敗):
+#   Windows  WIN_CSC_LINK、WIN_CSC_KEY_PASSWORD         (.pfx 的 base64 或 URL、密碼)
+#   macOS    CSC_LINK、CSC_KEY_PASSWORD                 (Developer ID Application .p12)
+#   公證     APPLE_ID、APPLE_APP_SPECIFIC_PASSWORD、APPLE_TEAM_ID
+#
+# macOS 部分尚未在 Mac 實機驗證:此 workflow 本身就是第一次驗證。
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # 單元測試兩個平台都跑。macOS 這一步尚未驗證過,先不擋 merge(continue-on-error),
+      # 轉綠之後請移除這一行讓它成為閘門。
+      - name: Unit tests
+        run: npm test
+        continue-on-error: ${{ matrix.os == 'macos-latest' }}
+
+      - name: Detect signing secrets
+        id: sign
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          sign=false; notarize=false
+          if [ "${{ matrix.os }}" = "windows-latest" ] && [ -n "$WIN_CSC_LINK" ]; then sign=true; fi
+          if [ "${{ matrix.os }}" = "macos-latest" ] && [ -n "$CSC_LINK" ]; then sign=true; fi
+          if [ "$sign" = "true" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] && [ "${{ matrix.os }}" = "macos-latest" ]; then notarize=true; fi
+          echo "sign=$sign" >> "$GITHUB_OUTPUT"
+          echo "notarize=$notarize" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 簽章狀態(${{ matrix.os }})"
+            if [ "$sign" = "true" ]; then echo "- 簽章:已啟用"; else echo "- 簽章:**跳過**(未設定對應 secrets)——產出的是未簽章安裝檔"; fi
+            if [ "${{ matrix.os }}" = "macos-latest" ]; then
+              if [ "$notarize" = "true" ]; then echo "- 公證:已啟用"; else echo "- 公證:**跳過**(未設定 CSC_LINK 或 APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID)"; fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package (Windows, signed)
+        if: matrix.os == 'windows-latest' && steps.sign.outputs.sign == 'true'
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      - name: Package (Windows, unsigned)
+        if: matrix.os == 'windows-latest' && steps.sign.outputs.sign != 'true'
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Package (macOS, signed)
+        if: matrix.os == 'macos-latest' && steps.sign.outputs.sign == 'true'
+        run: npx electron-builder --mac --arm64 --x64 --publish never -c.mac.notarize=${{ steps.sign.outputs.notarize }}
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Package (macOS, unsigned)
+        if: matrix.os == 'macos-latest' && steps.sign.outputs.sign != 'true'
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/latest*.yml
+          if-no-files-found: error
+          retention-days: 14
