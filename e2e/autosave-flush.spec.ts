@@ -276,6 +276,8 @@ test('邊界:匯入要覆蓋同一列時仍然先問(沖刷救不了被取代的
       mimeType: 'text/markdown',
       buffer: Buffer.from('# 匯入進來的內容')
     })
+    // 匯入前預覽:確認後才會進到「覆蓋未存修改」的確認
+    await launched.main.locator('[data-import-confirm]').click()
     const dialog = launched.main.locator('[role="dialog"]')
     await expect(dialog).toBeVisible({ timeout: 5_000 })
     await expect(dialog).toContainText('未儲存的修改')

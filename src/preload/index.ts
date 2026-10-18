@@ -58,6 +58,7 @@ const api: Api = {
   powerSaveStart: () => ipcRenderer.invoke(IPC.PowerSaveStart),
   powerSaveStop: () => ipcRenderer.invoke(IPC.PowerSaveStop),
   diskSpace: () => ipcRenderer.invoke(IPC.SystemDiskSpace),
+  precheckGeometry: () => ipcRenderer.invoke(IPC.PrecheckOverlayGeometry),
   windowCaptureIndicator: (s) => ipcRenderer.invoke(IPC.WindowCaptureIndicator, s),
   relaunchApp: () => ipcRenderer.invoke(IPC.AppRelaunch),
   showMain: () => ipcRenderer.invoke(IPC.AppShowMain),

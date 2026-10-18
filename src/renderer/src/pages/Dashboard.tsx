@@ -9,6 +9,7 @@ import { toast } from '../lib/toast'
 import { reportError } from '../lib/reportError'
 import { DEMO_SCRIPT_CONTENT, DEMO_SCRIPT_TITLE } from '../lib/demoScript'
 import { useHotkeyConflicts } from '../lib/hotkeys'
+import { PrecheckCard } from '../components/PrecheckCard'
 
 type HomePage = 'dashboard' | 'scripts' | 'calibration' | 'settings'
 
@@ -167,6 +168,8 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
           )}
         </section>
 
+        <PrecheckCard onNavigate={(p) => onNavigate(p)} />
+
         {loaded &&
           !arrived &&
           (() => {
@@ -183,7 +186,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
             ]
             const doneCount = steps.filter((s) => s.done).length
             return (
-              <section className="border-t border-rule pt-6">
+        <section className="border-t border-rule pt-6">
                 <div className="mb-3 flex items-center gap-2 text-sm font-medium text-ink-200">
                   <Ruler size={14} className="text-ink-400" />
                   快速上手

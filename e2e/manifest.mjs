@@ -146,6 +146,7 @@ export const BLOCKING_SPECS = [
   'onboarding-tour.spec.ts',
   'scripts-import-formats.spec.ts',
   'overlay-chapters.spec.ts',
+  'precheck-card.spec.ts',
   'visual.spec.ts'
 ]
 

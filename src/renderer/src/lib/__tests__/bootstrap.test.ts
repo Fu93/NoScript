@@ -39,6 +39,7 @@ function fakeInfo(over: Partial<Pick<AppInfo, 'audit' | 'e2eEnv'>> = {}): AppInf
     userDataPath: 'C:/tmp',
     debug: false,
     audit: false,
+    e2e: false,
     hotkeyConflicts: [],
     updateInfo: null,
     e2eEnv: { mic: 'ok' },

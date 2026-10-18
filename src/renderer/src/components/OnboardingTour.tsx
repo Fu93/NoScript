@@ -42,7 +42,8 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
     void (async () => {
       let debug = false
       try {
-        debug = !!(await window.api.appInfo()).debug
+        const info = await window.api.appInfo()
+        debug = !!info.debug || !!info.e2e
       } catch {
         /* 取不到就當一般模式 */
       }

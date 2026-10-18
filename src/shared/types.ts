@@ -368,6 +368,7 @@ export const IPC = {
    * 那是一個自信但錯誤的診斷,而它會把使用者導去查他的網路。
    */
   SystemDiskSpace: 'system:disk-space',
+  PrecheckOverlayGeometry: 'precheck:overlay-geometry',
   /** 設定頁「重新啟動以套用更新」:relaunch 後以 exit 結束目前實例 */
   AppRelaunch: 'app:relaunch',
   /**
@@ -465,6 +466,8 @@ export interface AppInfo {
    * 只拿來決定要不要掛「狀態強制橋」window.__auditForce,不影響任何可見 UI。
    */
   audit: boolean
+  /** 以 AI_TP_E2E=1 啟動(僅未打包時成立);引導等自動彈出的 UI 在此模式下預設不出現 */
+  e2e: boolean
   /**
    * 註冊失敗的全域熱鍵(已被其他程式佔用或無效)。
    *

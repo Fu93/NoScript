@@ -54,6 +54,8 @@ test('零講稿時匯入檔案:內容立即出現在編輯器,而且存得下來
       mimeType: 'text/markdown',
       buffer: Buffer.from(`# ${TALK}`)
     })
+    // 匯入前預覽:確認後才寫進編輯器
+    await main.locator('[data-import-confirm]').click()
 
     // 核心斷言:編輯器出現了,而且裡面就是剛匯入的內容(不是一個看不到的 state)
     await expect(main.locator('textarea')).toBeVisible({ timeout: 5_000 })

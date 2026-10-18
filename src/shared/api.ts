@@ -32,6 +32,21 @@ export interface CloudTranscribeArgs {
 
 export type Unsubscribe = () => void
 
+/** 錄影前自檢要的視窗/螢幕幾何(非除錯用,正式版也可用) */
+export interface PrecheckGeometry {
+  platform: string
+  exists: boolean
+  visible: boolean
+  bounds: { x: number; y: number; width: number; height: number } | null
+  displays: Array<{
+    id: number
+    primary: boolean
+    scaleFactor: number
+    bounds: { x: number; y: number; width: number; height: number }
+    workArea: { x: number; y: number; width: number; height: number }
+  }>
+}
+
 /** 浮層視窗層級的除錯資訊(main 端可取得的幾何/可見性/DPI) */
 export interface DebugOverlayInfo {
   x: number
@@ -134,6 +149,8 @@ export interface Api {
    * 「問不到」時要回到原本的行為(照常下載),而不是告訴使用者磁碟滿了。
    */
   diskSpace(): Promise<{ ok: boolean; freeBytes?: number }>
+  /** 錄影前自檢:浮層與各螢幕的幾何 */
+  precheckGeometry(): Promise<PrecheckGeometry>
   /**
    * 跟讀/錄影進行中的環境指示(見 IPC.WindowCaptureIndicator)。
    * 最小化後「還在進行」原本完全不可見 —— 指示燈在機殼、畫面在工作列底下。

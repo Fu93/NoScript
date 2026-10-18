@@ -86,6 +86,8 @@ async function importOverwrite(main: Page, content: string): Promise<void> {
     mimeType: 'text/markdown',
     buffer: Buffer.from(content)
   })
+  // 匯入前預覽:確認後才會寫進編輯器
+  await main.locator('[data-import-confirm]').click()
 }
 
 test('未存變更的確認(匯入覆蓋)用 App 內對話框,且 Esc 等於取消', async () => {

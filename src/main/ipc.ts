@@ -7,7 +7,7 @@ import {
 import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
-import { AUDIT, DEBUG, E2E_ENV } from './debug'
+import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
 import { mergeSettingsPatch, saveSettings, saveSettingsThrottled } from './settings'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
@@ -339,6 +339,7 @@ export function registerIpc(): void {
     userDataPath: app.getPath('userData'),
     debug: DEBUG,
     audit: AUDIT,
+    e2e: E2E,
     // 附在 AppInfo 上是為了讓「熱鍵沒反應」有唯一可查答案:e2e 失敗時把它
     // 印出來,就不必再用「疑似全域熱鍵爭用」去猜(那個說法查過之後不成立)。
     hotkeyConflicts: [...state.hotkeyConflicts],
@@ -800,6 +801,26 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.SystemDiskSpace, async () => {
     const freeBytes = await readFreeBytes(app.getPath('userData'))
     return freeBytes === null ? { ok: false } : { ok: true, freeBytes }
+  })
+
+  // ---- 錄影前自檢:浮層與螢幕幾何(正式版也可用,不含任何內容)----
+  ipcMain.handle(IPC.PrecheckOverlayGeometry, () => {
+    const win = state.overlayWindow
+    const alive = !!win && !win.isDestroyed()
+    const primaryId = screen.getPrimaryDisplay().id
+    return {
+      platform: process.platform,
+      exists: alive,
+      visible: alive ? win!.isVisible() : false,
+      bounds: alive ? win!.getBounds() : null,
+      displays: screen.getAllDisplays().map((d) => ({
+        id: d.id,
+        primary: d.id === primaryId,
+        scaleFactor: d.scaleFactor,
+        bounds: d.bounds,
+        workArea: d.workArea
+      }))
+    }
   })
 
   // ---- 錄音/錄影中的環境指示(見 IPC.WindowCaptureIndicator)----
