@@ -6,8 +6,9 @@
 import { test, expect } from '@playwright/test'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
+import { evidenceDir } from './helpers/evidence'
 
-const EVID = 'C:\\Users\\nn201\\Desktop\\NoScript_evidence\\feat'
+const EVID = evidenceDir('feat')
 
 test('自檢卡:跑出 9 項,一鍵修復生效,報告可複製', async () => {
   test.setTimeout(90_000)
@@ -25,7 +26,7 @@ test('自檢卡:跑出 9 項,一鍵修復生效,報告可複製', async () => {
     // 預設擷取隱形開啟 → 通過;滑鼠穿透預設關 → 通過
     await expect(card.locator('[data-precheck-row="capture"]')).toHaveAttribute('data-status', 'pass')
     await expect(card.locator('[data-precheck-row="click-through"]')).toHaveAttribute('data-status', 'pass')
-    await main.screenshot({ path: `${EVID}\\stage3-precheck.png` })
+    await main.screenshot({ path: `${EVID}/stage3-precheck.png` })
 
     // 關掉擷取隱形 → 重新檢查變失敗 → 一鍵開啟 → 通過
     await main.evaluate(() => window.api.overlaySetCaptureProtection(false))

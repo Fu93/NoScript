@@ -7,9 +7,10 @@ import type { Page } from '@playwright/test'
 import { zipSync, strToU8 } from 'fflate'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
+import { evidenceDir } from './helpers/evidence'
 import './helpers/auditBridge'
 
-const EVID = 'C:\\Users\\nn201\\Desktop\\NoScript_evidence\\feat'
+const EVID = evidenceDir('feat')
 
 function docx(): Buffer {
   const body =
@@ -60,7 +61,7 @@ test('匯入 docx / pdf / srt / Big5:預覽顯示格式、編碼、章節,確認
     await expect(dlg).toBeVisible({ timeout: 10_000 })
     await expect(dlg.locator('[data-import-format]')).toHaveText('Word 文件')
     await expect(dlg.locator('[data-import-chapters]')).toHaveText('2 章')
-    await main.screenshot({ path: `${EVID}\\stage2-import-preview.png` })
+    await main.screenshot({ path: `${EVID}/stage2-import-preview.png` })
     await dlg.locator('[data-import-confirm]').click()
     await expect(dlg).toHaveCount(0)
     await expect(main.locator('textarea').first()).toHaveValue(/# 開場\n大家好,歡迎來到今天的分享。\n# 結尾/)

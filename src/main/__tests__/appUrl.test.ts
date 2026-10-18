@@ -41,7 +41,7 @@ describe('isAppUrl — 打包版(file://)', () => {
   })
 
   it('任意的本機 HTML 不允許(帶著 preload API 的視窗不能載入它)', () => {
-    expect(isAppUrl('file:///C:/Users/nn201/Downloads/evil.html', PROD)).toBe(false)
+    expect(isAppUrl('file:///C:/Users/someone/Downloads/evil.html', PROD)).toBe(false)
   })
 
   it('目錄與外部來源不允許', () => {

@@ -11,7 +11,7 @@ process.env.AI_TP_E2E = '1'
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).split('=')[1]
 const TAG = arg('tag', 'after')
 const FONT = Number(arg('font', 0))
-const OUT = arg('out', 'C:/Users/nn201/Desktop/NoScript_evidence')
+const OUT = arg('out', process.env.NOSCRIPT_EVIDENCE_DIR || join(tmpdir(), 'noscript-evidence'))
 mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const content = Array.from({ length: 40 }, (_, i) => `第${i + 1}段,我們的產品願景是幫助每個人在重要場合自信表達。`).join('\n')

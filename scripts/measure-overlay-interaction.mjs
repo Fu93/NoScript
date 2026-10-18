@@ -13,7 +13,7 @@ process.env.AI_TP_E2E = '1'
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).split('=')[1]
 const OS = process.argv.includes('--os')
 const CHARS = Number(arg('chars', 10000))
-const OUT = arg('out', 'C:/Users/nn201/Desktop/NoScript_evidence')
+const OUT = arg('out', process.env.NOSCRIPT_EVIDENCE_DIR || join(tmpdir(), 'noscript-evidence'))
 mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 

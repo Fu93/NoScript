@@ -7,6 +7,8 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
+import { join } from 'path'
+import { evidenceDir } from './helpers/evidence'
 // 與 src/renderer/src/lib/tour.ts 的 TOUR_KEY 相同(e2e tsconfig 不收 src,故不 import)
 const TOUR_KEY = 'ai-tp.tour.v1'
 
@@ -58,7 +60,7 @@ test('引導:3 步有高亮、不擋操作、可跳過且不再出現、可在�
     await main.locator('[data-tour="nav-settings"]').click()
     await main.getByRole('button', { name: '重播新手引導' }).click()
     await expect(main.locator('[data-tour-card="script"]')).toBeVisible()
-    await main.screenshot({ path: 'C:\\Users\\nn201\\Desktop\\NoScript_evidence\\feat\\stage1-tour.png' })
+    await main.screenshot({ path: join(evidenceDir('feat'), 'stage1-tour.png') })
   } finally {
     await app.close().catch(() => undefined)
   }

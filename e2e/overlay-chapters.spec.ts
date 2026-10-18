@@ -6,6 +6,8 @@
 import { test, expect } from '@playwright/test'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
+import { join } from 'path'
+import { evidenceDir } from './helpers/evidence'
 
 const para = (t: string): string => Array.from({ length: 14 }, (_, i) => `${t}第 ${i + 1} 句,這是用來撐高內容的一句話。`).join('\n')
 const CONTENT = `# 開場\n${para('開場')}\n\n# 重點\n${para('重點')}\n\n# 結尾\n${para('結尾')}`
@@ -45,7 +47,7 @@ test('浮層跳章:scroll 與 phrase 模式', async () => {
     // 上一章:章首 → 回上一章
     await step(-1)
     await expect(badge).toContainText('第 2 / 3 章')
-    await ov.screenshot({ path: 'C:\\Users\\nn201\\Desktop\\NoScript_evidence\\feat\\stage2-chapter-badge.png' })
+    await ov.screenshot({ path: join(evidenceDir('feat'), 'stage2-chapter-badge.png') })
 
     // 「更多」選單
     await ov.locator('[data-more-trigger]').click()
@@ -152,7 +154,7 @@ test('捲動模式:標題不顯示 # 標記、以章節分隔樣式渲染;徽章
       return n
     })
     expect(hit).toBe(0)
-    await ov.screenshot({ path: 'C:\\Users\\nn201\\Desktop\\NoScript_evidence\\feat\\polish-chapter-heading.png' })
+    await ov.screenshot({ path: join(evidenceDir('feat'), 'polish-chapter-heading.png') })
   } finally {
     await app.close().catch(() => undefined)
   }

@@ -9,7 +9,8 @@
  * (與 calibration-escape.spec.ts 同一做法)。
  */
 import { test, expect, _electron as electron } from '@playwright/test'
-import { mkdirSync } from 'fs'
+import { join } from 'path'
+import { evidenceDir } from './helpers/evidence'
 
 test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () => {
   test.setTimeout(90_000)
@@ -49,8 +50,8 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     await expect(hint).toContainText('手動輸入距離')
     // 退路被凸顯:手動輸入區塊多了外框
     await expect(main.locator('[data-testid="manual-distance-block"]')).toHaveClass(/rounded-lg/)
-    mkdirSync('C:/Users/nn201/Desktop/NoScript_evidence/polish', { recursive: true })
-    await main.screenshot({ path: 'C:/Users/nn201/Desktop/NoScript_evidence/polish/A3-no-face-hint.png' }).catch(() => undefined)
+    const evid = evidenceDir('polish')
+    await main.screenshot({ path: join(evid, 'A3-no-face-hint.png') }).catch(() => undefined)
   } finally {
     await app.close().catch(() => undefined)
   }
