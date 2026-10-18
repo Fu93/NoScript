@@ -17,7 +17,7 @@ import { setCaptureIndicator } from '../lib/captureIndicator'
 import { describeImportTooLarge, describeImportUnsupported } from '../lib/scriptImport'
 import { buildImportPreview, ImportError, type ImportPreview } from '../lib/import'
 import { ImportPreviewDialog } from '../components/ImportPreviewDialog'
-import { shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
+import { isDiscardableEmptyScript, shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
 import { formatLastUsed, sortScripts } from '../lib/scriptOrder'
 import type { ScriptOrder } from '../lib/scriptOrder'
 // 估時的唯一出處。為什麼不是一行 `content.length / 240`:那個常數與浮層實際的
@@ -182,6 +182,35 @@ export default function Scripts({
   }, [])
   const { settings } = useSettings()
 
+  /** 最新的選取 / 草稿鏡像,給「離開時丟棄空白稿」用(unmount 與切換都讀同一份) */
+  const liveRef = useRef<{ id: number | null; draft: { title: string; content: string } }>({
+    id: null,
+    draft: { title: '', content: '' }
+  })
+  liveRef.current = { id: selectedId, draft }
+
+  /** 目前選取的稿若是空白未編輯的「未命名講稿」就從 DB 丟掉。回傳是否丟了 */
+  const discardCurrentIfEmpty = async (): Promise<boolean> => {
+    const { id, draft: d } = liveRef.current
+    if (id == null || !isDiscardableEmptyScript(d)) return false
+    try {
+      await db.scripts.delete(id)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // 離開本頁(unmount):空白未編輯的稿自動丟棄,不讓清單越用越髒。
+  // 有 pending 自動存檔的 dirty 稿不會走到這裡的判定 —— 草稿有內容就不是空白。
+  useEffect(
+    () => () => {
+      const { id, draft: d } = liveRef.current
+      if (id != null && isDiscardableEmptyScript(d)) void db.scripts.delete(id).catch(() => undefined)
+    },
+    []
+  )
+
   const refresh = async (keepId?: number | null): Promise<void> => {
     const list = await db.scripts.orderBy('updatedAt').reverse().toArray()
     setScripts(list)
@@ -195,7 +224,18 @@ export default function Scripts({
   }
 
   useEffect(() => {
-    void refresh(null)
+    // 開啟清單時先掃掉歷史遺留的空白「未命名講稿」(只刪內容全空白者;有內容的不動),
+    // 再載入。程式本身不會在開啟時自動新建講稿。
+    void (async () => {
+      try {
+        const all = await db.scripts.toArray()
+        const junk = all.filter((s) => s.id != null && isDiscardableEmptyScript(s)).map((s) => s.id as number)
+        if (junk.length > 0) await db.scripts.bulkDelete(junk)
+      } catch {
+        /* 清掃失敗不影響使用 */
+      }
+      await refresh(null)
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -229,6 +269,8 @@ export default function Scripts({
       !(await confirmDiscard('切換到其他講稿會遺失目前的修改。', '放棄變更並切換'))
     )
       return
+    // 離開目前這份:若是空白未編輯的就丟掉(切到自己時不動)
+    if (s.id !== selectedId && (await discardCurrentIfEmpty())) await refresh(s.id ?? null)
     setSelectedId(s.id ?? null)
     setDraft({ title: s.title, content: s.content })
     setDirty(false)

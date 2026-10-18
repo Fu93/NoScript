@@ -580,3 +580,20 @@ describe('rateDispersion — 多段取樣的散布', () => {
     expect(d.sdCpm as number).toBeCloseTo(20, 5)
   })
 })
+
+import { describeDistanceSource } from '../calibration'
+describe('describeDistanceSource 與 estimateDistanceCm 的分支一致', () => {
+  it('三種來源互斥,文字含實際公式與數值', () => {
+    expect(describeDistanceSource({ manual: true, hasScaleRef: true, ipdMm: 63, ipdSource: 'default' }).tag).toBe('手動')
+    expect(describeDistanceSource({ manual: false, hasScaleRef: true, ipdMm: 63, ipdSource: 'default' }).tag).toBe('校正')
+    const d = describeDistanceSource({ manual: false, hasScaleRef: false, ipdMm: 61, ipdSource: 'measured' })
+    expect(d.tag).toBe('推導')
+    expect(d.text).toContain('61mm')
+    expect(d.text).toContain('65°')
+  })
+  it('針孔公式:IPD 61mm、65° 視角、640px 畫面,影像瞳距反推得到正向距離', () => {
+    const fPx = 640 / 2 / Math.tan((65 / 2) * (Math.PI / 180))
+    const px = (fPx * 61) / 700 // 70cm
+    expect(estimateDistanceCm({ normalizedIpd: px / 640, frameWidthPx: 640, ipdMm: 61 })).toBeCloseTo(70, 5)
+  })
+})

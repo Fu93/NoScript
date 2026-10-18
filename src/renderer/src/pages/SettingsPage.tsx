@@ -990,10 +990,17 @@ export default function SettingsPage({
           <div className="space-y-3">
             <div className="grid grid-cols-4 gap-3 text-center">
               <div className="rounded-lg border border-rule bg-ink-950 p-3">
-                <div className="text-[10px] text-ink-400">瞳距</div>
+                <div className="text-[10px] text-ink-400">
+                  瞳距{settings.personal.profile.ipdSource === 'measured' ? '（估計）' : settings.personal.profile.ipdSource === 'manual' ? '（手動）' : '（預設）'}
+                </div>
                 <div className="mt-0.5 text-lg font-semibold">
                   {settings.personal.profile.ipdMm}
                   <span className="text-xs text-ink-400">mm</span>
+                </div>
+                <div className="text-[10px] text-ink-400">
+                  {settings.personal.profile.ipdSource === 'measured'
+                    ? `相機估計 ±${settings.personal.profile.ipdErrorMm ?? '?'}mm`
+                    : settings.personal.profile.ipdSource === 'manual' ? '手動輸入' : '預設值，未量測'}
                 </div>
               </div>
               <div className="rounded-lg border border-rule bg-ink-950 p-3">

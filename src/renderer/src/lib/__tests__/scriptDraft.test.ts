@@ -26,3 +26,15 @@ describe('shouldReuseEmptyDraft — 「新講稿」的空稿重用規則', () =>
     expect(shouldReuseEmptyDraft({ title: '　 ', content: '　' }, false)).toBe(true)
   })
 })
+
+import { isDiscardableEmptyScript } from '../scriptDraft'
+describe('isDiscardableEmptyScript — 空白未編輯稿才可丟棄', () => {
+  it('空內容 + 未命名/空標題 → 可丟', () => {
+    expect(isDiscardableEmptyScript({ title: '未命名講稿', content: '' })).toBe(true)
+    expect(isDiscardableEmptyScript({ title: '  ', content: ' \n\t' })).toBe(true)
+  })
+  it('有內容、或使用者命名過 → 絕不丟', () => {
+    expect(isDiscardableEmptyScript({ title: '未命名講稿', content: 'a' })).toBe(false)
+    expect(isDiscardableEmptyScript({ title: '我的開場白', content: '' })).toBe(false)
+  })
+})

@@ -30,3 +30,13 @@ export function shouldReuseEmptyDraft(draft: DraftLike, dirty: boolean): boolean
   const title = draft.title.trim()
   return draft.content.trim() === '' && (title === '' || title === UNTITLED_TITLE)
 }
+
+/**
+ * 這一列是不是「空白、未編輯」的講稿(離開時應自動丟棄,啟動時可清掃)。
+ * 只有「內容全空白」且「標題為空或預設的未命名講稿」才算;有任何內容、或使用者
+ * 取過名字的稿一律不是 —— 寧可留一份空的,也不刪使用者命名過的東西。
+ */
+export function isDiscardableEmptyScript(s: DraftLike): boolean {
+  const title = s.title.trim()
+  return s.content.trim() === '' && (title === '' || title === UNTITLED_TITLE)
+}

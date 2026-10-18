@@ -9,6 +9,7 @@ import {
   type FaceDelegate
 } from './faceLandmarkerConfig'
 import { isFrontalMatrix } from './facePose'
+import { irisScaleFromLandmarks } from './ipdMeasure'
 import { reportEvent } from './reportError'
 
 let landmarkerPromise: Promise<FaceLandmarker> | null = null
@@ -108,6 +109,8 @@ export interface IrisDetection {
    * lib/facePose.ts 的檔頭)。呼叫端對 null 的處理是「不把關,但要留痕」。
    */
   frontal: boolean | null
+  /** 兩眼虹膜橫向直徑平均(px);用來估計真正的瞳距 mm(見 lib/ipdMeasure.ts)。取不到 = 0 */
+  irisDiameterPx: number
 }
 
 /** 對 video 當前幀偵測；找不到臉回傳 null */
@@ -132,6 +135,7 @@ export function detectIris(landmarker: FaceLandmarker, video: HTMLVideoElement):
   const poseMatrix = (result.facialTransformationMatrixes ?? [])[0]
   return {
     frontal: isFrontalMatrix(poseMatrix?.data),
+    irisDiameterPx: irisScaleFromLandmarks(lm, frameWidth, frameHeight)?.irisDiameterPx ?? 0,
     normalizedIpd: pixelIpd / frameWidth,
     // 受測者右眼(468)在鏡像畫面上是觀看者的左邊 → 這裡的 left/right 已是觀看者座標。
     left: { x: modelRight.x * frameWidth, y: modelRight.y * frameHeight },

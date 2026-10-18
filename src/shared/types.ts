@@ -122,7 +122,11 @@ export interface HotkeySettings {
 /** 個人化校準檔案（IPD 眼距 + 語速量測產出） */
 export interface PersonalProfile {
   calibratedAt: number
-  ipdMm: number // 使用者瞳距（mm）
+  ipdMm: number // 使用者瞳距（mm）。來源見 ipdSource;舊檔沒有 ipdSource = 手填/預設假設,不是量測值
+  /** ipdMm 的來源:measured = 虹膜尺度相機估計;manual = 使用者手填(覆蓋量測);default = 預設 63 未量測。舊檔 undefined = 視為未量測 */
+  ipdSource?: 'measured' | 'manual' | 'default'
+  /** 相機估計的誤差範圍(±mm);只有 ipdSource==='measured' 才有 */
+  ipdErrorMm?: number
   viewingDistanceCm: number // 攝影機推估的觀看距離（cm）
   hfovDeg: number // 推估時採用的攝影機水平視場角假設
   charsPerMin: number // 個人語速（中文字/分）

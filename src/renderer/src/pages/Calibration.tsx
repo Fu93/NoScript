@@ -17,6 +17,7 @@ import type { PersonalProfile } from '@shared/types'
 import { useSettings } from '../lib/store'
 import { describeError, type ErrorContext } from '../lib/describeError'
 import { cn } from '../lib/utils'
+import { aggregateIpd, ipdMmFromIris, type IpdMeasurement } from '../lib/ipdMeasure'
 import {
   CAMERA_FIRST_FRAME_TIMEOUT_MS,
   shouldShowNoFaceHint,
@@ -28,6 +29,7 @@ import {
   MIN_STABLE_RATE_SEGMENTS,
   RATE_CV_UNSTABLE,
   clampFontSize,
+  describeDistanceSource,
   clampIpdMm,
   clampViewingDistanceCm,
   countReadableChars,
@@ -154,6 +156,14 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
    *  使用者永遠沒辦法「刪掉重打」;且 631 這種超出 min/max 的值會原樣進入距離估算
    *  (type=number 的 min/max 屬性擋不住鍵盤輸入)。輸入中不強迫值,blur 時才夾限提交。 */
   const [ipdDraft, setIpdDraft] = useState<string | null>(null)
+  /** 相機估計的瞳距(虹膜尺度,多幀中位數)。與下面的「距離」是兩個不同的量 */
+  const [ipdEstimate, setIpdEstimate] = useState<IpdMeasurement | null>(null)
+  /** 目前 ipdMm 的來源;手填或相機估計。只有套用估計值後才是 measured */
+  const [ipdSource, setIpdSource] = useState<'measured' | 'manual' | 'default'>('default')
+  /** 給 rAF 迴圈讀的鏡像:手動覆蓋後,量測結果不得再自動蓋回去 */
+  const ipdSourceRef = useRef<'measured' | 'manual' | 'default'>('default')
+  const [ipdErrorMm, setIpdErrorMm] = useState<number | undefined>(undefined)
+  const ipdSamplesRef = useRef<number[]>([])
   const [cameraOn, setCameraOn] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [distanceCm, setDistanceCm] = useState<number | null>(null)
@@ -524,6 +534,13 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         // 記下這一格的瞳孔像素距離：一次性校正的參考對就是「一個已知距離
         // ↔ 當時的像素瞳距」（見 docs/plan-calibration-accuracy.md 的 W4）。
         lastPixelIpdRef.current = det.normalizedIpd * det.frameWidth
+        // 真正的瞳距樣本:像素瞳距 ÷ 虹膜直徑 × 11.7mm(只收正面畫格;滑動視窗 60 格)
+        if (det.irisDiameterPx > 0) {
+          const s = ipdMmFromIris({ pixelIpd: lastPixelIpdRef.current, irisDiameterPx: det.irisDiameterPx })
+          const buf = ipdSamplesRef.current
+          buf.push(s)
+          if (buf.length > 60) buf.shift()
+        }
         const d = estimateDistanceCm({
           normalizedIpd: det.normalizedIpd,
           frameWidthPx: det.frameWidth,
@@ -537,6 +554,15 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         if (now - lastUiUpdate > 200) {
           lastUiUpdate = now
           setDistanceCm(smoothed)
+          const est = aggregateIpd(ipdSamplesRef.current)
+          setIpdEstimate(est)
+          // 單一來源:量測成功就直接寫入(除非使用者手動覆蓋過);不用再按「採用」
+          if (est.status === 'ok' && est.ipdMm != null && ipdSourceRef.current !== 'manual') {
+            ipdSourceRef.current = 'measured'
+            setIpdMm(est.ipdMm)
+            setIpdSource('measured')
+            setIpdErrorMm(est.errorMm)
+          }
           const hist = historyRef.current
           hist.push(smoothed)
           if (hist.length > 25) hist.shift()
@@ -911,6 +937,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     const profile: PersonalProfile = {
       calibratedAt: Date.now(),
       ipdMm,
+      ipdSource,
+      ...(ipdSource === 'measured' && ipdErrorMm != null ? { ipdErrorMm } : {}),
       viewingDistanceCm: Math.round(baseDistance),
       // 手動距離或一次性校正都已經把 FOV 假設换掉了（前者使用者自己講、後者由
       // 乘積吸收），只有兩者都沒有的情況才真的在用 65°。留著這個欄位的
@@ -1004,6 +1032,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               onBlur={() => {
                 if (ipdDraft == null) return
                 setIpdMm(clampIpdMm(Number(ipdDraft)))
+                // 手改 = 手填來源,不再宣稱是量測值
+                setIpdSource('manual')
+                ipdSourceRef.current = 'manual'
+                setIpdErrorMm(undefined)
                 setIpdDraft(null)
               }}
               className="input w-24"
@@ -1024,6 +1056,50 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
 
           {/* 這一格是攝影棚,不是書房:它顯示的是一個**正在進行的相機畫面**,
               所以用 studio 那一組(黑底、細線),而不是紙面的面板。 */}
+          {/* 兩個不同的量,分開顯示:(a) 瞳距(兩眼之間的實體距離,mm,估計);(b) 臉到相機的距離(cm) */}
+          <div className="rounded-lg border border-rule bg-ink-950 p-3 text-xs" data-testid="ipd-estimate">
+            <div className="font-medium text-ink-100">瞳距（估計值）</div>
+            {!cameraOn ? (
+              <div className="mt-1 text-ink-400">開啟攝影機後，會用虹膜大小（成人平均 11.7mm）估計你的瞳距。</div>
+            ) : ipdEstimate?.status === 'ok' ? (
+              <div className="mt-1 space-y-1">
+                <div className="text-ink-100">
+                  約 {ipdEstimate.ipdMm} mm（±{ipdEstimate.errorMm} mm，估計）
+                </div>
+                <div className="text-ink-400">
+                  依據 {ipdEstimate.kept} 個正面畫格的中位數（剔除 {ipdEstimate.rejected} 個離群值）。誤差主要來自虹膜大小的個體差，約 ±4%；不能取代驗光或尺量。
+                </div>
+              </div>
+            ) : ipdEstimate?.status === 'out-of-range' ? (
+              <div className="mt-1 text-warn-600">
+                量到約 {ipdEstimate.rawMedianMm} mm，超出成人合理範圍（54–74 mm），不採用。請正面對鏡頭、拿掉遮住眼睛的東西後重試，或手動填寫。
+              </div>
+            ) : (
+              <div className="mt-1 text-ink-400">量測中…請正面看鏡頭、保持不動（需要足夠的有效畫格）。</div>
+            )}
+            <div className="mt-1 text-ink-400">
+              目前採用：{ipdMm} mm（{ipdSource === 'measured' ? `相機估計 ±${ipdErrorMm ?? '?'}mm` : ipdSource === 'manual' ? '手動輸入，已覆蓋量測' : '預設值，尚未量測'}）。
+              下方的「距離」是臉到相機的距離（cm），與瞳距是兩回事。
+              {ipdSource !== 'default' && (
+                <button
+                  type="button"
+                  className="btn-ghost ml-2"
+                  onClick={() => {
+                    ipdSourceRef.current = 'default'
+                    ipdSamplesRef.current = []
+                    setIpdEstimate(null)
+                    setIpdMm(63)
+                    setIpdSource('default')
+                    setIpdErrorMm(undefined)
+                    setIpdDraft(null)
+                  }}
+                >
+                  重新量測 / 還原預設
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="studio rounded-[14px] border border-studio-rule bg-studio-900 p-3">
             <div className="relative mx-auto aspect-4/3 w-full max-w-sm overflow-hidden rounded-lg bg-studio-950">
               <video
@@ -1117,10 +1193,23 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               noFaceHint && cameraOn && distanceCm == null && 'rounded-lg border border-ink-300/60 px-3 pb-3'
             )}
           >
-            <div className="label">沒有攝影機？直接填你平常的觀看距離</div>
+            <div className="mb-1 text-[11px] text-ink-400" data-testid="distance-source">
+              視距來源【{describeDistanceSource({ manual: manualDistance != null, hasScaleRef: scaleRefRef.current != null, ipdMm, ipdSource }).tag}】
+              {describeDistanceSource({ manual: manualDistance != null, hasScaleRef: scaleRefRef.current != null, ipdMm, ipdSource }).text}
+            </div>
+            <div className="label">
+              視距（由 IPD 推導，估計值；可手動覆蓋）：
+              {manualDistance != null
+                ? '手動輸入，已覆蓋量測'
+                : cameraOn && stable
+                  ? `相機量測（估計）約 ${distanceCm?.toFixed(0)} cm`
+                  : cameraOn
+                    ? '相機量測中…'
+                    : '尚未量測（開啟攝影機自動量測，或在下方手動填入）'}
+            </div>
             <div className="flex items-center gap-2">
               <input
-                aria-label="沒有攝影機？直接填你平常的觀看距離" type="number"
+                aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分" type="number"
                 min={MIN_VIEWING_DISTANCE_CM}
                 max={MAX_VIEWING_DISTANCE_CM}
                 placeholder="例如 60"
@@ -1148,6 +1237,17 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               >
                 <Ruler size={13} /> 用手動距離繼續
               </button>
+              {manualDistance != null && (
+                <button
+                  className="btn-ghost whitespace-nowrap text-xs"
+                  onClick={() => {
+                    setManualDistance(null)
+                    setManualDraft(null)
+                  }}
+                >
+                  清除手動、改用量測
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1302,7 +1402,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-studio-rule px-4 py-2 text-[11px] text-studio-400">
               <span>浮層預覽</span>
               <span>視距 {baseDistance.toFixed(0)}cm</span>
-              <span>視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°</span>
+              <span title="文字高度在你眼睛處張開的角度 = 2·atan(字高 ÷ 2 ÷ 視距)。由視距與字級算出的設計值(目標約 0.9°),不是量測,也不是視線與鏡頭的夾角。">字高視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°（推導）</span>
               <span>{appliedPace} 字/分</span>
             </div>
             <div className="px-5 py-4">
