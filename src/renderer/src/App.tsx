@@ -11,6 +11,7 @@ import OverlayApp from './overlay/OverlayApp'
 import { isOverlayWindow } from './lib/windowRole'
 import { ToastHost } from './components/ToastHost'
 import { OverlayDiscoveryHint } from './components/OverlayDiscoveryHint'
+import { OnboardingTour } from './components/OnboardingTour'
 import { DebugRoot } from './components/DebugPanel'
 import { ConfirmHost } from './components/ConfirmDialog'
 import { useDebug } from './lib/debug'
@@ -84,7 +85,7 @@ function SidebarHotkeyHint({
   }, [loaded, load])
   return (
     <div className="space-y-2 border-t border-rule px-5 py-3 text-[11px] text-ink-400">
-      <div className={toggleBroken ? 'text-bad-600' : undefined} data-hotkey-conflict={toggleBroken ? '1' : undefined}>
+      <div data-tour="overlay-hotkey" className={toggleBroken ? 'text-bad-600' : undefined} data-hotkey-conflict={toggleBroken ? '1' : undefined}>
         {toggleKey
           ? toggleBroken
             ? `${toggleKey.replaceAll('Control', 'Ctrl')} 註冊失敗 —— 按了沒反應`
@@ -357,6 +358,7 @@ function MainApp(): JSX.Element {
           {NAV.map((item) => (
             <button
               key={item.id}
+              data-tour={`nav-${item.id}`}
               onClick={() => void navigate(item.id)}
               className={cn(
                 'group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer',
@@ -380,6 +382,7 @@ function MainApp(): JSX.Element {
       </aside>
       <main className="flex-1 overflow-y-auto">{render()}</main>
       </div>
+      <OnboardingTour goto={(p) => void navigate(p)} />
       <ToastHost />
       <ConfirmHost />
       <DebugRoot />

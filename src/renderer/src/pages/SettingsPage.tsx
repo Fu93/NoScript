@@ -40,6 +40,7 @@ import { currentCounts } from '../lib/backup'
 import { localWipeContextMessage, wipeRendererLocalData } from '../lib/wipeLocalData'
 import { DENSITY_MODE_LABEL, suggestDisplayMode } from '../lib/densityAdvice'
 import { SETTINGS_SECTIONS } from '../lib/settingsSections'
+import { replayTour } from '../lib/tour'
 import {
   ONE_TIME_HINTS_CHANGED_EVENT,
   activeOneTimeHints,
@@ -1548,6 +1549,16 @@ export default function SettingsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            data-effect-id="replay-tour"
+            className="btn-outline text-xs"
+            onClick={() => {
+              replayTour()
+              toast.info('新手引導已重新開始(右下角)。')
+            }}
+          >
+            重播新手引導
+          </button>
           <button className="btn-outline text-xs" onClick={() => void window.api.openLogDir()}>
             開啟記錄資料夾
           </button>
