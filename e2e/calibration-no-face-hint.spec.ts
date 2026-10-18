@@ -34,7 +34,6 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     })
     const open = main.locator('button', { hasText: '開啟攝影機偵測' })
     await expect(open).toBeVisible({ timeout: 10_000 })
-    const clickedAt = Date.now()
     await open.click()
     const opened = await main
       .locator('button', { hasText: '等待距離穩定' })
@@ -44,11 +43,15 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
     test.skip(!opened, '臉部模型在此環境載不起來,相機打不開 —— 無法驗證')
 
     const hint = main.locator('[data-testid="no-face-hint"]')
-    // 提示計時從相機開啟起算,但「等待距離穩定」要等模型載入才出現。
-    // 負載重的 runner 上這段可能已超過 8 秒,此時「剛開時不吵人」這條斷言本身不成立
-    // (不是 App 缺陷)。只在確實是剛開(< 5 秒)時才斷言;其餘的斷言照常執行。
-    if (Date.now() - clickedAt < 5_000) await expect(hint).toHaveCount(0) // 剛開時不吵人
-    await expect(hint).toBeVisible({ timeout: 14_000 })
+    // 時序去隨機化:提示是「相機開啟後 8 秒仍無人臉」(單元測試 noFaceHint.test.ts 守住 8000ms 門檻),
+    // 這裡不靠 runner 速度真的等 8 秒,而是用 Playwright 的假時鐘推進頁面時間。
+    // 時鐘安裝點之後 performance.now/setInterval 都由我們推進,所以結果與機器快慢無關。
+    await main.clock.install()
+    await main.clock.pauseAt(Date.now() + 1_000) // 暫停:之後頁面時間只由 runFor 推進,不隨真實時間流動
+    await main.clock.runFor(3_000)
+    await expect(hint).toHaveCount(0) // 剛開(約 3 秒)時不吵人
+    await main.clock.runFor(10_000)
+    await expect(hint).toBeVisible({ timeout: 5_000 })
     await expect(hint).toContainText('正對鏡頭')
     await expect(hint).toContainText('光線')
     await expect(hint).toContainText('手動輸入距離')
