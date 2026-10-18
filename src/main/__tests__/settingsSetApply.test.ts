@@ -100,6 +100,7 @@ describe('SettingsSet 的原生視窗套用閘', () => {
   it('overlay 的視窗鍵:每一鍵都必須照常套用(閘不能過度)', () => {
     const windowKeys = [
       'captureProtected',
+      'macPrivateCapture',
       'clickThrough',
       'alwaysOnTop',
       'compact',

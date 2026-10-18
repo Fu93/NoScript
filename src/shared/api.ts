@@ -80,6 +80,9 @@ export interface Api {
   overlayIsVisible(): Promise<boolean>
   overlaySetClickThrough(v: boolean): Promise<void>
   overlaySetCaptureProtection(v: boolean): Promise<void>
+  /** Mac Beta 進階擷取排除:設定並回報結果(永不拒絕;非 Mac/MAS 回 unsupported) */
+  macCaptureSetBeta(v: boolean): Promise<import('./macCapture').MacCaptureStatus>
+  macCaptureStatus(): Promise<import('./macCapture').MacCaptureStatus>
   overlaySetSize(w: number, h: number): Promise<void>
   /** 動畫用即時尺寸:每幀呼叫,只改視窗不落盤(結束時用 overlaySetSize 定案) */
   overlaySetSizeLive(w: number, h: number): Promise<void>

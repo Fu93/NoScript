@@ -46,6 +46,10 @@ extraResources:
     to: tray-recording@2x.png
 win:
   icon: resources/icon.ico
+  # Windows 不需要 koffi(只用於 Mac Beta 私有擷取排除)及其平台二進位:不打包,安裝檔不增肥
+  files:
+    - '!node_modules/koffi/**'
+    - '!node_modules/@koromix/**'
   target:
     - target: nsis
       arch: [x64]

@@ -9,6 +9,8 @@ export type OverlayDisplayMode = 'scroll' | 'phrase' | 'karaoke' | 'bullet'
 export interface OverlaySettings {
   clickThrough: boolean
   captureProtected: boolean
+  /** Mac 專用 Beta「進階擷取排除(私有 API)」。預設關;僅 darwin 直發版有效,MAS 建置不含。未實機驗證。 */
+  macPrivateCapture: boolean
   displayMode: OverlayDisplayMode
   /** 緊緻藥丸模式(Dynamic Island 式;折疊成小條,展開恢復) */
   compact: boolean
@@ -163,6 +165,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   overlay: {
     clickThrough: false,
     captureProtected: true,
+  macPrivateCapture: false,
     displayMode: 'scroll',
     compact: false,
     lensMode: false,
@@ -221,6 +224,8 @@ export const IPC = {
   OverlayIsVisible: 'overlay:is-visible',
   OverlaySetClickThrough: 'overlay:set-click-through',
   OverlaySetCaptureProtection: 'overlay:set-capture-protection',
+  MacCaptureSetBeta: 'mac-capture:set-beta',
+  MacCaptureStatus: 'mac-capture:status',
   OverlaySetSize: 'overlay:set-size',
   /** 動畫用即時尺寸(每幀呼叫):只改視窗與記憶體設定,不落盤 */
   OverlaySetSizeLive: 'overlay:set-size-live',

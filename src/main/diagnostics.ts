@@ -46,7 +46,8 @@ export function settingsSummary(settings: AppSettings): Record<string, string | 
     // 用字串的話契約會被自己的欄位破掉,那道閘門就等於沒有。
     stt_key_set: !!settings.stt.cloud.apiKey,    overlay_display_mode: settings.overlay.displayMode,
     overlay_click_through: settings.overlay.clickThrough,
-    overlay_capture_protected: settings.overlay.captureProtected,    overlay_glass: settings.overlay.glass,
+    overlay_capture_protected: settings.overlay.captureProtected,
+    overlay_mac_private_capture_beta: settings.overlay.macPrivateCapture === true,    overlay_glass: settings.overlay.glass,
     // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
     calibrated: settings.personal.profile ? 'true' : 'false',
     // 固定 0,之後由 buildDiagnosticsReport 蓋掉。

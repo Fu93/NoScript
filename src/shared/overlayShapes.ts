@@ -553,6 +553,7 @@ export function overlayShapeDesignSize(o: {
  */
 const OVERLAY_WINDOW_SETTING_KEYS = [
   'captureProtected',
+  'macPrivateCapture',
   'clickThrough',
   'alwaysOnTop',
   'compact',

@@ -38,6 +38,7 @@
     "smoke:installer": "node --no-warnings scripts/smoke-installer.mjs",
     "audit:journey": "node --no-warnings scripts/audit-journey.mjs",
     "release:checks": "node --no-warnings scripts/release-checks.mjs",
+    "check:mas-build": "node scripts/check-mas-build.mjs",
     "reap:e2e-tmp": "node --no-warnings scripts/reap-e2e-tmp.mjs"
   },
   "dependencies": {

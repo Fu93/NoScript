@@ -6,6 +6,7 @@ import { isAppUrl, type AppUrlContext } from './appUrl'
 import { EXPANDED_MIN, overlayShapeDesignSize, overlayShapeMin, overlayShapeOf } from '@shared/overlayShapes'
 import { saveSettings, saveSettingsThrottled } from './settings'
 import { logMain } from './logging'
+import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
 
 const isDev = !app.isPackaged
@@ -80,6 +81,8 @@ export function applyOverlayWindowSettings(): void {
   if (!state.overlayWindow) return
   const o = state.settings.overlay
   state.overlayWindow.setContentProtection(o.captureProtected)
+  // Mac Beta 私有擷取排除:與上面並存;非 darwin / MAS / 旗標關閉時內部直接 no-op,永不拋出
+  void applyMacPrivateCapture(state.overlayWindow, o.macPrivateCapture === true)
   // 穿透時**不要求轉發滑鼠移動事件**(沒有 `{ forward: true }`)。
   //
   // 為什麼刻意不用它(而不是忘了寫):

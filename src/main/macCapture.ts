@@ -130,7 +130,7 @@ export function createMacCaptureController(deps: MacCaptureDeps): MacCaptureCont
         region = f.createRegion(Math.max(1, Math.round(target.width)), Math.max(1, Math.round(target.height)))
         const err = f.setExcludeShape(cid, target.windowId, region)
         if (err !== 0) {
-          deps.log(`[macCapture] CGSSetWindowCaptureExcludeShape 回傳 CGError ${err}`)
+          deps.log(`[macCapture] 設定排除區域回傳 CGError ${err}`)
           return (current = st('failed', 'cg-error', `CGError ${err}`))
         }
         appliedWindowId = target.windowId

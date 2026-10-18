@@ -14,6 +14,7 @@ import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
+import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
 import {
   applyOverlayMinSize,
   applyOverlayWindowSettings,
@@ -281,6 +282,15 @@ export function registerIpc(): void {
     applyOverlayWindowSettings()
     broadcastSettings()
   })
+
+  ipcMain.handle(IPC.MacCaptureSetBeta, async (_e, v: boolean) => {
+    state.settings.overlay.macPrivateCapture = v === true
+    saveSettingsThrottled(state.settings)
+    applyOverlayWindowSettings()
+    broadcastSettings()
+    return applyMacPrivateCapture(state.overlayWindow, v === true)
+  })
+  ipcMain.handle(IPC.MacCaptureStatus, () => macPrivateCaptureStatus())
 
   ipcMain.handle(IPC.OverlaySetCaptureProtection, (_e, v: boolean) => {
     state.settings.overlay.captureProtected = v
