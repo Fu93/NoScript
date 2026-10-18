@@ -129,3 +129,13 @@ export function hfovFromTrack(
   }
   return { hfovDeg: fallbackDeg, source: 'assumed' }
 }
+
+/** 把交叉驗證結果翻成一句人話(進階數字另外收在可展開區)。 */
+export function plainConfidence(c: MultiCheck): string {
+  const pct = Math.round(c.spread * 100)
+  const n = c.routes.length
+  const head = `${n === 3 ? '三' : '兩'}種方法相差 ${pct}%`
+  if (c.confidence === 'high') return `${head},可信`
+  if (c.confidence === 'medium') return `${head},大致可信(建議坐穩再量一次更準)`
+  return `${head},差距偏大,建議重新量測`
+}

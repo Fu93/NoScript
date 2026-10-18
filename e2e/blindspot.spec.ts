@@ -132,6 +132,9 @@ test('校準 + 貼鏡 盲區巡檢', async () => {
     // 真的量到語速時,那一格必須寫「由量測到的 N 字/分」——
     // 與跳過量測時的「尚未量測語速」(見 calibration-manual-distance.spec.ts)
     // 是同一段程式的兩條分支;兩邊各驗一次才不會有一邊退化成固定的謊話。
+    // 步驟 2 先經過「螢幕尺寸」「凝視錨點」兩張卡(各按下一步),才到摘要
+    await main.locator('[data-testid=cal-screen-card] button', { hasText: '下一步' }).click()
+    await main.locator('[data-testid=cal-gaze-card] button', { hasText: '下一步' }).click()
     await expect(main.locator('text=由量測到的')).toBeVisible({ timeout: 5_000 })
     await main.locator('button', { hasText: '套用個人化設定' }).click()
     // onDone → 導回設定頁;profile 應已寫入

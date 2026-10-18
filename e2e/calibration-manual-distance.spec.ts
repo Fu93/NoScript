@@ -65,6 +65,12 @@ test('手動觀看距離:打錯的數字被夾限,而且存進 profile 的是欄
 
     // 跳過語速量測(沒有麥克風的機器唯一的活路,也是這條路徑最短路徑)
     await main.locator('button', { hasText: '跳過語速量測' }).click()
+    // 步驟 2 先是「螢幕尺寸」、再是「凝視錨點」兩張單一焦點卡,各按一次下一步才到摘要
+    await expect(main.locator('[data-testid=cal-screen-card]')).toBeVisible()
+    await main.locator('[data-testid=cal-screen-card] button', { hasText: '下一步' }).click()
+    await expect(main.locator('[data-testid=cal-gaze-card]')).toBeVisible()
+    await main.locator('[data-testid=cal-gaze-card] button', { hasText: '下一步' }).click()
+    await expect(main.locator('[data-testid=cal-summary]')).toBeVisible()
     // 套用頁那行寫的視距必須就是欄位裡的值
     await expect(main.locator('text=視距 60cm')).toBeVisible({ timeout: 10_000 })
 

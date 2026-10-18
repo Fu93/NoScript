@@ -1,4 +1,4 @@
-﻿import type { JSX } from 'react'
+import type { JSX } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Camera,
@@ -19,6 +19,7 @@ import { describeError, type ErrorContext } from '../lib/describeError'
 import { cn } from '../lib/utils'
 import {
   CONFIDENCE_LABEL,
+  plainConfidence,
   EYE_MOUTH_MM,
   OUTER_EYE_WIDTH_MM,
   crossCheckMulti,
@@ -27,6 +28,10 @@ import {
   median,
   type MultiCheck
 } from '../lib/distanceCrossCheck'
+import { StepBar } from '../components/calibration/StepBar'
+import { ScreenSizeCard, type ScreenSummary } from '../components/calibration/ScreenSizeCard'
+import { GazeAnchorCard, type GazeSummary } from '../components/calibration/GazeAnchorCard'
+import { SummaryCard, type SummaryRow } from '../components/calibration/SummaryCard'
 import { aggregateIpd, ipdMmFromIris, type IpdMeasurement } from '../lib/ipdMeasure'
 import {
   CAMERA_FIRST_FRAME_TIMEOUT_MS,
@@ -177,6 +182,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [cameraOn, setCameraOn] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [distanceCm, setDistanceCm] = useState<number | null>(null)
+  /** 步驟 2(套用)內的子階段:0 螢幕尺寸 → 1 凝視錨點 → 2 摘要與套用 */
+  const [finalPhase, setFinalPhase] = useState(0)
+  const [screenSummary, setScreenSummary] = useState<ScreenSummary | null>(null)
+  const [gazeSummary, setGazeSummary] = useState<GazeSummary | null>(null)
   /** 水平視角:相機 track 有明確 FOV 才用 'track',否則是假設值(單一來源,見 hfovFromTrack) */
   const hfovRef = useRef<number>(DEFAULT_HFOV_DEG)
   const [hfovSource, setHfovSource] = useState<'track' | 'assumed'>('assumed')
@@ -447,6 +456,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       if (camAttemptRef.current > 0) stopCamera(true)
     }
     if (step === 1 && next !== 1) cancelReading()
+    if (next === 2) setFinalPhase(0)
     setStep(next)
   }
 
@@ -1020,7 +1030,65 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     onDone()
   }
 
-  const steps = ['眼距校準', '語速量測', '套用個人化']
+  const distTag = describeDistanceSource({ manual: manualDistance != null, hasScaleRef: scaleRefRef.current != null, ipdMm, ipdSource }).tag
+  const summaryRows: SummaryRow[] = [
+    {
+      key: 'distance',
+      label: '視距(臉到螢幕)',
+      value: `${baseDistance.toFixed(0)} cm`,
+      tag: manualDistance != null ? '手動' : effectiveDistance != null || confirmedDistanceRef.current != null ? '量測' : '預設',
+      note: crossCheck && manualDistance == null ? plainConfidence(crossCheck) + `(來源:${distTag})` : `來源:${distTag}`,
+      onRedo: () => goToStep(0),
+      redoLabel: '重新量測 / 手動修改'
+    },
+    {
+      key: 'ipd',
+      label: '瞳距(IPD)',
+      value: `${ipdMm.toFixed(0)} mm`,
+      tag: ipdSource === 'measured' ? '量測' : ipdSource === 'manual' ? '手動' : '預設',
+      note: ipdSource === 'measured' ? `虹膜尺度估計${ipdErrorMm != null ? `,誤差約 ±${ipdErrorMm.toFixed(1)} mm` : ''}` : ipdSource === 'manual' ? '你手動輸入' : '成人平均值,尚未量測',
+      onRedo: () => goToStep(0),
+      redoLabel: '重新量測 / 手動修改'
+    },
+    {
+      key: 'pace',
+      label: '語速',
+      value: `${appliedPace} 字/分`,
+      tag: cpmSource === 'measured' ? '量測' : cpmSource === 'previous' ? '沿用' : '預設',
+      note: cpmSource === 'assumed' ? '沒有量到語速,暫用程式預設值' : undefined,
+      onRedo: () => goToStep(1)
+    },
+    {
+      key: 'screen',
+      label: '螢幕實體尺寸',
+      value: screenSummary?.text ?? '讀取中…',
+      tag: screenSummary?.tag ?? '預設',
+      note: screenSummary && !screenSummary.ok ? '讀不到螢幕尺寸,視線偏角以 96 dpi 假設估算' : undefined,
+      onRedo: () => setFinalPhase(0),
+      redoLabel: '修改'
+    },
+    {
+      key: 'gaze',
+      label: '凝視錨點(貼鏡)',
+      value: gazeSummary?.text ?? '讀取中…',
+      tag: gazeSummary?.calibrated ? '手動' : '預設',
+      note: gazeSummary?.calibrated ? '依你鎖定的浮層位置' : '尚未校正,可之後在設定補做',
+      onRedo: () => setFinalPhase(1),
+      redoLabel: gazeSummary?.calibrated ? '重新校正' : '去校正'
+    }
+  ]
+
+  const steps = ['相機/臉部', '瞳距', '視距', '語速', '螢幕尺寸', '凝視錨點', '完成']
+  const stepIndex =
+    step === 0
+      ? !cameraOn || distanceCm == null
+        ? manualDistance != null || ipdSource === 'manual' ? 1 : 0
+        : ipdSource === 'default'
+          ? 1
+          : 2
+      : step === 1
+        ? 3
+        : 4 + finalPhase
 
   return (
     <div className="mx-auto max-w-2xl px-8 py-8">
@@ -1029,30 +1097,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         兩個小測驗量出你的眼距與語速，自動產出最適合你的提詞字級與滾動速度。
       </p>
 
-      {/* 步驟指示 */}
-      <div className="mb-6 flex items-center gap-2">
-        {steps.map((s, i) => (
-          <div key={s} className="flex flex-1 items-center gap-2">
-            <div
-              className={cn(
-                // 這三步是真的序列,所以編號是資訊而不是裝飾:未到的用細線圈、
-                // 現在這一步是紙上最重的一塊墨、走過的用 ok 收尾。
-                // 這裡刻意不用 tally(紅)—— 校準裡沒有任何東西正在播出。
-                'flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium tabular-nums',
-                i < step
-                  ? 'bg-ok-100 text-ok-600'
-                  : i === step
-                    ? 'bg-ink-100 text-ink-950'
-                    : 'border border-rule text-ink-400'
-              )}
-            >
-              {i < step ? <Check size={13} /> : i + 1}
-            </div>
-            <span className={cn('text-xs', i === step ? 'text-ink-100' : 'text-ink-400')}>{s}</span>
-            {i < steps.length - 1 && <div className="h-px flex-1 bg-ink-800" />}
-          </div>
-        ))}
-      </div>
+      <StepBar labels={steps} current={stepIndex} />
 
       {/* ============ Step 0: 眼距 ============ */}
       {step === 0 && (
@@ -1444,12 +1489,29 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         </div>
       )}
 
+      {/* ============ Step 2a/2b: 螢幕尺寸、凝視錨點 ============ */}
+      {step === 2 && finalPhase === 0 && <ScreenSizeCard onNext={() => setFinalPhase(1)} onResolved={setScreenSummary} />}
+      {step === 2 && finalPhase === 1 && (
+        <GazeAnchorCard viewingDistanceCm={baseDistance} onNext={() => setFinalPhase(2)} onResolved={setGazeSummary} />
+      )}
       {/* ============ Step 2: 套用 ============ */}
-      {step === 2 && (
+      {step === 2 && finalPhase === 2 && (
         <div className="card space-y-5 p-6">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Check size={15} className="text-ink-400" /> 個人化參數預覽
           </div>
+
+          <SummaryCard
+            rows={summaryRows}
+            advanced={
+              crossCheck && manualDistance == null
+                ? [
+                    ...crossCheck.routes.map((r) => `${r.label} → ${r.cm.toFixed(0)} cm`),
+                    `綜合 ${crossCheck.meanCm.toFixed(0)} ± ${crossCheck.errCm.toFixed(0)} cm(估計);視角 ${hfovRef.current.toFixed(0)}°【${hfovSource === 'track' ? '相機回報' : '假設'}】`
+                  ]
+                : undefined
+            }
+          />
 
           {/* 縮小版提詞預覽。它是攝影棚的畫面(黑底 + studio 細線),
               不是紙面面板 —— 這一段是這個 App 裡唯一會出現在別人螢幕上的東西。 */}
@@ -1535,7 +1597,10 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       )}
 
       {step > 0 && (
-        <button className="btn-ghost mt-4 text-xs" onClick={() => goToStep((step - 1) as Step)}>
+        <button
+          className="btn-ghost mt-4 text-xs"
+          onClick={() => (step === 2 && finalPhase > 0 ? setFinalPhase(finalPhase - 1) : goToStep((step - 1) as Step))}
+        >
           回上一步
         </button>
       )}
