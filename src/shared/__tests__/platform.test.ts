@@ -5,6 +5,7 @@ import {
   MAC_HOTKEY_DEFAULTS,
   trayIconFileFor,
   macMediaKinds,
+  shareTestNote,
   isMacPlatform
 } from '../platform'
 import { DEFAULT_SETTINGS } from '../types'
@@ -65,7 +66,7 @@ describe('captureProtectionNote:誠實說明各平台的擷取隱形保證', () 
 describe('其他平台輔助', () => {
   it('trayIconFileFor:Windows 用 .ico,其餘用 png(nativeImage 只在 Windows 讀 .ico)', () => {
     expect(trayIconFileFor('win32')).toBe('icon.ico')
-    expect(trayIconFileFor('darwin')).toBe('tray-icon.png')
+    expect(trayIconFileFor('darwin')).toBe('trayTemplate.png')
     expect(trayIconFileFor('linux')).toBe('tray-icon.png')
   })
   it('isMacPlatform', () => {
@@ -82,5 +83,26 @@ describe('macMediaKinds', () => {
   it('未指定 → 兩者都問', () => {
     expect(macMediaKinds(undefined)).toEqual(['microphone', 'camera'])
     expect(macMediaKinds([])).toEqual(['microphone', 'camera'])
+  })
+})
+
+describe('分享前測試文案與擷取隱形結論一致', () => {
+  it('不宣稱「隱形即生效」:通過只代表這條擷取路徑', () => {
+    for (const p of ['win32', 'darwin']) {
+      const n = shareTestNote(p)
+      expect(n.pass).toContain('這條擷取路徑')
+      expect(n.pass).not.toContain('隱形即生效')
+    }
+  })
+  it('macOS 的文案點名 ScreenCaptureKit 與其他軟體不保證;Windows 的建議實測', () => {
+    expect(shareTestNote('darwin').intro).toContain('ScreenCaptureKit')
+    expect(shareTestNote('darwin').pass).toContain('Zoom')
+    expect(shareTestNote('win32').pass).toContain('小窗')
+  })
+  it('Windows 文案誠實列出不在保證內的情況與舊版黑色方塊', () => {
+    const t = captureProtectionNote('win32').text
+    expect(t).toContain('2004')
+    expect(t).toContain('黑色方塊')
+    expect(t).toContain('實體相機')
   })
 })

@@ -205,7 +205,10 @@ export function createTray(): Tray | null {
     // 常態圖的來源是 .ico(單一 256 frame),所以這裡縮一份 16px 出來。
     // **存起來的是縮好的那一份**:idleImage 會在錄音結束時被 setImage 回去,
     // 存原圖的話「還原」會把一顆 256 的圖塞回 16 的匣位(而那是另一種模糊)。
-    const idle = image.resize({ width: 16, height: 16 })
+    // 只有 Windows 需要從 .ico 縮一份;macOS/Linux 的 PNG 本來就是 16/32px,
+    // resize 會丟掉 @2x 表示法而變糊。macOS 的 Template 圖必須標記為 template(先標再用)。
+    const idle = process.platform === 'win32' ? image.resize({ width: 16, height: 16 }) : image
+    if (process.platform === 'darwin') idle.setTemplateImage(true)
     const tray = new Tray(idle)
     idleImage = idle
     // 錄音指示的圖。載不到不算失敗:tooltip 還是能說出「在錄」,只是圖示不變 ——

@@ -33,6 +33,11 @@ describe('electron-builder.yml', () => {
     expect(yml).not.toMatch(/identity:\s*(?!null)\S+/)
     expect(yml).toMatch(/notarize:\s*false/)
   })
+  it('mac 圖示指向 .icns 且 macOS Template 匣圖示隨包', () => {
+    expect(yml).toMatch(/icon:\s*build\/icon\.icns/)
+    expect(yml).toContain('resources/trayTemplate.png')
+    expect(yml).toContain('resources/trayTemplate@2x.png')
+  })
   it('extraResources 帶 tray-icon.png(@2x 也要)', () => {
     expect(yml).toContain('resources/tray-icon.png')
     expect(yml).toContain('resources/tray-icon@2x.png')
