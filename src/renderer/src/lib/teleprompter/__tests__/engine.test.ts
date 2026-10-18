@@ -396,3 +396,30 @@ describe('暫停期間的手動捲動與 bullet 待機前進', () => {
     expect(engine.getState().status).toBe('completed')
   })
 })
+
+describe('切換顯示模式保留位置(錄影中途切換不回到開頭)', () => {
+  const big = (): ScriptModel =>
+    makeModel({
+      sentences: ['s0', 's1', 's2', 's3'],
+      phrases: [0, 1, 2, 3].map(() => [{ text: 'p', words: ['p'], type: 'normal' as const }]),
+      karaokeChunks: ['a', 'b', 'c', 'd'],
+      karaokeWordChunks: [['a'], ['b'], ['c'], ['d']],
+      karaokeTokenSpacing: [[false], [false], [false], [false]],
+      bullets: [1, 2, 3, 4].map((n) => ({ title: `b${n}`, subPoints: [] }))
+    })
+  it('逐句第 3 句(2/4 處)切到逐詞 → 落在第 3 塊;再切到要點 → 第 3 個', () => {
+    const e = new TeleprompterEngine(big(), { rate: 1, scrollSpeed: 60 }, 'phrase')
+    e.seekTo({ sentence: 2 })
+    e.setDisplayMode('karaoke')
+    expect(e.getState().karaokeChunkIndex).toBe(2)
+    e.setDisplayMode('bullet')
+    expect(e.getState().bulletIndex).toBe(2)
+    e.setDisplayMode('phrase')
+    expect(e.getState().sentenceIndex).toBe(2)
+  })
+  it('還沒開始(idle)切模式 → 仍從頭', () => {
+    const e = new TeleprompterEngine(big(), { rate: 1, scrollSpeed: 60 }, 'phrase')
+    e.setDisplayMode('karaoke')
+    expect(e.getState().karaokeChunkIndex).toBe(0)
+  })
+})

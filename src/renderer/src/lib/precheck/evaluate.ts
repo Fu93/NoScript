@@ -11,6 +11,7 @@ export type FixId =
   | 'enable-capture-protection'
   | 'disable-click-through'
   | 'show-overlay'
+  | 'hide-overlay'
   | 'recenter-overlay'
   | 'apply-font'
   | 'goto-calibration'
@@ -180,7 +181,7 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
       } else if (multi && onDisplay && !onDisplay.primary) {
         out.push({ id: 'overlay-pos', title: '浮層位置', status: 'warn', detail: `浮層在副螢幕(共 ${i.displays.length} 個螢幕)。`, guidance: '確認你錄影或分享的是浮層所在的那個螢幕;攝影機通常在主螢幕上,視線會偏。', fix: { id: 'recenter-overlay', label: '移到主螢幕上方中央' } })
       } else {
-        out.push({ id: 'overlay-pos', title: '浮層位置', status: 'pass', detail: multi ? `在主螢幕內(共 ${i.displays.length} 個螢幕)。` : '完整在螢幕內。' })
+        out.push({ id: 'overlay-pos', title: '浮層位置', status: 'pass', detail: multi ? `在主螢幕內(共 ${i.displays.length} 個螢幕)。` : '完整在螢幕內。', fix: { id: 'hide-overlay', label: '關閉浮層' } })
       }
     }
   }

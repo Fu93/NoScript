@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSettings } from '../lib/store'
 import { AlertTriangle, Check, CircleSlash, Copy, Loader2, ShieldCheck, X } from 'lucide-react'
 import { collectPrecheckInputs } from '../lib/precheck/collect'
 import {
@@ -32,6 +33,9 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
   const [running, setRunning] = useState(false)
   const [at, setAt] = useState<Date | null>(null)
   const runId = useRef(0)
+  // 浮層實際開關(含熱鍵/系統匣)變了 → 已有結果就重跑,讓「顯示浮層/關閉浮層」鈕跟上現況
+  const overlayVisible = useSettings((s) => s.overlayVisible)
+  const seenVisible = useRef(overlayVisible)
 
   const run = useCallback(async (): Promise<void> => {
     const id = ++runId.current
@@ -48,6 +52,12 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
     }
   }, [])
 
+  useEffect(() => {
+    if (seenVisible.current === overlayVisible) return
+    seenVisible.current = overlayVisible
+    if (results) void run()
+  }, [overlayVisible, results, run])
+
   const fix = async (id: FixId, arg?: number): Promise<void> => {
     switch (id) {
       case 'goto-scripts':
@@ -61,6 +71,10 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
         break
       case 'disable-click-through':
         await window.api.overlaySetClickThrough(false)
+        break
+      case 'hide-overlay':
+        await window.api.overlayToggle()
+        await new Promise((r) => setTimeout(r, 400))
         break
       case 'show-overlay':
         await window.api.overlayToggle()

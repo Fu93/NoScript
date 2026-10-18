@@ -498,7 +498,11 @@ export default function OverlayApp(): JSX.Element {
 
   const setMode = useCallback(
     (mode: OverlayDisplayMode): void => {
-      if (mode !== 'scroll' && followStatus !== 'idle') stopFollow()
+      if (mode !== 'scroll' && followStatus !== 'idle') {
+        stopFollow()
+        // 語音跟讀只支援連續捲動:不說一聲就停掉,使用者會以為跟讀壞了
+        setFollowNotice('語音跟讀只支援「連續捲動」,已為你停止跟讀;切回連續捲動可再開啟。')
+      }
       void patchOverlay({ displayMode: mode })
     },
     [patchOverlay, followStatus, stopFollow],

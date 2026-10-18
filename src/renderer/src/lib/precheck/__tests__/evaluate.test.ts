@@ -23,11 +23,11 @@ const run = (patch: Partial<PrecheckInputs>): Record<CheckId, ReturnType<typeof 
   Object.fromEntries(evaluatePrecheck({ ...GOOD, ...patch }).map((r) => [r.id, r])) as never
 
 describe('錄影前自檢:每一項的每個狀態', () => {
-  it('全部健康 → 全通過(沒有一鍵修復按鈕)', () => {
+  it('全部健康 → 全通過(唯一的按鈕是浮層開著時的「關閉浮層」)', () => {
     const r = evaluatePrecheck(GOOD)
     expect(r).toHaveLength(9)
     expect(overallOf(r)).toBe('pass')
-    expect(r.every((x) => !x.fix)).toBe(true)
+    expect(r.filter((x) => x.fix).map((x) => x.fix!.id)).toEqual(['hide-overlay'])
   })
   it('講稿:空=失敗並可前往;太短=警告', () => {
     expect(run({ scriptChars: 0 }).script).toMatchObject({ status: 'fail', fix: { id: 'goto-scripts' } })

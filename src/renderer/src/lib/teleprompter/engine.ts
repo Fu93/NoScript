@@ -200,9 +200,73 @@ export class TeleprompterEngine {
     this.stepDurationMs = this.computeStepDuration()
   }
 
-  /** 切換顯示模式:重置該模式的游標,保留累計時間;bullet 模式一律暫停 */
+  /**
+   * 目前位置在全稿的比例 [0,1)(位置的「起點」,不是 progress 的「走完這一格」)。
+   * 切換顯示模式時拿它換算新模式的游標 —— 錄影中途切模式不該回到開頭。
+   * 換算是比例近似(各模式的切分不同),不是逐字精確對位。
+   */
+  private positionFraction(): number | null {
+    const f = (v: number): number => Math.max(0, Math.min(0.999999, v))
+    switch (this.displayMode) {
+      case 'scroll': {
+        if (!this.hasScrollableOverflow()) return null
+        const max = this.maxScroll()
+        return max > 0 ? f(this.scrollPos / max) : null
+      }
+      case 'phrase': {
+        const n = this.model.sentences.length
+        if (n === 0) return null
+        const ph = this.model.phrases[this.sentenceIndex] ?? []
+        return f((this.sentenceIndex + (ph.length > 0 ? this.phraseIndex / ph.length : 0)) / n)
+      }
+      case 'karaoke': {
+        const total = this.model.karaokeWordChunks.reduce((a, c) => a + c.length, 0)
+        if (total === 0) return null
+        let done = 0
+        for (let c = 0; c < this.karaokeChunkIndex; c++) done += (this.model.karaokeWordChunks[c] ?? []).length
+        return f((done + this.karaokeWordIndex) / total)
+      }
+      case 'bullet': {
+        const n = this.model.bullets.length
+        return n > 0 ? f(this.bulletIndex / n) : null
+      }
+    }
+  }
+
+  /** 把位置比例套到目前(新)模式的游標 */
+  private applyPositionFraction(frac: number): void {
+    switch (this.displayMode) {
+      case 'scroll':
+        if (this.hasScrollableOverflow()) this.scrollPos = Math.min(this.maxScroll(), frac * this.maxScroll())
+        break
+      case 'phrase':
+        this.sentenceIndex = Math.min(this.model.sentences.length - 1, Math.floor(frac * this.model.sentences.length))
+        this.sentenceIndex = Math.max(0, this.sentenceIndex)
+        break
+      case 'karaoke': {
+        const total = this.model.karaokeWordChunks.reduce((a, c) => a + c.length, 0)
+        const target = Math.floor(frac * total)
+        let acc = 0
+        let idx = 0
+        for (let c = 0; c < this.model.karaokeWordChunks.length; c++) {
+          const len = (this.model.karaokeWordChunks[c] ?? []).length
+          if (acc + len > target) { idx = c; break }
+          acc += len
+          idx = c
+        }
+        this.karaokeChunkIndex = idx
+        break
+      }
+      case 'bullet':
+        this.bulletIndex = Math.max(0, Math.min(this.model.bullets.length - 1, Math.floor(frac * this.model.bullets.length)))
+        break
+    }
+  }
+
+  /** 切換顯示模式:游標依「全稿位置比例」換算到新模式(不回到開頭),保留累計時間;bullet 模式一律暫停 */
   setDisplayMode(mode: OverlayDisplayMode): void {
     if (mode === this.displayMode) return
+    const frac = this.status === 'idle' ? null : this.positionFraction()
     this.displayMode = mode
     this.sentenceIndex = 0
     this.phraseIndex = 0
@@ -210,6 +274,7 @@ export class TeleprompterEngine {
     this.karaokeWordIndex = 0
     this.bulletIndex = 0
     this.scrollPos = 0
+    if (frac !== null) this.applyPositionFraction(frac)
     this.stepElapsedMs = 0
     this.lastTickAt = null
     if (mode === 'bullet') {

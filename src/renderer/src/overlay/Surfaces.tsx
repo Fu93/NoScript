@@ -15,7 +15,7 @@ export const MODES: Array<{ id: OverlayDisplayMode; label: string; icon: typeof 
   { id: 'scroll', label: '連續捲動', icon: AlignJustify },
   { id: 'phrase', label: '逐句短語', icon: Type },
   { id: 'bullet', label: '重點要點', icon: List },
-  { id: 'karaoke', label: '逐詞卡拉OK', icon: AudioLines }
+  { id: 'karaoke', label: '逐詞高亮', icon: AudioLines }
 ]
 
 /**
