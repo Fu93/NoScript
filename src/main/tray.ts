@@ -1,4 +1,5 @@
 import { Menu, Tray, app, nativeImage } from 'electron'
+import { trayIconFileFor } from '@shared/platform'
 import type { MenuItemConstructorOptions, NativeImage } from 'electron'
 import { join } from 'path'
 import { state } from './state'
@@ -183,11 +184,14 @@ export function createTray(): Tray | null {
    * 的是「匣圖示失敗不拖倒啟動」,不是「只有 new Tray 失敗才不拖倒啟動」)。
    */
   try {
-    const iconPath = trayIconPath({
-      isPackaged: app.isPackaged,
-      dirname: __dirname,
-      resourcesPath: process.resourcesPath
-    })
+    const iconPath = trayIconPath(
+      {
+        isPackaged: app.isPackaged,
+        dirname: __dirname,
+        resourcesPath: process.resourcesPath
+      },
+      trayIconFileFor(process.platform)
+    )
     const image = nativeImage.createFromPath(iconPath)
     // 「檔案不在」不是例外而是空圖:這一條比 catch 更常見(安裝版漏了 extraResources),
     // 所以它的訊息要能直接指出**是哪個路徑**。

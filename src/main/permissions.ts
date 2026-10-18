@@ -28,7 +28,8 @@
  *   而這一支存在的全部理由就是「只開真的會用到的那幾項」。
  *   分享前模擬測試不需要它:那一支是 main 自己用 desktopCapturer 抓縮圖。
  */
-import { session } from 'electron'
+import { session, systemPreferences } from 'electron'
+import { macMediaKinds } from '@shared/platform'
 import { logMain } from './logging'
 
 /**
@@ -131,10 +132,16 @@ function pageUrlOf(wc: Electron.WebContents | null): string {
 export function installPermissionHandlers(isAppUrl: (url: string) => boolean): void {
   const ses = session.defaultSession
 
-  ses.setPermissionRequestHandler((wc, permission, callback) => {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     const pageUrl = pageUrlOf(wc)
     const d = decidePermission({ permission, pageUrl, isAppUrl })
     if (!d.grant) noteDenial(permission, d.reason)
+    if (d.grant && permission === 'media' && process.platform === 'darwin') {
+      // macOS:先跟系統要麥克風/相機授權(TCC)。未實機驗證。
+      const types = (details as { mediaTypes?: string[] }).mediaTypes
+      void requestMacMediaAccess(types).then(callback, () => callback(false))
+      return
+    }
     callback(d.grant)
   })
 
@@ -144,4 +151,18 @@ export function installPermissionHandlers(isAppUrl: (url: string) => boolean): v
     if (!d.grant) noteDenial(permission, d.reason)
     return d.grant
   })
+}
+
+/** macOS:逐項 askForMediaAccess;任一項被拒就整體拒絕,並留日誌。 */
+async function requestMacMediaAccess(mediaTypes: readonly string[] | undefined): Promise<boolean> {
+  for (const kind of macMediaKinds(mediaTypes)) {
+    const status = systemPreferences.getMediaAccessStatus(kind)
+    if (status === 'granted') continue
+    const ok = status === 'not-determined' ? await systemPreferences.askForMediaAccess(kind) : false
+    if (!ok) {
+      logMain('WARN', `macOS 未授權${kind}(狀態 ${status})—— 請到「系統設定 → 隱私權與安全性」開啟`)
+      return false
+    }
+  }
+  return true
 }

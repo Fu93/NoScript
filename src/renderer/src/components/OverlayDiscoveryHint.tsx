@@ -2,6 +2,8 @@ import type { JSX } from 'react'
 import { useEffect, useState } from 'react'
 import { Eye, X } from 'lucide-react'
 import { db } from '../lib/db'
+import { displayAccelerator } from '@shared/platform'
+import { rendererPlatform } from '../lib/rendererPlatform'
 import { useSettings } from '../lib/store'
 import { OVERLAY_HINT_OFF_KEY, shouldShowOverlayHint } from '../lib/overlayHint'
 import { ONE_TIME_HINTS_CHANGED_EVENT, notifyOneTimeHintsChanged } from '../lib/oneTimeHints'
@@ -38,7 +40,7 @@ export function OverlayDiscoveryHint(): JSX.Element | null {
 
   if (everPrompted === null) return null
   if (!shouldShowOverlayHint({ dismissed, overlayVisible, everPrompted })) return null
-  const key = (settings?.hotkeys.toggleOverlay ?? 'Control+Alt+T').replaceAll('Control', 'Ctrl')
+  const key = displayAccelerator(settings?.hotkeys.toggleOverlay ?? 'Control+Alt+T', rendererPlatform())
 
   const dismiss = (): void => {
     try {

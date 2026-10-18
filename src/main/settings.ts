@@ -1,8 +1,9 @@
 import { app } from 'electron'
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
 import { snapPace } from '@shared/scrollPace'
+import { MAC_HOTKEY_DEFAULTS } from '@shared/platform'
 import { logMain } from './logging'
 
 type Plain = Record<string, unknown>
@@ -176,6 +177,11 @@ export function loadSettings(): AppSettings {
   const r = loadSettingsFrom(() => readFileSync(settingsFile(), 'utf-8'))
   if (r.fallback !== null) {
     loadFallback = `settings.json 讀取失敗,已回退預設值:${r.fallback}`
+  }
+  // macOS 首次啟動(尚無 settings.json):Windows 的 Alt+字母/方向在 Mac 是 Option+…,
+  // 全域註冊會吃掉打字與游標詞跳,改用 Control+Option 組合。已有檔案者一律尊重其內容。
+  if (process.platform === 'darwin' && !existsSync(settingsFile())) {
+    return { ...r.settings, hotkeys: { ...r.settings.hotkeys, ...MAC_HOTKEY_DEFAULTS } }
   }
   return r.settings
 }

@@ -41,6 +41,8 @@ import { localWipeContextMessage, wipeRendererLocalData } from '../lib/wipeLocal
 import { DENSITY_MODE_LABEL, suggestDisplayMode } from '../lib/densityAdvice'
 import { SETTINGS_SECTIONS } from '../lib/settingsSections'
 import { replayTour } from '../lib/tour'
+import { captureProtectionNote, displayAccelerator } from '@shared/platform'
+import { rendererPlatform } from '../lib/rendererPlatform'
 import {
   ONE_TIME_HINTS_CHANGED_EVENT,
   activeOneTimeHints,
@@ -1189,6 +1191,9 @@ export default function SettingsPage({
           onChange={(v) => patchO({ glass: v })}
         />
         <Switch label="螢幕擷取隱形" hint="開啟後，視訊軟體分享畫面與錄影都看不到浮層" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
+        <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">
+          {captureProtectionNote(rendererPlatform()).text}
+        </p>
         <div>
           <button
             className="btn-outline text-xs"
@@ -1363,7 +1368,7 @@ export default function SettingsPage({
               {['Control+Alt+T', 'Control+Alt+P', 'Control+Shift+Space', 'Control+Alt+0'].map(
                 (k) => (
                   <option key={k} value={k}>
-                    {k.replaceAll('Control', 'Ctrl')}
+                    {displayAccelerator(k, rendererPlatform())}
                   </option>
                 )
               )}
@@ -1379,7 +1384,7 @@ export default function SettingsPage({
             >
               {['Control+Alt+H', 'Control+Shift+H', 'Control+Alt+9'].map((k) => (
                 <option key={k} value={k}>
-                  {k.replaceAll('Control', 'Ctrl')}
+                  {displayAccelerator(k, rendererPlatform())}
                 </option>
               ))}
             </select>
@@ -1394,9 +1399,9 @@ export default function SettingsPage({
               aria-label="播放 / 暫停"
               onChange={(e) => update({ hotkeys: { playPause: e.target.value } })}
             >
-              {['Alt+K', 'Alt+Space', 'Control+Alt+S'].map((k) => (
+              {['Alt+K', 'Alt+Space', 'Control+Alt+S', 'Control+Alt+K'].map((k) => (
                 <option key={k} value={k}>
-                  {k}
+                  {displayAccelerator(k, rendererPlatform())}
                 </option>
               ))}
             </select>
@@ -1412,7 +1417,7 @@ export default function SettingsPage({
               >
                 {['Alt+Up', 'Control+Alt+Up'].map((k) => (
                   <option key={k} value={k}>
-                    {k}
+                    {displayAccelerator(k, rendererPlatform())}
                   </option>
                 ))}
               </select>
@@ -1424,7 +1429,7 @@ export default function SettingsPage({
               >
                 {['Alt+Down', 'Control+Alt+Down'].map((k) => (
                   <option key={k} value={k}>
-                    {k}
+                    {displayAccelerator(k, rendererPlatform())}
                   </option>
                 ))}
               </select>
@@ -1443,7 +1448,7 @@ export default function SettingsPage({
               >
                 {['Alt+Left', 'Control+Alt+Left'].map((k) => (
                   <option key={k} value={k}>
-                    {k}
+                    {displayAccelerator(k, rendererPlatform())}
                   </option>
                 ))}
               </select>
@@ -1455,7 +1460,7 @@ export default function SettingsPage({
               >
                 {['Alt+Right', 'Control+Alt+Right'].map((k) => (
                   <option key={k} value={k}>
-                    {k}
+                    {displayAccelerator(k, rendererPlatform())}
                   </option>
                 ))}
               </select>
@@ -1496,7 +1501,7 @@ export default function SettingsPage({
                 const owner = Object.entries(settings.hotkeys).find(([, v]) => v === k)
                 return (
                   <li key={k}>
-                    <span className="font-medium tabular-nums">{k.replaceAll('Control', 'Ctrl')}</span>
+                    <span className="font-medium tabular-nums">{displayAccelerator(k, rendererPlatform())}</span>
                     {owner && <> — {HOTKEY_LABELS[owner[0]] ?? owner[0]}</>}
                   </li>
                 )
