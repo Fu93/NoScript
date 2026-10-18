@@ -4,7 +4,7 @@ import { join } from 'path'
 
 export const ALLOWED = new Set([
   'MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'BlueOak-1.0.0',
-  'Python-2.0', 'CC0-1.0', 'Unlicense', 'MPL-2.0', 'CC-BY-4.0', 'Zlib'
+  'Python-2.0', 'OFL-1.1', 'CC0-1.0', 'Unlicense', 'MPL-2.0', 'CC-BY-4.0', 'Zlib'
 ])
 
 // 只在 Node 端使用的原生套件(sharp 等,由 transformers.js 的 Node 路徑才會載入)。
@@ -49,7 +49,7 @@ function sourceFiles(dir, out = []) {
   for (const n of readdirSync(dir)) {
     const p = join(dir, n)
     if (statSync(p).isDirectory()) sourceFiles(p, out)
-    else if (/\.(tsx?|mjs|js)$/.test(n) && !/__tests__|\.test\./.test(p)) out.push(p)
+    else if (/\.(tsx?|mjs|js|css)$/.test(n) && !/__tests__|\.test\./.test(p)) out.push(p)
   }
   return out
 }
@@ -62,7 +62,8 @@ export function bundledRoots(root) {
   const text = sourceFiles(join(root, 'src')).map((f) => readFileSync(f, 'utf8')).join('\n')
   for (const d of dev) {
     const esc = d.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-    if (new RegExp(`from\\s+['"]${esc}(?:/[^'"]*)?['"]|import\\(['"]${esc}(?:/[^'"]*)?['"]\\)|require\\(['"]${esc}['"]\\)`).test(text)) roots.add(d)
+    const q = `['"]${esc}(?:/[^'"]*)?['"]`
+    if (new RegExp(`from\\s+${q}|import\\(${q}\\)|require\\(${q}\\)|import\\s+${q}|@import\\s+(?:url\\()?${q}`).test(text)) roots.add(d)
   }
   return [...roots].sort()
 }

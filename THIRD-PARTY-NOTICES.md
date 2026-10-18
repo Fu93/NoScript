@@ -6,11 +6,12 @@
 
 ## 授權統計
 
-- MIT: 32
+- MIT: 33
 - BSD-3-Clause: 10
 - Apache-2.0: 8
 - ISC: 5
 - BSD-2-Clause: 1
+- OFL-1.1: 1
 - Python-2.0: 1
 - BlueOak-1.0.0: 1
 
@@ -27,6 +28,7 @@
 |---|---|---|---|
 | @electron-internal/extract-zip | 1.0.5 | BSD-2-Clause | https://github.com/electron/extract-zip |
 | @electron/get | 5.1.0 | MIT | https://github.com/electron/get |
+| @fontsource-variable/noto-sans-tc | 5.3.0 | OFL-1.1 | https://github.com/fontsource/font-files |
 | @huggingface/jinja | 0.5.10 | MIT | https://github.com/huggingface/huggingface.js |
 | @huggingface/tokenizers | 0.2.0 | Apache-2.0 | https://github.com/huggingface/tokenizers.js |
 | @huggingface/transformers | 4.3.1 | Apache-2.0 | https://github.com/huggingface/transformers.js |
@@ -78,6 +80,7 @@
 | semver | 7.7.4 | ISC | https://github.com/npm/node-semver |
 | semver | 7.8.5 | ISC | https://github.com/npm/node-semver |
 | sumchecker | 3.0.1 | Apache-2.0 | https://github.com/malept/sumchecker |
+| tailwindcss | 4.3.3 | MIT | https://github.com/tailwindlabs/tailwindcss |
 | tiny-typed-emitter | 2.1.0 | MIT | https://github.com/binier/tiny-typed-emitter |
 | undici | 7.30.0 | MIT | https://github.com/nodejs/undici |
 | undici-types | 7.24.6 | MIT | https://github.com/nodejs/undici |

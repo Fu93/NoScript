@@ -31,7 +31,7 @@
 
 ## 安裝
 
-從 [GitHub Releases](https://github.com/Fu93/ai-teleprompter/releases) 下載:
+本專案是**私有倉庫、不公開發佈**。安裝檔來自私有倉庫的 draft Release 或 CI 的 workflow artifacts(`.github/workflows/release.yml`),也可以自己 `npm run dist` 建置。檔名如下:
 
 - Windows:`AI-Teleprompter-Setup-x.x.x-x64.exe`(安裝版)或 `AI-Teleprompter-Portable-x.x.x-x64.exe`(免安裝)
 - macOS(未實機驗證):`AI-Teleprompter-x.x.x-arm64.dmg` / `-x64.dmg`
@@ -66,7 +66,7 @@
 
 1. **本機語音辨識的模型下載**:首次使用時從 Hugging Face 下載 Whisper 模型並快取在本機;辨識所需的執行元件依 transformers.js 的預設行為,可能從 jsDelivr CDN 取得(此點未逐一驗證,見 [docs/PRODUCTIZATION_GAPS.md](docs/PRODUCTIZATION_GAPS.md) 的相關說明)。下載完成後辨識在本機進行,錄音不會離開電腦。
 2. **雲端語音辨識(選用,預設關)**:只有你填了 API 位址並選擇雲端引擎,才會把**錄音內容與你的 API Key**送到**你自己指定的**端點。公網位址必須用 `https://`;只有本機與區網位址可以用 `http://`。App 不會跟隨該服務的轉址。
-3. **自動更新**:安裝版啟動時會向 GitHub Releases 查詢新版,並自動下載、在下次退出時安裝。
+3. **自動更新**:目前**未設定更新來源**(倉庫私有、`electron-builder.yml` 的 `publish` 為 `null`),安裝版不會自動更新;更新安裝檔需手動取得。
 4. **回報問題**:設定頁的「回報問題」會把網址交給你的瀏覽器開啟(診斷內容走剪貼簿,不會自動送出)。
 
 想徹底清除:設定 → 「本機資料」→「刪除所有本機資料」。解除安裝程式不會刪除 `%APPDATA%` 下的資料(設計如此)。
@@ -86,7 +86,7 @@
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1376 單元測試(125 個檔案)
+npm test             # 1384 單元測試(127 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)
@@ -101,7 +101,7 @@ npm run dist         # 目前平台的安裝包(Windows: NSIS + Portable;macOS: 
 
 ## 授權與來源
 
-本專案以 [MIT](LICENSE) 授權(Copyright (c) 2026 Fu93)。
+本專案以 [MIT](LICENSE) 授權(Copyright (c) 2026 Fu93)。完整的第三方授權清單見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)(`npm run notices` 離線產生,`npm run notices:check` 以授權白名單檢查)。
 
 **內部移植的程式碼(來源與授權待確認)**:提詞引擎相關的少數檔案(`src/renderer/src/lib/teleprompter/` 下的 `bulletGenerator`、`constants`、`engine`、`modeTransforms`、`semanticChunker`、`sentenceSplitter`)在檔頭註明「自 flowprompt-v3 移植」或「以其為藍本重寫」。目前**無法核實**:flowprompt-v3 的原始碼不在這個專案可存取的範圍(見 [docs/FLOWPROMPT_ROADMAP_REVIEW.md](docs/FLOWPROMPT_ROADMAP_REVIEW.md)),作者 GitHub 帳號下也查不到公開的同名專案與授權檔。在作者確認該專案的著作權人與授權(若為作者本人的作品,請在此註明;若為第三方,請補上對應的授權聲明)之前,這部分的來源與授權**標為待確認**。
 
@@ -117,3 +117,9 @@ npm run dist         # 目前平台的安裝包(Windows: NSIS + Portable;macOS: 
 | MediaPipe 臉部特徵點模型(`face_landmarker.task`,隨 App 附帶,用於個人化校準) | **待確認**(未逐一核對模型的授權條款) |
 
 開發用工具(vite、vitest、eslint、Playwright、electron-builder 等)不會出現在發佈的 App 內。
+
+## 貢獻與安全
+
+- 貢獻流程、分支與 commit 規範:見 [CONTRIBUTING.md](CONTRIBUTING.md)(短命分支 + PR + squash,Conventional Commits)。
+- 安全問題回報與機敏資訊守則:見 [SECURITY.md](SECURITY.md)。提交前可跑 `npm run scan:secrets`。
+- 開 Issue / PR 請使用 `.github/` 內的模板;請勿貼出 API 金鑰或完整轉錄內容。
