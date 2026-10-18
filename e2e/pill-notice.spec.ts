@@ -60,7 +60,7 @@ test('藥丸不會吞掉跟讀訊息', async () => {
     await expect(pill).toHaveCount(1)
     // 三種狀態都算通過(哪一種取決於此環境能不能載入 Whisper 模型):
     // 重點是「藥丸上有訊息」而不是「訊息內容是什麼」——修正前這裡恆為空白。
-    await expect(pill.locator('text=/跟讀啟動失敗|載入模型|聆聽中/').first()).toBeVisible({
+    await expect(pill.locator('text=/跟讀啟動失敗|載入(語音)?模型|聆聽中/').first()).toBeVisible({
       timeout: 20_000
     })
   } finally {
