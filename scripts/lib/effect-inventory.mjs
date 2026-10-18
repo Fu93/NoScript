@@ -237,16 +237,6 @@ export const CONTROLS = [
   // (PreflightCard.tsx 與 lib/preflight.ts 都不在了),所以 dashboard|id:preflight-compact
   // 與 settings|id:preflight-* 都不會再被列舉到。留著它們的症狀是 probe-not-found
   // —— 而那一種紅燈最容易被誤讀成「有人把準備度卡片刪掉了」。
-  //
-  // 其中兩筆原本是豁免(「下載 Ollama」會叫出外部瀏覽器、忽略鈕寫 localStorage)。
-  // 豁免的理由(以及它們服務的 localStorage 鍵 ai-tp.preflight.dismissed)仍留在
-  // 下面「重設一次性提示」那一筆裡 —— 那個鍵還是可能存在於舊使用者的機器上,
-  // 而清掉它正是那顆鈕的工作。
-  // 「重設一次性提示」:它是上一個豁免的下游出口 —— 忽略清單與錄影倒數偏好
-  // 原本都是單向門(關閉點長在提示自己身上),這顆鈕是唯一的回頭路。
-  // 探針會先自己寫兩個真實的鍵再按(乾淨 profile 上没有東西可重設,
-  // 不造狀態的話這一條只會量到「按了沒反應」的假象)。
-  { key: idKey('settings', 'reset-one-time-hints'), step: 'settings', note: '把「不要再提醒我」的紀錄清掉:兩個一次性偏好都從 localStorage 消失' },
 
   // ───────────── 講稿 ─────────────
   { key: idKey('scripts', 'script-row'), step: 'scripts', note: '選取列表中的講稿,編輯器換成它的內容' },

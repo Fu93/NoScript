@@ -3,7 +3,7 @@
  *
  * 旅程體驗:新使用者貼好講稿後,不知道提詞浮層是另一個視窗、也不知道熱鍵。
  * 提示是**提示**不是成就:關掉就存 localStorage(`OVERLAY_HINT_OFF_KEY`),
- * 並登記在 ONE_TIME_HINTS,設定頁的「重設一次性提示」可以讓它回來(不是單向門)。
+ * 關掉後不再自動出現(沒有重設入口)。
  */
 export const OVERLAY_HINT_OFF_KEY = 'ai-tp.overlay-hint.off'
 

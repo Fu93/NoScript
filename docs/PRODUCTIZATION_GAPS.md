@@ -136,7 +136,7 @@ segmenter、有 VAD、有 8 秒過期清掃,**如果 stream 只是變成持續�
 ## P1-5 沒有「把資料刪掉」的出口,而解除安裝會把資料留下
 
 **[實測]** 全 repo 的批量刪除只有 `lib/backup.ts:194-196`(匯入時的取代)
-與 `pages/Record.tsx:1089` 的單筆刪除。設定頁的「重設」只清一次性提示
+與 `pages/Record.tsx:1089` 的單筆刪除。(設定頁已不再提供一次性提示的重設入口)設定頁的「重設」只清一次性提示
 (`lib/oneTimeHints.ts`)。沒有「刪除我的所有資料」。
 
 **[實測]** `electron-builder.yml` 沒有 `deleteAppDataOnUninstall`

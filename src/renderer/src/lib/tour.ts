@@ -1,17 +1,16 @@
 /**
  * tour.ts — 首次啟動 3 步引導的狀態(純函式 + localStorage)。
  *
- * 設計:引導「不擋操作」,所以狀態只有四種:
+ * 設計:引導「不擋操作」,所以狀態只有三種:
  *   - 沒紀錄:第一次,自動開始
  *   - done:走完了
  *   - skipped:使用者按「跳過」—— 永不自動再出現(只能從設定重播)
- *   - snoozed:使用者按「稍後再說」—— SNOOZE_MS 之後下次啟動再出現一次
+ * (舊版有「稍後再說」的 snoozed 紀錄:讀進來一律當 skipped,不再自動出現)
  * 存 localStorage 而非設定檔:這是一次性里程碑,不該跟備份跑到別台電腦
  * (理由同 oneTimeHints.ts)。
  */
 export const TOUR_KEY = 'ai-tp.tour.v1'
 export const TOUR_EVENT = 'ai-tp:tour'
-export const SNOOZE_MS = 24 * 60 * 60 * 1000
 
 export type TourStepId = 'script' | 'overlay' | 'precheck'
 
@@ -24,6 +23,7 @@ export interface TourStep {
   /** 這一步建議使用者去的頁面(給「帶我去」按鈕) */
   page: 'dashboard' | 'scripts' | 'calibration' | 'settings'
   actionLabel: string
+  actionLabelWhenOn?: string
 }
 
 export const TOUR_STEPS: readonly TourStep[] = [
@@ -41,7 +41,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     body: '提詞內容在另一個浮在螢幕上的小視窗。按熱鍵或這裡的按鈕就能叫出來。',
     targets: ['[data-tour="overlay-hotkey"]'],
     page: 'dashboard',
-    actionLabel: '顯示浮層'
+    actionLabel: '顯示浮層',
+    /** 動作鈕的文字會跟著浮層實際開關變(見 OnboardingTour) */
+    actionLabelWhenOn: '關閉浮層'
   },
   {
     id: 'precheck',
@@ -53,24 +55,22 @@ export const TOUR_STEPS: readonly TourStep[] = [
   }
 ]
 
-export type TourRecord = { state: 'done' } | { state: 'skipped' } | { state: 'snoozed'; until: number }
+export type TourRecord = { state: 'done' } | { state: 'skipped' }
 
 export function parseTourRecord(raw: string | null): TourRecord | null {
   if (!raw) return null
   try {
     const v = JSON.parse(raw) as { state?: string; until?: number }
     if (v.state === 'done' || v.state === 'skipped') return { state: v.state }
-    if (v.state === 'snoozed' && typeof v.until === 'number') return { state: 'snoozed', until: v.until }
+    if (v.state === 'snoozed') return { state: 'skipped' }
   } catch {
     /* 壞值當沒紀錄 */
   }
   return null
 }
 
-export function shouldAutoStartTour(rec: TourRecord | null, now: number): boolean {
-  if (!rec) return true
-  if (rec.state === 'snoozed') return now >= rec.until
-  return false
+export function shouldAutoStartTour(rec: TourRecord | null): boolean {
+  return !rec
 }
 
 /** 下一步的索引;走完回 null */

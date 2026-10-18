@@ -1,8 +1,7 @@
 import type { JSX } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { useSettings } from '../lib/store'
 import {
-  SNOOZE_MS,
   TOUR_EVENT,
   TOUR_STEPS,
   nextStepIndex,
@@ -28,12 +27,14 @@ function findTarget(targets: string[]): Rect | null {
 
 /**
  * 首次啟動 3 步引導。不擋操作:高亮框 pointer-events:none,說明卡固定在右下角,
- * 任何時候都能「跳過」(永久)或「稍後再說」(隔天再出現)。無陰影:用 1px 邊框與
+ * 任何時候都能「跳過」(永久,可在設定重播)。無陰影:用 1px 邊框與
  * 2px 高亮框表達層級。
  */
 export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' | 'calibration' | 'settings') => void }): JSX.Element | null {
   const [step, setStep] = useState<number | null>(null)
   const [rect, setRect] = useState<Rect | null>(null)
+  // 浮層實際開關(含熱鍵/系統匣/浮層自己關掉):store 吃 main 的廣播,按鈕文字以它為準
+  const overlayVisible = useSettings((s) => s.overlayVisible)
 
   const start = useCallback(() => setStep(0), [])
 
@@ -55,7 +56,7 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
         /* ignore */
       }
       if (debug && !forced) return
-      if (shouldAutoStartTour(readTourRecord(), Date.now())) setStep(0)
+      if (shouldAutoStartTour(readTourRecord())) setStep(0)
     })()
     window.addEventListener(TOUR_EVENT, start)
     return () => {
@@ -90,10 +91,6 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
     writeTourRecord({ state: 'skipped' })
     setStep(null)
   }
-  const later = (): void => {
-    writeTourRecord({ state: 'snoozed', until: Date.now() + SNOOZE_MS })
-    setStep(null)
-  }
   const act = (): void => {
     if (cur.id === 'overlay') void window.api.overlayToggle()
     else goto(cur.page)
@@ -117,26 +114,18 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
       >
         <div className="flex items-start justify-between gap-2">
           <div className="font-medium text-ink-100">{cur.title}</div>
-          <button data-tour-skip className="text-ink-400 hover:text-ink-100" onClick={skip} title="跳過引導" aria-label="跳過引導">
-            <X size={14} />
-          </button>
         </div>
         <p className="mt-1.5 text-xs leading-relaxed text-ink-300">{cur.body}</p>
         <div className="mt-3 flex items-center gap-2">
           <button data-tour-act className="btn-outline text-xs" onClick={act}>
-            {cur.actionLabel}
+            {cur.id === 'overlay' && overlayVisible && cur.actionLabelWhenOn ? cur.actionLabelWhenOn : cur.actionLabel}
           </button>
           <button data-tour-next className="btn-primary text-xs" onClick={next}>
             {nextStepIndex(step) === null ? '完成' : '下一步'}
           </button>
           <span className="flex-1" />
-          <button data-tour-later className="btn-ghost text-xs" onClick={later}>
-            稍後再說
-          </button>
-        </div>
-        <div className="mt-2 text-right">
-          <button data-tour-skip-text className="text-[11px] text-ink-500 underline hover:text-ink-300" onClick={skip}>
-            跳過,不再顯示
+          <button data-tour-skip className="btn-ghost text-xs" onClick={skip} title="跳過後不會再自動出現,可在「設定」重新開啟">
+            跳過
           </button>
         </div>
       </div>

@@ -3051,49 +3051,6 @@ async function stepSettingsExtra(app, main, stt) {
       )
     }
   }
-
-  // 「重設一次性提示」(疑難排解區)。
-  //
-  // 它的效果只在「真的有東西被關掉」時才看得見,而稽核每次都是乾淨的 profile ——
-  // 那個世界不存在,所以要自己造:先寫入兩個**真實的鍵**(與 lib/oneTimeHints.ts
-  // 同一組字串;稽核腳本讀不到 TS 模組,所以字串在這裡重寫一次,而漂移的後果由
-  // e2e/one-time-hints-reset.spec.ts 那一邊守住 —— 它走的是產品自己的按鈕)。
-  //
-  // 證據取 localStorage 而不是「卡片上多了一項」:只有前者能證明這顆鈕真的動到
-  // 紀錄;後者是它的下游,而且需要一張有項目的卡(乾淨 profile 上不一定有)。
-  const pHints = probe(idKey('settings', 'reset-one-time-hints'), '設定')
-  // 同樣的原因:上一顆探針雖然按的是同一區的鈕,但一個失效的假設不該被第二顆沿用。
-  await gotoViaSidebar(main, '設定')
-  await sleep(800)
-  await main.evaluate(() => {
-    localStorage.setItem('rec-countdown-off', '1')
-    localStorage.setItem('ai-tp.preflight.dismissed', JSON.stringify(['stt-local-download']))
-  })
-  await sleep(400)
-  const hintsOk = await clickEffectId(main, 'reset-one-time-hints')
-  if (hintsOk !== true) {
-    const ctx = await main.evaluate(() => ({
-      hash: location.hash,
-      troubleshoot: !!document.getElementById('troubleshoot'),
-      btns: [...(document.getElementById('troubleshoot')?.querySelectorAll('button') ?? [])]
-        .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim())
-    }))
-    pHints.unreachable(
-      `已回到設定頁(hash=${ctx.hash}),但疑難排解區#troubleshoot ${ctx.troubleshoot ? '在' : '不存在'};` +
-        `該區的鈕=${JSON.stringify(ctx.btns)} —— 「重設一次性提示」不在裡面`
-    )
-  } else {
-    await sleep(700)
-    const left = await main.evaluate(() => ({
-      countdown: localStorage.getItem('rec-countdown-off'),
-      dismissed: localStorage.getItem('ai-tp.preflight.dismissed')
-    }))
-    if (left.countdown === null && left.dismissed === null) {
-      pHints.works('兩個一次性偏好都從 localStorage 消失(倒數會重新出現、被忽略的提醒會回來)', EVIDENCE.DATA)
-    } else {
-      pHints.dead(`按了重設但偏好還在:${JSON.stringify(left)}`)
-    }
-  }
 }
 
 // (「複製診斷報告」的探針在 stepSettingsExtra 裡 —— 它需要 stt 才能斷言

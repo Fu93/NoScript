@@ -1,6 +1,6 @@
 /**
  * onboarding-tour.spec.ts — 首次啟動 3 步互動引導(階段 1)。
- * 驗:出現且高亮目標存在 → 不擋操作 → 跳過後重新載入不再出現 → 設定頁可重播 → 稍後再說。
+ * 驗:出現且高亮目標存在 → 不擋操作 → 浮層步驟的按鈕跟著浮層實際開關 → 跳過後重新載入不再出現 → 設定頁可重播。
  * debug/e2e 模式預設不自動開始,所以這裡用 localStorage 強制鍵開啟。
  */
 import { test, expect } from '@playwright/test'
@@ -50,7 +50,7 @@ test('引導:3 步有高亮、不擋操作、可跳過且不再出現、可在�
     await expect(card).toHaveAttribute('data-tour-card', 'precheck')
     await expect(main.locator('[data-tour-ring="precheck"]')).toBeVisible()
     // 第 3 步跳過 → 重新載入不再出現
-    await card.locator('[data-tour-skip-text]').click()
+    await card.locator('[data-tour-skip]').click()
     await expect(card).toHaveCount(0)
     await main.reload()
     await expect(main.locator('aside')).toBeVisible({ timeout: 10_000 })
@@ -66,16 +66,34 @@ test('引導:3 步有高亮、不擋操作、可跳過且不再出現、可在�
   }
 })
 
-test('引導:稍後再說 → 本次關閉、紀錄為 snoozed,重新載入不立即出現', async () => {
+test('引導:只有一個「跳過」;浮層步驟的按鈕跟著浮層實際開關(含非按鈕途徑)', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv())
   try {
     await force(main)
     const card = main.locator('[data-tour-card]')
     await expect(card).toBeVisible({ timeout: 10_000 })
-    await card.locator('[data-tour-later]').click()
+    // 沒有「稍後再說」,跳過只有一顆
+    await expect(card.locator('[data-tour-later]')).toHaveCount(0)
+    await expect(card.locator('[data-tour-skip]')).toHaveCount(1)
+    await expect(card.getByText('稍後再說')).toHaveCount(0)
+    await card.locator('[data-tour-next]').click()
+    await expect(card).toHaveAttribute('data-tour-card', 'overlay')
+    const act = card.locator('[data-tour-act]')
+    await expect(act).toHaveText('顯示浮層')
+    await act.click()
+    await expect(act).toHaveText('關閉浮層', { timeout: 5_000 })
+    // 非按鈕途徑(等同熱鍵):直接叫 main 切換,按鈕必須跟著變
+    await main.evaluate(() => window.api.overlayToggle())
+    await expect(act).toHaveText('顯示浮層', { timeout: 5_000 })
+    await main.evaluate(() => window.api.overlayToggle())
+    await expect(act).toHaveText('關閉浮層', { timeout: 5_000 })
+    await act.click()
+    await expect(act).toHaveText('顯示浮層', { timeout: 5_000 })
+    // 跳過 → 紀錄為 skipped,重新載入不再出現
+    await card.locator('[data-tour-skip]').click()
     await expect(card).toHaveCount(0)
-    expect(await main.evaluate((k) => localStorage.getItem(k), TOUR_KEY)).toContain('snoozed')
+    expect(await main.evaluate((k) => localStorage.getItem(k), TOUR_KEY)).toContain('skipped')
     await main.reload()
     await expect(main.locator('aside')).toBeVisible({ timeout: 10_000 })
     await main.waitForTimeout(1500)

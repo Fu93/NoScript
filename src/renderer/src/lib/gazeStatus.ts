@@ -18,10 +18,10 @@ export function describeGazeStatus(
   dpi: ScreenDpi = ASSUMED_SCREEN_DPI
 ): { state: GazeState; summary: string; detail: string } {
   if (!gaze) {
-    return { state: 'overlay-closed', summary: '尚未開啟浮層', detail: '按「開始校正」會打開浮層,再依步驟鎖定。' }
+    return { state: 'overlay-closed', summary: '尚未開啟浮層', detail: '按「開啟貼鏡浮層」開始:把它拖到攝影機正下方,再按「鎖定目前浮層位置」。' }
   }
   if (!gaze.anchored) {
-    return { state: 'uncalibrated', summary: '未校正', detail: '把浮層拖到攝影機正下方,進貼鏡模式,按工具列「◎ 鎖定」。' }
+    return { state: 'uncalibrated', summary: '未校正', detail: '按「開啟貼鏡浮層」,把浮層拖到攝影機正下方,再按「鎖定目前浮層位置」。' }
   }
   if (gaze.stale) {
     return { state: 'stale', summary: '已校正,但錨點所在的螢幕已拔除', detail: '請重設後重新校正(目前吸附會退回上中)。' }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GazeInfo } from '@shared/types'
 import { describeGazeStatus } from '../../lib/gazeStatus'
+import { GazeLockControls } from './GazeLockControls'
 import { ASSUMED_SCREEN_DPI, loadScreenDpi } from '../../lib/screenDpi'
 
 export interface GazeSummary { text: string; calibrated: boolean }
@@ -17,7 +18,6 @@ export function GazeAnchorCard({
   onResolved: (s: GazeSummary) => void
 }): JSX.Element {
   const [gaze, setGaze] = useState<GazeInfo | null>(null)
-  const [busy, setBusy] = useState(false)
   const refresh = useCallback(() => { void window.api.overlayGazeInfo().then(setGaze).catch(() => setGaze(null)) }, [])
   useEffect(() => {
     refresh()
@@ -36,22 +36,10 @@ export function GazeAnchorCard({
         <div>{g.detail}</div>
       </div>
       <div className="text-xs leading-relaxed text-ink-400">
-        做法:按「開始校正」打開浮層 → 把它拖到攝影機正下方 → 切到貼鏡模式 → 按工具列「◎ 鎖定」。這一步可以略過,之後在「設定」隨時補做。
+        做法:① 按「開啟貼鏡浮層」② 把出現的細條拖到攝影機正下方 ③ 按「鎖定目前浮層位置」。不用去找浮層工具列。這一步可以略過,之後在「設定」隨時補做。
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          className="btn-outline text-xs"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            try {
-              const p = await window.api.overlayGetLastPayload()
-              await window.api.overlayShow(p)
-            } finally { setBusy(false) }
-          }}
-        >
-          {busy ? '開啟中…' : '開始校正'}
-        </button>
+      <GazeLockControls anchored={!!gaze?.anchored} onChanged={refresh} />
+      <div>
         <button className="btn-primary" onClick={onNext}>{g.state === 'calibrated' ? '下一步' : '略過,下一步'}</button>
       </div>
     </div>

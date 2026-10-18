@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { describeGazeStatus } from '../gazeStatus'
 import { gazeOffsetDeg } from '../calibration'
 
@@ -17,5 +17,13 @@ describe('describeGazeStatus', () => {
   })
   it('沒有視距時用預設 50cm 並標明', () => {
     expect(describeGazeStatus({ anchored: true, stale: false, offsetPx: 100 } as never, undefined).detail).toContain('預設')
+  })
+})
+
+describe('凝視錨點說明與實際介面一致', () => {
+  it('未校正/浮層未開的說明都指向校準頁/設定頁真的存在的按鈕', () => {
+    expect(describeGazeStatus({ anchored: false } as never, 60).detail).toContain('鎖定目前浮層位置')
+    expect(describeGazeStatus(null, 60).detail).toContain('開啟貼鏡浮層')
+    expect(describeGazeStatus({ anchored: false } as never, 60).detail).not.toContain('工具列')
   })
 })

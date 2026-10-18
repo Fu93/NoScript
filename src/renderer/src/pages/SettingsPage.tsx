@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createOverlayPreview } from '../lib/overlayPreview'
 import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { describeGazeStatus } from '../lib/gazeStatus'
+import { GazeLockControls } from '../components/calibration/GazeLockControls'
 import { cssDpiFromPhysical } from '@shared/edidSize'
 import { ASSUMED_SCREEN_DPI, dpiErrorPercent, dpiFromSpec, dpiNeedsCorrection, loadScreenDpi, saveScreenDpi, type ScreenDpi } from '../lib/screenDpi'
 import { useSettings } from '../lib/store'
@@ -42,12 +43,6 @@ import { replayTour } from '../lib/tour'
 import { captureProtectionNote, displayAccelerator, shareTestNote } from '@shared/platform'
 import { rendererPlatform } from '../lib/rendererPlatform'
 import { MAC_CAPTURE_BETA_LABEL, MAC_CAPTURE_BETA_WARNING, describeMacCapture, type MacCaptureStatus } from '@shared/macCapture'
-import {
-  ONE_TIME_HINTS_CHANGED_EVENT,
-  activeOneTimeHints,
-  describeOneTimeHintReset,
-  resetOneTimeHints
-} from '../lib/oneTimeHints'
 // 「穿透中怎麼出來」的單一出處(浮層底欄、狀態點 title 也讀同一份)
 import { clickThroughSwitchHint, usableEscapeKeys } from '../lib/clickThroughCopy'
 
@@ -411,14 +406,6 @@ export default function SettingsPage({
   // 離開設定頁:縮圖一併丟棄(不留在記憶體)
   useEffect(() => () => setSimShots(null), [])
   /**
-   * 目前被關掉的一次性提示(顯示在重設鈕旁邊)。
-   *
-   * 放 state 而不是直接呼叫 activeOneTimeHints():那是一個讀 localStorage 的
-   * 動作,而按完重設之後不會有任何 React state 改變 —— 那行字會停在「有 2 項
-   * 被你關掉」,使用者看到的是「按了沒用」。
-   */
-  const [activeHints, setActiveHints] = useState(() => activeOneTimeHints())
-  /**
    * 「刪除所有本機資料」正在跑。
    *
    * 為什麼需要:這個動作會先清 renderer 的儲存(IndexedDB / localStorage /
@@ -496,16 +483,6 @@ export default function SettingsPage({
    * 為什麼不是改網址 hash:主視窗的 hash 已經被 App.tsx 拿去記頁面(#/settings),
    * 在這裡動它會把頁面路由踢掉(目錄 chip 的註解記的是同一個坑)。
    */
-  /**
-   * 同一個畫面上的 PreflightCard 按下「知道了,不用再提醒」時,上面那行
-   * 「目前有 N 項被你關掉了」要當場變(見 oneTimeHints 的事件說明)。
-   */
-  useEffect(() => {
-    const refresh = (): void => setActiveHints(activeOneTimeHints())
-    window.addEventListener(ONE_TIME_HINTS_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(ONE_TIME_HINTS_CHANGED_EVENT, refresh)
-  }, [])
-
   useEffect(() => {
     if (!focusSection) return
     const el = document.getElementById(focusSection.id)
@@ -1213,21 +1190,7 @@ export default function SettingsPage({
             </>)}
             {edidDpi && screenDpi.source === 'assumed' && <div className="mt-1">目前採用：{edidDpi.cssDpi} dpi（螢幕 EDID，估計；EDID 回報的是面板可視區，誤差通常 ±1–2%）。</div>}
           </div>          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              className="btn-outline text-xs"
-              onClick={async () => {
-                const p = await window.api.overlayGetLastPayload()
-                await window.api.overlayShow(p)
-                toast.info('浮層已打開:① 把它拖到攝影機正下方 ② 切到貼鏡模式 ③ 按工具列「◎ 鎖定」。完成後回到這裡會顯示已校正。')
-              }}
-            >
-              開始校正
-            </button>
-            {gaze?.anchored && (
-              <button className="btn-outline text-xs" onClick={() => patchO({ gazeAnchor: null })}>
-                重設錨點
-              </button>
-            )}
+            <GazeLockControls anchored={!!gaze?.anchored} onChanged={() => void window.api.overlayGazeInfo().then(setGaze)} />
           </div>
         </div>
         {/*
@@ -1702,45 +1665,6 @@ export default function SettingsPage({
       </Section>
 
       <Section id="troubleshoot" title="疑難排解" desc="遇到問題時，日誌是回報與自查的第一手資料">
-        {/*
-         * 「重設一次性提示」:這些提示的關閉點全部長在**提示自己身上**
-         * (錄影倒數的「這次之後不再顯示倒數」長在那個不再出現的浮層裡;
-         * 檢查卡的「知道了,不用再提醒」把項目記進 localStorage)——
-         * 使用者做了一個當下正確的決定,卻再也拿不回來。詳細理由見
-         * lib/oneTimeHints.ts 檔頭。
-         *
-         * 這裡刻意**不**只做一顆沒有說明的鈕:沒有那行小字,使用者不會知道
-         * 它會把什麼帶回來(也就不知道點了會不會弄亂其他東西)。
-         */}
-        <div className="rounded-lg border border-rule bg-ink-950 p-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              data-effect-id="reset-one-time-hints"
-              className="btn-outline text-xs"
-              onClick={() => {
-                const cleared = resetOneTimeHints()
-                setActiveHints(activeOneTimeHints())
-                if (cleared.length === 0) toast.info(describeOneTimeHintReset(cleared))
-                else toast.success(describeOneTimeHintReset(cleared))
-              }}
-            >
-              重設一次性提示
-            </button>
-            <span className="text-[11px] text-ink-400">
-              {activeHints.length > 0
-                ? `目前有 ${activeHints.length} 項被你關掉了：${activeHints.map((h) => h.label).join('、')}`
-                : '目前沒有任何提示被你關掉'}
-            </span>
-          </div>
-          <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-            把「不要再提醒我」的紀錄清掉，讓它們重新出現：錄影前的 3-2-1 倒數、
-            開始前檢查卡裡你按過「知道了」的那些項目。
-            <span className="mt-0.5 block text-ink-500">
-              不會動到你的講稿、校準結果或設定 —— 那些不是提示。
-            </span>
-          </div>
-        </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <button
             data-effect-id="replay-tour"

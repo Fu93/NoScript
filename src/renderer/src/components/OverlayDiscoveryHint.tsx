@@ -6,7 +6,6 @@ import { displayAccelerator } from '@shared/platform'
 import { rendererPlatform } from '../lib/rendererPlatform'
 import { useSettings } from '../lib/store'
 import { OVERLAY_HINT_OFF_KEY, shouldShowOverlayHint } from '../lib/overlayHint'
-import { ONE_TIME_HINTS_CHANGED_EVENT, notifyOneTimeHintsChanged } from '../lib/oneTimeHints'
 
 function readOff(): boolean {
   try {
@@ -21,12 +20,6 @@ export function OverlayDiscoveryHint(): JSX.Element | null {
   const { settings, overlayVisible } = useSettings()
   const [dismissed, setDismissed] = useState(readOff)
   const [everPrompted, setEverPrompted] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    const sync = (): void => setDismissed(readOff())
-    window.addEventListener(ONE_TIME_HINTS_CHANGED_EVENT, sync)
-    return () => window.removeEventListener(ONE_TIME_HINTS_CHANGED_EVENT, sync)
-  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -49,7 +42,6 @@ export function OverlayDiscoveryHint(): JSX.Element | null {
       /* 隱私模式:只在本次關閉 */
     }
     setDismissed(true)
-    notifyOneTimeHintsChanged()
   }
 
   return (
@@ -64,7 +56,7 @@ export function OverlayDiscoveryHint(): JSX.Element | null {
         或到「提詞講稿」按「開始提詞」。
       </span>
       <button className="btn-primary shrink-0 text-xs" onClick={() => void window.api.overlayToggle()}>
-        <Eye size={13} /> 顯示浮層
+        <Eye size={13} /> {overlayVisible ? '關閉浮層' : '顯示浮層'}
       </button>
       <button className="btn-outline shrink-0 text-xs" onClick={dismiss}>
         <X size={13} /> 不再顯示

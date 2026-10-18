@@ -24,7 +24,7 @@ import type { ScriptOrder } from '../lib/scriptOrder'
 // 節奏無關,而預設的連續捲動是 120 字/分 —— 見 lib/promptPace.ts 的檔頭。
 import { estimatePromptLabel, promptPace } from '../lib/promptPace'
 import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
-// 倒數偏好的鍵(與設定頁的「重設一次性提示」共用 —— 兩份字面字串會漂移)
+// 倒數偏好的鍵(單一出處)
 import { REC_COUNTDOWN_OFF_KEY } from '../lib/oneTimeHints'
 
 export default function Scripts({
