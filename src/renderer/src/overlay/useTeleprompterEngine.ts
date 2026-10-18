@@ -276,7 +276,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
         bump()
       }
     }),
-    [ensureLoop, stopLoop, bump]
+    [ensureLoop, stopLoop, bump, scrollElRef]
   )
 
   const engine = engineRef.current

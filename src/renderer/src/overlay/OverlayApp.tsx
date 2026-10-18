@@ -1289,14 +1289,14 @@ export default function OverlayApp(): JSX.Element {
           {
             id: 'chapter-prev',
             label: '上一章',
-            title: `上一章(;PageUp)`,
+            title: `上一章(${prevChapterKey};PageUp)`,
             icon: <span className="text-[12px] font-bold leading-none">«</span>,
             onSelect: () => jumpChapter(-1),
           },
           {
             id: 'chapter-next',
             label: '下一章',
-            title: `下一章(;PageDown)`,
+            title: `下一章(${nextChapterKey};PageDown)`,
             icon: <span className="text-[12px] font-bold leading-none">»</span>,
             onSelect: () => jumpChapter(1),
           },
