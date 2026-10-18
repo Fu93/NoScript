@@ -17,10 +17,7 @@ files:
   - out/**
 asar: true
 compression: maximum
-# 場景包:main/packs.ts 掃 process.resourcesPath/packs
 extraResources:
-  - from: assets/packs
-    to: packs
   # 系統匣圖示(main/tray.ts)。放在 resources/ 裡的 icon.ico 只給安裝程式/exe 用
   # (win.icon),**不會**自動進 resources/ —— 少了這一筆,安裝版的匣圖示在
   # app.asar/out/main/../../resources 找不到,而症狀是「匣裡什麼都沒有」:
