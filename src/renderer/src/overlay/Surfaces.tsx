@@ -129,6 +129,30 @@ export function ToolBtn({
  * 因為跳章靠 DOM 文字長度對回原文位置;見 lib/teleprompter/chapterText.ts。
  */
 /** 逐句/逐詞模式顯示時去掉章節標記「# 」(連續捲動由 renderChapterText 處理;2026-10-19 截圖發現逐句與逐詞會把 # 原樣顯示) */
+/** 只由標點/空白組成 */
+export const isPunctOnly = (t: string): boolean => /^[\s\p{P}]+$/u.test(t)
+
+/**
+ * 顯示用分組:短語開頭的標點(「,但不要」的「,」)與純標點短語(「。」)併到前一組尾端。
+ * 不改引擎的短語索引(indices 記住每組包含哪些原短語),只改「畫在哪一塊」。
+ */
+export function groupPhrases(texts: string[]): Array<{ text: string; first: number; indices: number[] }> {
+  const out: Array<{ text: string; first: number; indices: number[] }> = []
+  texts.forEach((t, i) => {
+    // 只搬「收尾」標點;開括號、開引號屬於後面的短語(「(note)」不能變成「Hello(」)
+    const lead = /^[\s,.;:!?、，。；：！？)）」』】…]+/u.exec(t)?.[0] ?? ''
+    const rest = t.slice(lead.length)
+    const prev = out[out.length - 1]
+    if (prev && lead.trim()) prev.text = prev.text.trimEnd() + lead.trim()
+    if (rest) out.push({ text: prev || !lead ? rest : lead + rest, first: i, indices: [i] })
+    else if (prev) prev.indices.push(i)
+    else out.push({ text: t, first: i, indices: [i] })
+  })
+  // 切句器會在詞與句尾標點之間插空白(「只修一個地方 。」):顯示時拿掉收尾標點前的空白
+  for (const g of out) g.text = g.text.replace(/\s+(?=[,.;:!?、，。；：！？)）」』】])/gu, '')
+  return out
+}
+
 export const stripHeadingMark = (t: string): string => t.replace(/^\s*#{1,6}\s*/, '')
 
 export function renderChapterText(text: string): ReactNode {
@@ -327,9 +351,11 @@ export function PhraseSurface({
         className="flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
-        {phrases.map((p, i) => {
-          const isActive = i === state.phraseIndex
-          const isNext = readAhead && i === state.phraseIndex + 1
+        {groupPhrases(phrases.map((p) => p.text)).map((g) => {
+          // 標點併入前一個短語顯示(避免「說話 。」與行首孤立的「。」);高亮仍依原短語索引
+          const i = g.first
+          const isActive = g.indices.includes(state.phraseIndex)
+          const isNext = readAhead && g.indices.includes(state.phraseIndex + 1) && !isActive
           const opacity = isActive
             ? PhraseVisuals.ACTIVE_PHRASE_OPACITY
             : isNext
@@ -347,7 +373,7 @@ export function PhraseSurface({
                 textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5)'
               }}
             >
-              {i === 0 ? stripHeadingMark(p.text) : p.text}
+              {i === 0 ? stripHeadingMark(g.text) : g.text}
             </span>
           )
         })}

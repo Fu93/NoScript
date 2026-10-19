@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recentlyCountedDown } from '../lib/oneTimeHints'
-import { MIN_PACE_CPM as MIN_PACE, MAX_PACE_CPM as MAX_PACE, paceForTargetDuration, speakableChars, clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
+import { MIN_PACE_CPM as MIN_PACE, MAX_PACE_CPM as MAX_PACE, snapPace, paceForTargetDuration, speakableChars, clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
 import {
   AudioLines,
   ChevronLeft,
@@ -525,6 +525,8 @@ export default function OverlayApp(): JSX.Element {
   const progressTrackRef = useRef<HTMLDivElement | null>(null)
   const progressValueRef = useRef(0)
   const playing = state?.status === 'playing'
+  // 播完:按鈕說清楚「會從頭再播」(旅程審查:播完只剩一顆 ▷,不知道按了會發生什麼)
+  const finished = state?.status === 'completed'
   const following = followStatus === 'listening' || followStatus === 'loading'
   const shownProgress = followChunks ? followProgress : progress
   progressValueRef.current = shownProgress
@@ -1463,14 +1465,24 @@ export default function OverlayApp(): JSX.Element {
             onSelect: () => {
               const presets = [1, 2, 3, 5, 10, 15, 20]
               const next = presets[(presets.indexOf(timedMin ?? 0) + 1) % presets.length]
-              const r = paceForTargetDuration(speakableChars(content), next * 60)
-              if (!r) return
+              // 用「目前語速下的剩餘時間」等比換算:捲動速度與語速成正比,這樣換算後畫面上的
+              // 「剩 m:ss」就會接近目標(旅程審查:原本用字數換算,選 1 分卻顯示剩 1:57)。
+              // 量不到捲動距離時才退回字數估計。
+              const byChars = paceForTargetDuration(speakableChars(content), next * 60)
+              const needed = remainingMs && remainingMs > 0 ? (o.paceCpm * remainingMs) / 1000 / (next * 60) : byChars?.needed ?? 0
+              if (!needed) return
+              const pace = snapPace(clampPace(needed))
+              const estSec = remainingMs && remainingMs > 0 ? Math.round((remainingMs / 1000) * (o.paceCpm / pace)) : byChars!.estimatedSec
+              const est = `${Math.floor(estSec / 60)}:${String(estSec % 60).padStart(2, '0')}`
               setTimedMin(next)
-              void patchOverlay({ paceCpm: r.pace })
+              void patchOverlay({ paceCpm: pace })
+              // 文案要短:底欄只有一行,長句會被截斷(原本「超出可調範圍(60–480)…」後半看不到)
               setFollowNotice(
-                r.clamped
-                  ? `目標 ${next} 分需要約 ${r.needed} 字/分,超出可調範圍(${MIN_PACE}–${MAX_PACE}),已限制為 ${r.pace} 字/分,預估約 ${Math.round(r.estimatedSec / 60)} 分(估計值)`
-                  : `定時 ${next} 分 → ${r.pace} 字/分(估計,不含停頓與章節切換)`
+                needed < MIN_PACE
+                  ? `定時 ${next} 分:稿子太短,最慢 ${pace} 字/分,約 ${est} 唸完`
+                  : needed > MAX_PACE
+                    ? `定時 ${next} 分:太趕,最快 ${pace} 字/分,約 ${est} 唸完`
+                    : `定時 ${next} 分 → ${pace} 字/分(估計)`
               )
             },
           },
@@ -1607,6 +1619,8 @@ export default function OverlayApp(): JSX.Element {
 
             {toolbarTier !== 'bar' && <Divider />}
 
+            {/* 沒有講稿時不顯示跟讀/播放/調速:按了也沒有東西可播(旅程審查 2026-10-19) */}
+            {content ? (<>
             {/* ── 群組二:語音跟讀 ──
               跟讀是唯一「會驅動捲動」的開關,與播放控制同組但它自己一段 ——
               它需要麥克風,所以旁邊的按鈕不該讓它看起來像純播放控制。 */}
@@ -1642,9 +1656,15 @@ export default function OverlayApp(): JSX.Element {
             ) : (
               <>
                 <ToolBtn
-                  label={playing ? '暫停' : '播放'}
+                  label={playCd !== null ? '取消倒數' : playing ? '暫停' : finished ? '重播' : '播放'}
                   title={
-                    playing ? `暫停(${playKey};浮層有焦點時可用空白鍵)` : `播放(${playKey};浮層有焦點時可用空白鍵)`
+                    playCd !== null
+                      ? `取消倒數(${playKey})`
+                      : playing
+                        ? `暫停(${playKey};浮層有焦點時可用空白鍵)`
+                        : finished
+                          ? `播放(從頭重播;${playKey})`
+                          : `播放(${playKey};浮層有焦點時可用空白鍵)`
                   }
                   active={playing}
                   onClick={controls.toggle}
@@ -1738,6 +1758,7 @@ export default function OverlayApp(): JSX.Element {
                 </ToolBtn>
               </>
             ) : null}
+            </>) : null}
 
             {/* ── 群組四:視窗與形態(置中 / 收合 / 貼鏡 / 擷取 / 穿透 / 關閉)──
               這六顆是「改變浮層本身」而不是「改變內容」的操作。

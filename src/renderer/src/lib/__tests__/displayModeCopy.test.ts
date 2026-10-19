@@ -28,3 +28,30 @@ describe('逐句/逐詞不顯示章節標記 #', () => {
     expect(stripHeadingMark('C# 很好')).toBe('C# 很好')
   })
 })
+
+describe('逐句短語:句尾標點不孤立', () => {
+  it('isPunctOnly', async () => {
+    const { isPunctOnly } = await import('../../overlay/Surfaces')
+    expect(isPunctOnly('。')).toBe(true)
+    expect(isPunctOnly(' ,')).toBe(true)
+    expect(isPunctOnly('說話。')).toBe(false)
+  })
+})
+
+describe('逐句短語:標點併入前一個短語', () => {
+  it('groupPhrases', async () => {
+    const { groupPhrases } = await import('../../overlay/Surfaces')
+    const g = groupPhrases(['先講結論', ':準備好稿子', ',但不要背稿 ', '。'])
+    expect(g.map((x) => x.text)).toEqual(['先講結論:', '準備好稿子,', '但不要背稿。'])
+    expect(g[2].indices).toEqual([2, 3])
+    expect(groupPhrases(['。開頭']).map((x) => x.text)).toEqual(['。開頭'])
+  })
+})
+
+describe('逐句短語:收尾標點前不留空白', () => {
+  it('切句器輸出的「地方 。」顯示成「地方。」', async () => {
+    const { groupPhrases } = await import('../../overlay/Surfaces')
+    expect(groupPhrases(['第三步', ', 只修一個地方 。']).map((x) => x.text)).toEqual(['第三步,', '只修一個地方。'])
+    expect(groupPhrases(['Hello world', '(note)']).map((x) => x.text)).toEqual(['Hello world', '(note)'])
+  })
+})

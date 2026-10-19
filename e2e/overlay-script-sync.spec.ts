@@ -58,7 +58,10 @@ test('改稿存檔後浮層跟著換稿,而且存別的稿不會搶走舞台', a
     await main.locator('button', { hasText: '新講稿' }).click()
     await main.locator('input[placeholder="講稿標題"]').fill('另一場會議')
     await main.locator('textarea').fill('另一份講稿的內容,不該出現在舞台上。')
-    await main.locator('button', { hasText: '儲存' }).click()
+    // 負載重時自動存檔可能已先存好(儲存鈕變成 disabled):兩條路都是「存了別的稿」,斷言不變
+    const saveOther = main.locator('button', { hasText: '儲存' })
+    if (await saveOther.isEnabled()) await saveOther.click().catch(() => {})
+    else await expect(saveOther).toBeDisabled()
     // 給同步一個合理的機會送出來:同步是存檔後立刻發生的 IPC,
     // 這裡等的是「有沒有被換掉」,不是「會不會換」—— 所以用短暫停再檢查,
     // 而這段時間遠大於一次 IPC 往返。

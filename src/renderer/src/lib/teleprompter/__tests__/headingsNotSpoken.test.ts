@@ -59,3 +59,12 @@ describe('章節標題不是台詞(逐句/逐詞/跟讀/時長)', () => {
     expect(total).toBe(normalizeForMatch(blankHeadingLines(WITH)).length)
   })
 })
+
+describe('連續捲動:開浮層時就在第一章(角落標示不缺席)', () => {
+  it('第一章標題就在頂端內距內 → index 0;真的還沒到(前面有一大段)→ -1', async () => {
+    const { locateChapter } = await import('../chapterPosition')
+    const base = { mode: 'scroll' as const, chapterCount: 2, targets: [], state: null }
+    expect(locateChapter({ ...base, scrollTops: [20, 400], scrollTop: 0 }).index).toBe(0)
+    expect(locateChapter({ ...base, scrollTops: [600, 900], scrollTop: 0 }).index).toBe(-1)
+  })
+})
