@@ -4,7 +4,7 @@ process.env.AI_TP_E2E = '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const CHARS = Number(process.argv[2] ?? 10000)
 const content = Array.from({ length: Math.ceil(CHARS / 30) }, (_, i) => `第${i + 1}段,我們的故事一直是幫助個人在鏡頭前建立自信。`).join('\n')
-const app = await electron.launch({ args: ['.'], timeout: 60000 })
+const app = await electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], timeout: 60000 })
 let main, overlay
 for (let i = 0; i < 60; i++) {
   const all = app.windows()

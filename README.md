@@ -1,4 +1,6 @@
-# AI 提詞機
+# 真詞 ScriptZen
+
+> 原名「AI 提詞機」。改名不搬資料:設定與講稿仍在 `%APPDATA%\ai-teleprompter`,從舊版升級直接沿用。
 
 給**螢幕錄製創作者**(教學影片、直播、Vlog、開箱)與**要上台或錄影做報告的學生**用的桌面提詞機:講稿浮在螢幕上、跟著你的聲音走,而你錄下來或分享出去的畫面裡(在支援的平台上)看不到它。
 
@@ -33,8 +35,8 @@
 
 本專案是**私有倉庫、不公開發佈**。安裝檔來自私有倉庫的 draft Release 或 CI 的 workflow artifacts(`.github/workflows/release.yml`),也可以自己 `npm run dist` 建置。檔名如下:
 
-- Windows:`AI-Teleprompter-Setup-x.x.x-x64.exe`(安裝版)或 `AI-Teleprompter-Portable-x.x.x-x64.exe`(免安裝)
-- macOS(未實機驗證):`AI-Teleprompter-x.x.x-arm64.dmg` / `-x64.dmg`
+- Windows:`ScriptZen-Setup-x.x.x-x64.exe`(安裝版)或 `ScriptZen-Portable-x.x.x-x64.exe`(免安裝)
+- macOS(未實機驗證):`ScriptZen-x.x.x-arm64.dmg` / `-x64.dmg`
 
 > 安裝程式目前**沒有程式碼簽章**,Windows SmartScreen 可能顯示「Windows 已保護您的電腦」——點「其他資訊 → 仍要執行」即可。macOS 未簽章/未公證的 dmg 需在 Finder 對 App 按右鍵 → 「打開」。這是為了省下憑證費用;你也可以自己 clone 這個 repo,用 `npm run dist` 重新建置。簽章與公證的 CI 設定見 [docs/PLATFORMS.md](docs/PLATFORMS.md)。
 
@@ -57,7 +59,7 @@
 | 資料 | 位置 |
 |---|---|
 | 講稿 | 瀏覽器儲存(IndexedDB,在本機使用者資料夾) |
-| 設定 | `%APPDATA%\AI 提詞機\settings.json`(macOS 為 `~/Library/Application Support/AI 提詞機`) |
+| 設定 | `%APPDATA%\真詞 ScriptZen\settings.json`(macOS 為 `~/Library/Application Support/真詞 ScriptZen`) |
 | 雲端辨識的 API Key | 以系統的 `safeStorage`(Windows DPAPI / macOS Keychain)加密存在 `keys.enc`;若系統無法加密,**不會**退回明文寫入新金鑰,但舊版遺留的明文會維持原狀以免功能中斷 |
 | 錄影 | 先寫入暫存分片,存檔後放到你選的位置 |
 | 診斷報告 | 只在本機產生,由你決定要不要複製貼到問題回報 |
@@ -86,7 +88,7 @@
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1418 單元測試(133 個檔案)
+npm test             # 1423 單元測試(135 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)

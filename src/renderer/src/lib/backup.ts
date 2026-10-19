@@ -126,7 +126,7 @@ export function parseBackup(text: string): BackupFile {
   if (!raw || typeof raw !== 'object') throw new BackupError('備份檔的內容不是一個物件,可能選錯檔案了。')
   const b = raw as Partial<BackupFile>
   if (b.format !== BACKUP_FORMAT) {
-    throw new BackupError('這不是 AI 提詞機的備份檔(缺少 format 標記)。')
+    throw new BackupError('這不是 真詞 ScriptZen的備份檔(缺少 format 標記)。')
   }
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) {
     throw new BackupError(

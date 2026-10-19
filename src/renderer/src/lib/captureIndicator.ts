@@ -6,7 +6,7 @@
  * 使用者要嘛一直惦記著、要嘛回來發現錄了兩小時的桌面音。
  *
  * 解法(三個表面,都由**這一個訊號**驅動):
- *   - 視窗標題:「● 錄音中 — AI 提詞機」——工作列預覽、Alt+Tab、標題列都讀得到
+ *   - 視窗標題:「● 錄音中 — 真詞 ScriptZen」——工作列預覽、Alt+Tab、標題列都讀得到
  *   - 工作列閃爍(flashFrame,由 main 端執行;macOS 降級為 dock 退避一次)
  *   - 系統匣圖示(2026-10-16 補上):換成 on-air 紅點,tooltip 就是這裡的 label ——
  *     主視窗被關掉時,它是唯一還說得出「還在錄」的地方(見 main/tray.ts)
@@ -21,15 +21,15 @@
  */
 export interface CaptureIndicatorState {
   active: boolean
-  /** 有效指示要顯示的完整標籤(例如「● 錄音中 — AI 提詞機」) */
+  /** 有效指示要顯示的完整標籤(例如「● 錄音中 — 真詞 ScriptZen」) */
   label: string
 }
 
 export type CaptureIndicatorTransport = (s: CaptureIndicatorState) => void
 
-const DEFAULT_ACTIVE_LABEL = '● 錄音中 — AI 提詞機'
+const DEFAULT_ACTIVE_LABEL = '● 錄音中 — 真詞 ScriptZen'
 /** 還原值 = createMainWindow 的 title(見 src/main/windows.ts),兩處同字串 */
-const DEFAULT_IDLE_LABEL = 'AI 提詞機'
+const DEFAULT_IDLE_LABEL = '真詞 ScriptZen'
 
 const owners = new Map<string, string>()
 

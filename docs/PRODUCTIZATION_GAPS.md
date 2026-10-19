@@ -530,7 +530,7 @@ MediaStream 的實際狀態,**我沒有量到** —— 需要真的讓機器睡�
   `RMDir /r "$APPDATA\..."` 整個資料夾:設 true 等於「解除安裝一律清光」,
   而 roadmap 要的是「解除安裝時的**明確選擇**」—— 那正是 `true` 拿掉的東西
   (使用者為了修問題而重裝時,資料會靜默消失)。
-- 模板本身支援手動指定:`Uninstall AI 提詞機.exe --delete-app-data`。
+- 模板本身支援手動指定:`Uninstall 真詞 ScriptZen.exe --delete-app-data`。
 
 所以這一輪**不碰 `electron-builder.yml`**:一個未經實測的自訂 NSIS 腳本比
 「資料留著」風險高得多(而這台機器上沒有任何辦法驗證安裝/解除安裝)。

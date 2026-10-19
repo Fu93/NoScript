@@ -787,7 +787,7 @@ export function registerIpc(): void {
     if (!state.mainWindow) return { ok: false, error: 'no-window' }
     const { canceled, filePaths } = await dialog.showOpenDialog(state.mainWindow, {
       properties: ['openFile'],
-      filters: [{ name: 'AI 提詞機備份', extensions: ['json'] }],
+      filters: [{ name: '真詞 ScriptZen備份', extensions: ['json'] }],
       ...(args?.defaultName ? { defaultPath: sanitizeFileName(args.defaultName, 'backup.json') } : {})
     })
     if (canceled || filePaths.length === 0) return { ok: false, error: 'canceled' }
@@ -859,7 +859,7 @@ export function registerIpc(): void {
   // 最小化後「還在錄」是完全不可見的:攝影機/麥克風指示燈在機殼上,
   // 而工作列底下的視窗看起來與平時一樣。三個表面由這一個訊號驅動:
   // 視窗標題、工作列閃爍、系統匣圖示(on-air 紅點)。
-  // 還原值 'AI 提詞機' = createMainWindow 的 title(見 windows.ts),兩處同字串。
+  // 還原值 '真詞 ScriptZen' = createMainWindow 的 title(見 windows.ts),兩處同字串。
   ipcMain.handle(IPC.WindowCaptureIndicator, (_e, s: { active: boolean; label?: string }) => {
     /**
      * 匣圖示**放在視窗守衛之外**(順序是刻意的)。
@@ -871,7 +871,7 @@ export function registerIpc(): void {
     setTrayCaptureIndicator(!!s?.active, s?.label)
     const win = state.mainWindow
     if (!win || win.isDestroyed()) return
-    win.setTitle(s?.active ? s.label || 'AI 提詞機' : 'AI 提詞機')
+    win.setTitle(s?.active ? s.label || '真詞 ScriptZen' : '真詞 ScriptZen')
     // flashFrame(true):Windows/Linux 閃工作列直到視窗取得焦點;macOS 是 dock
     // 退避一次。停止時呼叫 false 只是停止目前的閃爍,不會反向閃。
     win.flashFrame(!!s?.active)

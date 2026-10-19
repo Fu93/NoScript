@@ -192,7 +192,7 @@ test.describe('資料備份', () => {
 
       const out = await auditForce(main, 'backup.restore', '{"hello":"world"}')
       expect(out.ok, '格式不符必須回報失敗,不能假裝成功').toBe(false)
-      expect(out.error ?? '').toContain('AI 提詞機')
+      expect(out.error ?? '').toContain('真詞 ScriptZen')
 
       // 最重要的一句:失敗之後資料一筆都不能少
       expect((await listScriptTitles(main)).sort()).toEqual(before.sort())

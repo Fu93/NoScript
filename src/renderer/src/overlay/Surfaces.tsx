@@ -128,6 +128,9 @@ export function ToolBtn({
  * 且不顯示 Markdown 的 `#` 標記。標記字元仍留在 DOM(寬度 0 的 inline-block 內),
  * 因為跳章靠 DOM 文字長度對回原文位置;見 lib/teleprompter/chapterText.ts。
  */
+/** 逐句/逐詞模式顯示時去掉章節標記「# 」(連續捲動由 renderChapterText 處理;2026-10-19 截圖發現逐句與逐詞會把 # 原樣顯示) */
+export const stripHeadingMark = (t: string): string => t.replace(/^\s*#{1,6}\s*/, '')
+
 export function renderChapterText(text: string): ReactNode {
   return splitChapterText(text).map((seg, i) =>
     seg.kind === 'text' ? (
@@ -344,7 +347,7 @@ export function PhraseSurface({
                 textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5)'
               }}
             >
-              {p.text}
+              {i === 0 ? stripHeadingMark(p.text) : p.text}
             </span>
           )
         })}
@@ -354,7 +357,7 @@ export function PhraseSurface({
           className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
           style={{ fontSize: fitPx(Math.max(14, fontSize * 0.55)) }}
         >
-          下一句:{nextSentence}
+          下一句:{stripHeadingMark(nextSentence)}
         </div>
       )}
     </FitColumn>
@@ -467,7 +470,7 @@ export function LensSurface({
                       : 'var(--color-studio-400)'
               }}
             >
-              {w}
+              {w.startsWith('#') ? stripHeadingMark(w) : w}
             </span>
           ))}
         </div>

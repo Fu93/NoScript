@@ -62,7 +62,7 @@ const RECORDABLE_EXT = ['.webm', '.mp4']
 export function recordingRoots(): string[] {
   // 延遲到 ready 之後才取:app.getPath 在 ready 前會丟例外
   try {
-    return [join(app.getPath('temp'), 'ai-teleprompter-recordings'), join(app.getPath('videos'), 'AI 提詞機')]
+    return [join(app.getPath('temp'), 'ai-teleprompter-recordings'), join(app.getPath('videos'), 'ScriptZen'), join(app.getPath('videos'), 'AI 提詞機') /* 改名前的錄影資料夾:舊錄影仍可播放 */]
   } catch {
     return []
   }

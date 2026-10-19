@@ -43,7 +43,7 @@ const CONTENT = '各位好,這份稿存在的唯一目的是讓浮層有一個�
 /**
  * 主視窗的辨識:**只有主視窗有側欄**(與 helpers/launch.ts 同一條規則)。
  *
- * 為什麼不用標題:錄音/錄影時 document.title 會被換成「● 錄音中 — AI 提詞機」
+ * 為什麼不用標題:錄音/錄影時 document.title 會被換成「● 錄音中 — 真詞 ScriptZen」
  * (見 lib/captureIndicator.ts),用標題會在錄音中的測試裡指錯視窗。
  *
  * 為什麼不用 URL 反過來推主視窗:這支測試本來就要**關掉**主視窗,而關掉之後

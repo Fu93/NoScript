@@ -140,10 +140,11 @@ describe('錄影預覽:只認 basename + .webm/.mp4', () => {
     expect(normalize(h.calls[1])).toContain('/tp-videos/')
   })
 
-  it('兩個根目錄都沒有 → 404', async () => {
+  it('三個根目錄(暫存、新影片資料夾、改名前的舊影片資料夾)都沒有 → 404', async () => {
     h.impl = () => Promise.resolve({ ok: false, body: null, status: 404 })
     const r = await call(appRecordUrl('gone.webm'))
     expect(r.status).toBe(404)
-    expect(h.calls).toHaveLength(2)
+    expect(h.calls).toHaveLength(3)
+    expect(decodeURIComponent(h.calls[2])).toContain('AI 提詞機')
   })
 })

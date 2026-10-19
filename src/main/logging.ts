@@ -85,7 +85,7 @@ export function initLogging(): void {
     // before-quit 的收尾(存設定、關守衛),比 process.exit 穩。
     try {
       dialog.showErrorBox(
-        'AI 提詞機發生無法復原的錯誤',
+        '真詞 ScriptZen發生無法復原的錯誤',
         `應用程式將關閉。錯誤內容已寫入日誌:\n${logFile()}\n\n${err.message}`
       )
     } catch {

@@ -29,16 +29,16 @@ beforeEach(() => clearCaptureIndicators(noop))
 describe('captureIndicator', () => {
   it('開始擷取 → 通知 active + 標籤;解除 → 通知 inactive', () => {
     const { calls, transport } = recorder()
-    setCaptureIndicator('record', '● 錄音中 — AI 提詞機', transport)
-    expect(calls).toEqual([{ active: true, label: '● 錄音中 — AI 提詞機' }])
+    setCaptureIndicator('record', '● 錄音中 — 真詞 ScriptZen', transport)
+    expect(calls).toEqual([{ active: true, label: '● 錄音中 — 真詞 ScriptZen' }])
     setCaptureIndicator('record', null, transport)
     expect(calls[1]).toEqual({ active: false, label: '' })
   })
 
   it('兩個 owner:清掉其中一個不該把另一個的指示清掉,也不該重複通知', () => {
     const { calls, transport } = recorder()
-    setCaptureIndicator('record', '● 錄音中 — AI 提詞機', transport)
-    setCaptureIndicator('practice', '● 錄音中 — AI 提詞機', transport)
+    setCaptureIndicator('record', '● 錄音中 — 真詞 ScriptZen', transport)
+    setCaptureIndicator('practice', '● 錄音中 — 真詞 ScriptZen', transport)
     // 同標籤:第二個 owner 不改變有效狀態 → 不通知
     expect(calls.length).toBe(1)
     setCaptureIndicator('practice', null, transport)
@@ -52,23 +52,23 @@ describe('captureIndicator', () => {
 
   it('先結束的那個若正是顯示中的,標籤交棒給下一個 owner', () => {
     const { calls, transport } = recorder()
-    setCaptureIndicator('record', '● 錄音中 — AI 提詞機', transport)
-    setCaptureIndicator('scripts-rec', '● 錄影中 — AI 提詞機', transport)
+    setCaptureIndicator('record', '● 錄音中 — 真詞 ScriptZen', transport)
+    setCaptureIndicator('scripts-rec', '● 錄影中 — 真詞 ScriptZen', transport)
     setCaptureIndicator('record', null, transport)
-    expect(calls[calls.length - 1]).toEqual({ active: true, label: '● 錄影中 — AI 提詞機' })
+    expect(calls[calls.length - 1]).toEqual({ active: true, label: '● 錄影中 — 真詞 ScriptZen' })
   })
 
   it('重複上報同一個狀態不重複通知(重複 render 不打 IPC)', () => {
     const { calls, transport } = recorder()
-    setCaptureIndicator('record', '● 錄音中 — AI 提詞機', transport)
-    setCaptureIndicator('record', '● 錄音中 — AI 提詞機', transport)
+    setCaptureIndicator('record', '● 錄音中 — 真詞 ScriptZen', transport)
+    setCaptureIndicator('record', '● 錄音中 — 真詞 ScriptZen', transport)
     expect(calls.length).toBe(1)
   })
 
   it('空標籤退回預設標籤(不會把空字串設上視窗標題)', () => {
     const { calls, transport } = recorder()
     setCaptureIndicator('record', '', transport)
-    expect(calls[0].label).toBe('● 錄音中 — AI 提詞機')
+    expect(calls[0].label).toBe('● 錄音中 — 真詞 ScriptZen')
   })
 
   it('沒有任何 owner 時,clear 不平白通知', () => {

@@ -28,7 +28,7 @@
  * `writeText` 被拒絕時會丟錯,而 App 兩處都**誠實地**接住它(ErrorBoundary 走
  * catch、設定頁換一句 toast)—— 所以「按了沒有紅色錯誤」在修好之前與之後
  * 長得一模一樣。唯一分得出差別的證據是**讀回來的那段文字**:報告的固定標頭
- * (`=== AI 提詞機 診斷報告 ===`)與崩潰畫面的 stack 區塊。
+ * (`=== 真詞 ScriptZen 診斷報告 ===`)與崩潰畫面的 stack 區塊。
  *
  * 執行需先 `npm run build`。
  */
@@ -105,7 +105,7 @@ test.describe('剪貼簿複製', () => {
           message:
             '按了「複製診斷報告」之後剪貼簿必須有內容 —— 白名單少了 clipboard-sanitized-write 時,writeText 會以 NotAllowedError 被拒,而畫面只會換一句 toast'
         })
-        .toContain('=== AI 提詞機 診斷報告 ===')
+        .toContain('=== 真詞 ScriptZen 診斷報告 ===')
     } finally {
       await app.close()
     }

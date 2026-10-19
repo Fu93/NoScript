@@ -544,7 +544,7 @@ export default function Scripts({
       return
     }
     setOrphans([])
-    if (mode === 'keep') toast.success(`已把 ${res.moved ?? 0} 段未完成的錄影放到「影片/AI 提詞機」`)
+    if (mode === 'keep') toast.success(`已把 ${res.moved ?? 0} 段未完成的錄影放到「影片/ScriptZen」`)
     else toast.info('已清除未完成的錄影暫存檔')
   }
   const recorderRef = useRef<MediaRecorder | null>(null)
@@ -621,7 +621,7 @@ export default function Scripts({
   // 錄影中的環境指示(見 lib/captureIndicator.ts):
   // 錄影提詞會把攝影機+麥克風開著數分鐘到數小時,最小化後「還在錄」原本不可見。
   useEffect(() => {
-    setCaptureIndicator('scripts-rec', recording ? '● 錄影中 — AI 提詞機' : null)
+    setCaptureIndicator('scripts-rec', recording ? '● 錄影中 — 真詞 ScriptZen' : null)
   }, [recording])
   // 離頁必還原(unmount 清理雖然會停掉錄影,但那時 recording state 已不更新)
   useEffect(() => () => setCaptureIndicator('scripts-rec', null), [])
@@ -815,7 +815,7 @@ export default function Scripts({
                 isBlob: false
               })
             }
-            toast.success(res.autoSaved ? '已存到「影片/AI 提詞機」' : '錄影已儲存')
+            toast.success(res.autoSaved ? '已存到「影片/ScriptZen」' : '錄影已儲存')
           } else if (res.error === 'discarded') {
             toast.info('已放棄這段錄影。')
           } else {
@@ -1100,7 +1100,7 @@ export default function Scripts({
               className="btn-primary text-xs"
               onClick={() => void resolveOrphans('keep')}
             >
-              保留到「影片/AI 提詞機」
+              保留到「影片/ScriptZen」
             </button>
             <button
               data-effect-id="rec-orphans-discard"

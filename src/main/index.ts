@@ -1,5 +1,7 @@
 import { app, globalShortcut, powerMonitor, screen } from 'electron'
 import { mkdirSync } from 'fs'
+import { join } from 'path'
+import { USER_DATA_DIR_NAME } from '@shared/brand'
 import { initState, state } from './state'
 import {
   createMainWindow,
@@ -44,6 +46,11 @@ const isolation = resolveE2EIsolation({
   systemTemp: app.getPath('temp'),
   now: Date.now()
 })
+// 改名為「真詞 ScriptZen」後仍**固定 userData 為 %APPDATA%\\ai-teleprompter**(2026-10-19):
+// Electron 預設依 productName/name 決定這個資料夾,改名若讓它跟著變,使用者的講稿
+// (IndexedDB)、設定、金鑰與日誌會「全部不見」。顯式釘住 = 零遷移、舊資料原地沿用。
+// e2e 隔離(下一段)會再覆寫,不受影響。
+if (!isolation) app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME))
 if (isolation) {
   // setPath 對不存在的目錄會丟錯,所以先建立(見 Electron 的 app.setPath 說明)。
   // 先建 userData 之外的兩個子目錄:錄影的第一片之前就寫檔,沒有 recursive 的話
@@ -124,7 +131,8 @@ if (!gotLock) {
      * 而先能說出來的那一步,價值已經等於「使用者知道要重新開始」。
      */
     powerMonitor.on('resume', notifySystemResumed)
-    registerHotkeys()    initUpdater()
+    registerHotkeys()
+    initUpdater()
     /**
      * `startup_main_ready` —— 這個事件名在 shared/observability.ts 裡早已宣告,
      * 但一直到這裡都沒有任何呼叫端。

@@ -299,7 +299,7 @@ describe('videoRecording — 存檔與預覽旗標', () => {
     const res = await saveVideoRecording('kept.webm')
     expect(res.ok).toBe(true)
     expect(res.autoSaved).toBe(true)
-    expect(res.filePath).toContain('AI 提詞機')
+    expect(res.filePath).toContain('ScriptZen')
   })
 })
 

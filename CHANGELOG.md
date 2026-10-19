@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+### 改名:AI 提詞機 → 真詞 ScriptZen(2026-10-19)
+- 顯示名稱「真詞 ScriptZen」(視窗標題、系統匣、捷徑);productName/執行檔/安裝檔為 `ScriptZen`(`ScriptZen-Setup-*.exe`、`ScriptZen-Portable-*.exe`)。
+- **資料不搬家**:userData 仍是 `%APPDATA%\ai-teleprompter`(main 顯式釘住),講稿、設定、金鑰、日誌原地沿用;IndexedDB 名稱、備份格式 `ai-teleprompter-backup` 不變,舊備份可還原。
+- **appId 不變**(`tw.fu93.ai-teleprompter`):安裝新版視為同一個 App 的升級,不會新舊並存。
+- 新錄影存到「影片/ScriptZen」;改名前的「影片/AI 提詞機」仍在預覽白名單,舊錄影可播放(不搬檔)。
+- 下方舊條目保留原名(歷史紀錄)。
+
+### 顯示模式
+- 閱讀線(連續捲動,位置/粗細可調)、欄寬(每行字數)與每行字數提示、行距滑桿、浮層播放倒數(與錄影前 3-2-1 去重)、定時捲動(估計值)。
+- 修:逐句短語/逐詞高亮把章節標記「#」原樣顯示;播放倒數數字加實心暗底圓。
+
 ## [0.3.0-beta.1] - 2026-10-18
 
 > Beta。macOS 版(含「進階擷取排除(私有 API)」Beta 功能)**尚未在實體 Mac 驗證**;倉庫為私有,不公開發佈,安裝檔來自私有 draft Release / CI artifacts。

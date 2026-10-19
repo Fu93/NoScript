@@ -488,7 +488,7 @@ async function mkOrphan(main: Page, bytes: number): Promise<void> {
  * (第十二輪真的發生過,而紅的原因與被測的產品無關)。
  *
  * 這一條把兩顆鈕各自的效果釘在硬碟上(不是看 toast):
- *   保留 → 檔案被搬到 videos 隔離根的「AI 提詞機」,而且位元組數不變
+ *   保留 → 檔案被搬到 videos 隔離根的「ScriptZen」,而且位元組數不變
  *   清除 → 檔案真的從磁碟消失,而且沒有被搬到別的地方
  *
  * 為什麼值得擋 merge:這是**資料救回**路徑。一顆「按了沒反應」的鈕在這裡的
@@ -500,7 +500,7 @@ test('孤兒橫幅:保留真的把檔案搬進隔離的影片夾、清除真的�
   const pinned = join(tmpdir(), `ai-tp-orphan-${Date.now()}`)
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinned }
   const recDir = join(pinned, 'temp', 'ai-teleprompter-recordings')
-  const outDir = join(pinned, 'videos', 'AI 提詞機')
+  const outDir = join(pinned, 'videos', 'ScriptZen')
 
   const { app, main } = await launchApp(env)
   try {

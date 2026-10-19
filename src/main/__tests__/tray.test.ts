@@ -286,7 +286,7 @@ describe('建立匣圖示', () => {
     // 來源 .ico 只有一個 256×256 的 frame,不縮的話匣裡是一團模糊
     expect(imageMock.resize.mock.calls[0][0], '匣圖示必須縮到 16px').toEqual({ width: 16, height: 16 })
     const t = trays[0]
-    expect((t.setToolTip as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe('AI 提詞機')
+    expect((t.setToolTip as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe('真詞 ScriptZen')
     expect((t.on as { mock: { calls: unknown[][] } }).mock.calls.map((c) => c[0])).toEqual([
       'click',
       'right-click'
@@ -355,10 +355,10 @@ describe('錄音/錄影中的匣指示(on-air 紅點)', () => {
     tray.createTray()
     const t = trays[0]
 
-    tray.setTrayCaptureIndicator(true, '● 錄影中 — AI 提詞機')
+    tray.setTrayCaptureIndicator(true, '● 錄影中 — 真詞 ScriptZen')
 
     expect(lastImage(t), '錄影中必須換成那顆紅點').toBe(recordingMock)
-    expect(lastTooltip(t)).toBe('● 錄影中 — AI 提詞機')
+    expect(lastTooltip(t)).toBe('● 錄影中 — 真詞 ScriptZen')
     expect(
       logMock.mock.calls.some(([level, msg]) => level === 'INFO' && String(msg).includes('錄影中')),
       '指示開始要留痕(「它到底有沒有在錄」只有日誌能回答)'
@@ -371,11 +371,11 @@ describe('錄音/錄影中的匣指示(on-air 紅點)', () => {
     const t = trays[0]
     const idle = imageMock.resize.mock.results[0].value
 
-    tray.setTrayCaptureIndicator(true, '● 錄音中 — AI 提詞機')
+    tray.setTrayCaptureIndicator(true, '● 錄音中 — 真詞 ScriptZen')
     tray.setTrayCaptureIndicator(false)
 
     expect(lastImage(t), '結束後要還原成同一顆常態圖').toBe(idle)
-    expect(lastTooltip(t)).toBe('AI 提詞機')
+    expect(lastTooltip(t)).toBe('真詞 ScriptZen')
   })
 
   it('同一個狀態再報一次:不動圖、不留日誌(指示是持續性的,不能洗日誌)', async () => {
@@ -383,11 +383,11 @@ describe('錄音/錄影中的匣指示(on-air 紅點)', () => {
     tray.createTray()
     const t = trays[0]
 
-    tray.setTrayCaptureIndicator(true, '● 錄音中 — AI 提詞機')
+    tray.setTrayCaptureIndicator(true, '● 錄音中 — 真詞 ScriptZen')
     const afterFirst = (t.setImage as { mock: { calls: unknown[][] } }).mock.calls.length
     const logsAfterFirst = logMock.mock.calls.length
 
-    tray.setTrayCaptureIndicator(true, '● 錄音中 — AI 提詞機')
+    tray.setTrayCaptureIndicator(true, '● 錄音中 — 真詞 ScriptZen')
 
     expect((t.setImage as { mock: { calls: unknown[][] } }).mock.calls.length).toBe(afterFirst)
     expect(logMock.mock.calls.length).toBe(logsAfterFirst)
@@ -396,7 +396,7 @@ describe('錄音/錄影中的匣指示(on-air 紅點)', () => {
   it('匣還沒建立(或建立失敗)時不丢例外,而且匣一建立就套用最後一次的狀態', async () => {
     const { tray, trays, recordingMock } = await loadTray()
 
-    expect(() => tray.setTrayCaptureIndicator(true, '● 錄影中 — AI 提詞機')).not.toThrow()
+    expect(() => tray.setTrayCaptureIndicator(true, '● 錄影中 — 真詞 ScriptZen')).not.toThrow()
 
     tray.createTray()
     expect(
@@ -410,10 +410,10 @@ describe('錄音/錄影中的匣指示(on-air 紅點)', () => {
     tray.createTray()
     const t = trays[0]
 
-    expect(() => tray.setTrayCaptureIndicator(true, '● 錄音中 — AI 提詞機')).not.toThrow()
+    expect(() => tray.setTrayCaptureIndicator(true, '● 錄音中 — 真詞 ScriptZen')).not.toThrow()
 
     expect(lastImage(t), '沒有紅點時不要留下一顆空圖').toBe(imageMock.resize.mock.results[0].value)
-    expect(lastTooltip(t), '圖示少了,但「在錄」這件事還是要說出來').toBe('● 錄音中 — AI 提詞機')
+    expect(lastTooltip(t), '圖示少了,但「在錄」這件事還是要說出來').toBe('● 錄音中 — 真詞 ScriptZen')
     expect(
       logMock.mock.calls.some(([level, msg]) => level === 'WARN' && String(msg).includes('錄音樣式載不到')),
       '載不到錄音圖示要留痕(不然它與「指示沒接上」長得一樣)'

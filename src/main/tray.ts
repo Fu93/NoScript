@@ -53,7 +53,7 @@ const TRAY_ICON_FILE = 'icon.ico'
 const TRAY_RECORDING_ICON_FILE = 'tray-recording.png'
 
 /** 匣圖示的預設 tooltip(沒有進行中的錄音/錄影時)。 */
-const TRAY_IDLE_TOOLTIP = 'AI 提詞機'
+const TRAY_IDLE_TOOLTIP = '真詞 ScriptZen'
 
 export interface TrayIconPathInput {
   /** app.isPackaged —— 決定要找「repo 裡的 resources/」還是「安裝目錄的 resources/」 */
@@ -128,7 +128,7 @@ export function trayMenuItems(s: TrayMenuState, a: TrayActions): MenuItemConstru
     ...(s.clickThrough ? [clickThroughItem, overlayItem] : [overlayItem, clickThroughItem]),
     { label: '叫回主視窗', click: a.showMainWindow },
     { type: 'separator' },
-    { label: '結束 AI 提詞機', click: a.quit }
+    { label: '結束 真詞 ScriptZen', click: a.quit }
   ]
 }
 
@@ -258,7 +258,7 @@ function applyIndicator(tray: Tray): void {
   try {
     const image = indicator.active ? (recordingImage ?? idleImage) : idleImage
     if (image) tray.setImage(image)
-    const tooltip = indicator.active ? indicator.label?.trim() || '錄音中 — AI 提詞機' : TRAY_IDLE_TOOLTIP
+    const tooltip = indicator.active ? indicator.label?.trim() || '錄音中 — 真詞 ScriptZen' : TRAY_IDLE_TOOLTIP
     tray.setToolTip(tooltip)
     applied = { ...indicator }
     // 第一次套用且本來就是 idle 時不記:那一行會被讀成「匣圖示自己還原了一次」,
@@ -277,7 +277,7 @@ function applyIndicator(tray: Tray): void {
  * 錄音/錄影開始或結束時更新匣圖示(由 IPC.WindowCaptureIndicator 呼叫)。
  *
  * 為什麼跟主視窗的標題用**同一個訊號**:那個訊號已經帶著正確的文案
- * (「● 錄影中 — AI 提詞機」,見 lib/captureIndicator.ts 的 owner 制合成),而它已經是
+ * (「● 錄影中 — 真詞 ScriptZen」,見 lib/captureIndicator.ts 的 owner 制合成),而它已經是
  * 「這台機器現在是不是在收音/錄影」的單一出處。另外開一條路徑只會多一個會漂移的狀態源。
  *
  * 為什麼沒有匣時也要記下來:匣有可能建立失敗或還沒建立(見 createTray),而**狀態本身

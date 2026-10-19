@@ -155,7 +155,7 @@ describe('backup', () => {
     })
 
     it('是 JSON 但不是備份檔', () => {
-      expect(() => parseBackup('{"hello":"world"}')).toThrow(/不是 AI 提詞機的備份檔/)
+      expect(() => parseBackup('{"hello":"world"}')).toThrow(/不是 真詞 ScriptZen的備份檔/)
     })
 
     it('版本比 App 新 —— 說清楚是「先更新 App」而不是「檔案壞了」', () => {
@@ -183,7 +183,7 @@ describe('backup', () => {
       } catch (e) {
         msg = (e as Error).message
       }
-      expect(msg).toContain('AI 提詞機')
+      expect(msg).toContain('真詞 ScriptZen')
     })
   })
 

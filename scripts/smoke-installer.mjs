@@ -12,8 +12,8 @@ mkdirSync(out, { recursive: true })
 const report = []
 const log = (ok, msg) => { report.push(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); console.log(report.at(-1)) }
 
-const setup = readdirSync(dist).find((f) => /^AI-Teleprompter-Setup-.*\.exe$/.test(f) && !f.includes('uninstaller'))
-const portable = readdirSync(dist).find((f) => /^AI-Teleprompter-Portable-.*\.exe$/.test(f))
+const setup = readdirSync(dist).find((f) => /^ScriptZen-Setup-.*\.exe$/.test(f) && !f.includes('uninstaller'))
+const portable = readdirSync(dist).find((f) => /^ScriptZen-Portable-.*\.exe$/.test(f))
 if (!setup) throw new Error('找不到 Setup exe')
 
 const root = mkdtempSync(join(tmpdir(), 'ai-tp-smoke-'))
@@ -22,7 +22,7 @@ const installDir = join(root, 'install')
 // 1) 靜默安裝(NSIS:/D 必須是最後一個參數、不能加引號)
 const inst = spawnSync(join(dist, setup), ['/S', `/D=${installDir}`], { stdio: 'inherit' })
 log(inst.status === 0, `靜默安裝結束碼 ${inst.status}`)
-const exe = join(installDir, 'AI 提詞機.exe')
+const exe = join(installDir, 'ScriptZen.exe')
 log(existsSync(exe), `安裝後主程式存在:${exe}`)
 for (const f of ['resources/app.asar', 'resources/icon.ico', 'resources/tray-icon.png', 'resources/tray-recording.png', 'resources/packs']) {
   log(existsSync(join(installDir, f)), `打包資源存在:${f}`)
@@ -92,7 +92,7 @@ if (portable) {
 }
 
 // 4) 解除安裝
-const un = join(installDir, 'Uninstall AI 提詞機.exe')
+const un = join(installDir, 'Uninstall ScriptZen.exe')
 if (existsSync(un)) {
   const r = spawnSync(un, ['/S', `_?=${installDir}`], { stdio: 'inherit' })
   log(r.status === 0, `靜默解除安裝結束碼 ${r.status}`)

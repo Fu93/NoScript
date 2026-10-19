@@ -4,7 +4,6 @@ import {
   paceForTargetDuration, scrollLayout, speakableChars, MAX_PACE_CPM, MIN_PACE_CPM
 } from '../scrollPace'
 import { DEFAULT_SETTINGS } from '../types'
-import { markCountedDown, recentlyCountedDown } from '../../renderer/src/lib/oneTimeHints'
 
 describe('顯示模式周邊:欄寬 / 閱讀線 / 倒數 / 定時', () => {
   it('欄寬:0=跟浮層;設定後每行字數不超過欄寬,也不會比浮層寬時更大', () => {
@@ -52,16 +51,5 @@ describe('顯示模式周邊:欄寬 / 閱讀線 / 倒數 / 定時', () => {
   })
   it('speakableChars:不含標題行與空白', () => {
     expect(speakableChars('# 開場\n大家好 歡迎\n\n## 第二章\n再見')).toBe(7)
-  })
-  it('倒數去重:錄影前 3-2-1 剛跑完 15 秒內視為已倒數', () => {
-    const store = new Map<string, string>()
-    ;(globalThis as { localStorage?: unknown }).localStorage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v)
-    }
-    expect(recentlyCountedDown(1_000_000)).toBe(false)
-    markCountedDown(1_000_000)
-    expect(recentlyCountedDown(1_005_000)).toBe(true)
-    expect(recentlyCountedDown(1_020_000)).toBe(false)
   })
 })

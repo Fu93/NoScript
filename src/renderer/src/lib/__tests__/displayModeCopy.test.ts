@@ -19,3 +19,12 @@ describe('顯示模式文案', () => {
     expect(settings).toContain('±{PACE_STEP_CPM} 字/分')
   })
 })
+
+describe('逐句/逐詞不顯示章節標記 #', () => {
+  it('stripHeadingMark', async () => {
+    const { stripHeadingMark } = await import('../../overlay/Surfaces')
+    expect(stripHeadingMark('# 開場')).toBe('開場')
+    expect(stripHeadingMark('##第二章')).toBe('第二章')
+    expect(stripHeadingMark('C# 很好')).toBe('C# 很好')
+  })
+})

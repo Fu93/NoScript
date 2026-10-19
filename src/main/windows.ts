@@ -250,7 +250,7 @@ export function createMainWindow(): BrowserWindow {
     backgroundColor: '#0b0d12',
     show: false,
     autoHideMenuBar: true,
-    title: 'AI 提詞機',
+    title: '真詞 ScriptZen',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

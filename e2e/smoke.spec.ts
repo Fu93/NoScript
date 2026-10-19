@@ -30,7 +30,7 @@ test('啟動後有主視窗 + 浮層視窗,標題正確', async () => {
   const { app, main } = await launchApp()
   try {
     // renderer 側標題
-    expect(await main.title()).toBe('AI 提詞機')
+    expect(await main.title()).toBe('真詞 ScriptZen')
     // 浮層視窗與主視窗同時建立,但載入完成有先後 → 輪詢等待
     await expect
       .poll(() => app.windows().length, { timeout: 15_000, intervals: [500, 1_000, 2_000] })
@@ -92,7 +92,7 @@ test('浮層掉出畫面:自動拉回 + 工具列「置中」按鈕', async () =
     await overlayPage.waitForLoadState('domcontentloaded')
     await main.evaluate(() => window.api.overlayShow({ title: '置中測試', content: '測試內容' }))
 
-    // 浮層與主視窗共用同一份 index.html,標題都是「AI 提詞機」,
+    // 浮層與主視窗共用同一份 index.html,標題都是「真詞 ScriptZen」,
     // 只能用 URL hash(#/overlay)區分 —— 這也是先前測試抓錯視窗的原因。
     const overlayId = await app.evaluate(({ BrowserWindow }) => {
       // dev 是 #/overlay、packaged 是 #overlay(win.loadFile 的 hash 會吃掉斜線),兩種都收

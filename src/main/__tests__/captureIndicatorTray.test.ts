@@ -90,11 +90,11 @@ describe('環境指示:視窗在的時候', () => {
     const win = windowStub()
     state.mainWindow = win as never
 
-    fireIndicator({ active: true, label: '● 錄影中 — AI 提詞機' })
+    fireIndicator({ active: true, label: '● 錄影中 — 真詞 ScriptZen' })
 
-    expect(win.setTitle).toHaveBeenCalledWith('● 錄影中 — AI 提詞機')
+    expect(win.setTitle).toHaveBeenCalledWith('● 錄影中 — 真詞 ScriptZen')
     expect(win.flashFrame).toHaveBeenCalledWith(true)
-    expect(m.trayIndicator).toHaveBeenCalledWith(true, '● 錄影中 — AI 提詞機')
+    expect(m.trayIndicator).toHaveBeenCalledWith(true, '● 錄影中 — 真詞 ScriptZen')
   })
 
   it('結束時標題還原,匣指示帶著 active=false 送出去', () => {
@@ -103,7 +103,7 @@ describe('環境指示:視窗在的時候', () => {
 
     fireIndicator({ active: false })
 
-    expect(win.setTitle).toHaveBeenCalledWith('AI 提詞機')
+    expect(win.setTitle).toHaveBeenCalledWith('真詞 ScriptZen')
     expect(win.flashFrame).toHaveBeenCalledWith(false)
     expect(m.trayIndicator).toHaveBeenCalledWith(false, undefined)
   })
@@ -113,19 +113,19 @@ describe('環境指示:主視窗不在了(錄影中關掉主視窗)', () => {
   it('匣圖示仍然要被更新 —— 它是那一刻唯一還說得出「還在錄」的地方', () => {
     state.mainWindow = null
 
-    fireIndicator({ active: true, label: '● 錄影中 — AI 提詞機' })
+    fireIndicator({ active: true, label: '● 錄影中 — 真詞 ScriptZen' })
 
     expect(
       m.trayIndicator,
       '主視窗缺席時整條指示被 return 掉了:使用者會以為錄影已經停止'
-    ).toHaveBeenCalledWith(true, '● 錄影中 — AI 提詞機')
+    ).toHaveBeenCalledWith(true, '● 錄影中 — 真詞 ScriptZen')
   })
 
   it('視窗存在但已經被銷毀時也一樣', () => {
     state.mainWindow = windowStub(true) as never
 
-    fireIndicator({ active: true, label: '● 錄音中 — AI 提詞機' })
+    fireIndicator({ active: true, label: '● 錄音中 — 真詞 ScriptZen' })
 
-    expect(m.trayIndicator).toHaveBeenCalledWith(true, '● 錄音中 — AI 提詞機')
+    expect(m.trayIndicator).toHaveBeenCalledWith(true, '● 錄音中 — 真詞 ScriptZen')
   })
 })

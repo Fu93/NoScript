@@ -268,13 +268,17 @@ export default function OverlayApp(): JSX.Element {
   useEffect(() => () => { if (cdTimerRef.current) clearTimeout(cdTimerRef.current) }, [])
   const stateRef = useRef(state)
   stateRef.current = state
+  // 「從頭」用位置判斷而不是只看 status:載入時捲動同步會呼叫 seekTo,把 idle 變 paused(位置仍是 0)
+  const progressRef = useRef(0)
+  progressRef.current = progress ?? 0
   const playCountdownRef = useRef(0)
   playCountdownRef.current = o?.playCountdown ?? 0
   const controls = useMemo(() => {
     const begin = (go: () => void): void => {
       const n = playCountdownRef.current
       const st = stateRef.current?.status
-      if (n <= 0 || !(st === 'idle' || st === 'completed') || recentlyCountedDown()) {
+      const atStart = st === 'idle' || st === 'completed' || (st === 'paused' && progressRef.current <= 0.001)
+      if (n <= 0 || !atStart || recentlyCountedDown()) {
         go()
         return
       }
@@ -1351,30 +1355,6 @@ export default function OverlayApp(): JSX.Element {
           },
         ] as MoreMenuItem[])
       : []),
-    ...(displayMode === 'scroll' && !isBullet && content
-      ? ([
-          {
-            id: 'timed-scroll',
-            label: timedMin ? `定時 ${timedMin} 分` : '定時捲動',
-            title: '定時捲動(估計):每按一次換下一個目標時長,自動換算語速;實際時間會受停頓、重讀影響',
-            icon: <span className="text-[11px] font-bold leading-none">⏱</span>,
-            active: timedMin !== null,
-            onSelect: () => {
-              const presets = [1, 2, 3, 5, 10, 15, 20]
-              const next = presets[(presets.indexOf(timedMin ?? 0) + 1) % presets.length]
-              const r = paceForTargetDuration(speakableChars(content), next * 60)
-              if (!r) return
-              setTimedMin(next)
-              void patchOverlay({ paceCpm: r.pace })
-              setFollowNotice(
-                r.clamped
-                  ? `目標 ${next} 分需要約 ${r.needed} 字/分,超出可調範圍(${MIN_PACE}–${MAX_PACE}),已限制為 ${r.pace} 字/分,預估約 ${Math.round(r.estimatedSec / 60)} 分(估計值)`
-                  : `定時 ${next} 分 → ${r.pace} 字/分(估計,不含停頓與章節切換)`
-              )
-            },
-          },
-        ] as MoreMenuItem[])
-      : []),
     ...(isBullet
       ? []
       : [
@@ -1461,6 +1441,30 @@ export default function OverlayApp(): JSX.Element {
       active: o.clickThrough,
       onSelect: () => void window.api.overlaySetClickThrough(!o.clickThrough),
     },
+    ...(displayMode === 'scroll' && !isBullet && content
+      ? ([
+          {
+            id: 'timed-scroll',
+            label: timedMin ? `定時 ${timedMin} 分` : '定時捲動',
+            title: '定時捲動(估計):每按一次換下一個目標時長,自動換算語速;實際時間會受停頓、重讀影響',
+            icon: <span className="text-[11px] font-bold leading-none">⏱</span>,
+            active: timedMin !== null,
+            onSelect: () => {
+              const presets = [1, 2, 3, 5, 10, 15, 20]
+              const next = presets[(presets.indexOf(timedMin ?? 0) + 1) % presets.length]
+              const r = paceForTargetDuration(speakableChars(content), next * 60)
+              if (!r) return
+              setTimedMin(next)
+              void patchOverlay({ paceCpm: r.pace })
+              setFollowNotice(
+                r.clamped
+                  ? `目標 ${next} 分需要約 ${r.needed} 字/分,超出可調範圍(${MIN_PACE}–${MAX_PACE}),已限制為 ${r.pace} 字/分,預估約 ${Math.round(r.estimatedSec / 60)} 分(估計值)`
+                  : `定時 ${next} 分 → ${r.pace} 字/分(估計,不含停頓與章節切換)`
+              )
+            },
+          },
+        ] as MoreMenuItem[])
+      : []),
   ]
   return (
     <div
@@ -1775,9 +1779,12 @@ export default function OverlayApp(): JSX.Element {
           {playCd !== null && (
             <div
               data-play-countdown={playCd}
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-7xl font-bold tabular-nums text-amber-300"
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
             >
-              {playCd}
+              {/* 實心暗底圓(無陰影):截圖發現數字直接疊在正文上難讀 */}
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-studio-950/85 text-6xl font-bold tabular-nums text-amber-300">
+                {playCd}
+              </span>
             </div>
           )}
           {displayMode === 'phrase' && <PhraseSurface model={model} state={state} fontSize={o.fontSize} />}

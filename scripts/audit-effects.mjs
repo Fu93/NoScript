@@ -3906,7 +3906,7 @@ async function stepRound3(app, main) {
     )
   } else {
     await app.evaluate(({ BrowserWindow }) => {
-      for (const w of BrowserWindow.getAllWindows()) if (w.getTitle() === 'AI 提詞機') w.hide()
+      for (const w of BrowserWindow.getAllWindows()) if (w.getTitle() === '真詞 ScriptZen') w.hide()
     })
     await sleep(400)
     const showClicked = await clickEffectId(overlayWin, 'overlay-show-main')
@@ -3915,7 +3915,7 @@ async function stepRound3(app, main) {
     } else {
       await sleep(900)
       const visible = await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().some((w) => w.getTitle() === 'AI 提詞機' && w.isVisible())
+        BrowserWindow.getAllWindows().some((w) => w.getTitle() === '真詞 ScriptZen' && w.isVisible())
       )
       if (visible) {
         pShowMain.works('主視窗被藏起來之後,按鈕把它帶回前景(不必重啟 App)', EVIDENCE.OTHER_WINDOW)
@@ -3948,7 +3948,7 @@ async function stepRound3(app, main) {
   // 無論結果如何都把主視窗放回來:hide 是這一步自己造成的,
   // 留給下一步一個看不見的主視窗會把後面的步驟整批變成假紅。
   await app.evaluate(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows()) if (w.getTitle() === 'AI 提詞機') w.show()
+    for (const w of BrowserWindow.getAllWindows()) if (w.getTitle() === '真詞 ScriptZen') w.show()
   })
 }
 

@@ -309,7 +309,7 @@ export function redactMessageSecrets(message: string): string {
  */
 export function formatDiagnosticsReport(r: DiagnosticsReport): string {
   const lines: string[] = [
-    '=== AI 提詞機 診斷報告 ===',
+    '=== 真詞 ScriptZen 診斷報告 ===',
     `版本:${r.appVersion}`,
     `平台:${r.platform}`,
     `產生時間:${r.generatedAt}`,

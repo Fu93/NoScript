@@ -36,7 +36,7 @@ function tempDir(): string {
 
 /** 「保留」時的目的地:與錄影正常存檔的預設資料夾同一個地方 */
 function videosDir(): string {
-  return join(app.getPath('videos'), 'AI 提詞機')
+  return join(app.getPath('videos'), 'ScriptZen')
 }
 
 interface Active {
@@ -244,7 +244,7 @@ export async function saveVideoRecording(defaultName: string): Promise<VideoReco
       cancelId: 1,
       title: '這段錄影要保留嗎？',
       message: '你取消了另存,這段錄影還沒有寫進任何地方。',
-      detail: '選「存到預設資料夾」會把它放到「影片/AI 提詞機」;選「放棄」才會真的刪掉。'
+      detail: '選「存到預設資料夾」會把它放到「影片/ScriptZen」;選「放棄」才會真的刪掉。'
     }
     const pick = win ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box)
     if (pick.response === 0) {

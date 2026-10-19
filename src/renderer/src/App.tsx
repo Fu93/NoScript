@@ -349,7 +349,7 @@ function MainApp(): JSX.Element {
             <ScrollText size={18} />
           </div>
           <div>
-            <div className="text-sm font-semibold tracking-tight">AI 提詞機</div>
+            <div className="text-sm font-semibold tracking-tight">真詞 ScriptZen</div>
             <div className="text-[11px] text-ink-500">提詞、跟讀與錄影</div>
           </div>
         </div>
