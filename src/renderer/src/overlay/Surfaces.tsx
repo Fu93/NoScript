@@ -574,7 +574,7 @@ export function KaraokeSurface({
                   : undefined
               }}
             >
-              {w}
+              {w.startsWith('#') ? stripHeadingMark(w) : w}
             </span>
           )
         })}

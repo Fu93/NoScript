@@ -33,7 +33,8 @@ const chunker = createSemanticChunker()
 
 export function buildScriptModel(content: string): ScriptModel {
   const processed = chunker.processScript(content ?? '')
-  const { chunks, wordChunks, spacing } = buildKaraokeChunks(content ?? '')
+  // 逐詞高亮不顯示章節標記「#」(2026-10-19 截圖發現「#開場」);只去掉行首標記,標題文字保留
+  const { chunks, wordChunks, spacing } = buildKaraokeChunks((content ?? '').replace(/^([ \t]*)#{1,6}[ \t]*/gm, '$1'))
   const generated = generateBullets(content ?? '')
   const bullets: OverlayBullet[] =
     generated.length > 0
