@@ -104,3 +104,16 @@ describe('estimatePromptLabel', () => {
     expect(estimatePromptLabel('你好', pace)).toBe('約 1 分鐘（2 字）')
   })
 })
+
+describe('estimatePromptLabel — 中英文統一單位(與浮層一致)', () => {
+  const pace = promptPace({ mode: 'scroll', paceCpm: DEFAULT_PACE_CPM, rate: 1 })
+  it('英文以詞計(1 詞 = 1.6 單位):300 詞 = 480 單位 = 2 分鐘', () => {
+    expect(estimatePromptLabel(Array(300).fill('word').join(' '), pace)).toBe('約 2 分鐘（300 詞）')
+  })
+  it('混排同時顯示字與詞;章節標題不計', () => {
+    expect(estimatePromptLabel('# Intro 開場\n大家好 hello world', pace)).toBe('約 1 分鐘（3 字 + 2 詞）')
+  })
+  it('只有標點/標題時不假裝有時長', () => {
+    expect(estimatePromptLabel('# 開場\n……', pace)).toBe('—')
+  })
+})

@@ -1,3 +1,4 @@
+import { WORD_UNITS } from '@shared/speechUnits'
 import { clampPace } from '@shared/scrollPace'
 
 // 個人化校準公式：瞳距像素 → 觀看距離 → 字級；個人語速 → 滾動速度
@@ -126,9 +127,10 @@ export function gazeOffsetDeg(offsetPx: number, viewingDistanceCm: number): numb
 }
 
 /**
- * 計算朗讀轉錄文字的「可讀字數」：
- * 中文字逐字計；英數字串（單字）每個視為 1 字（中文語速基準的等效換算）。
- * 移除標點、空白與符號。
+ * 計算朗讀轉錄文字的「唸稿單位」(2026-10-19 起與浮層一致,@shared/speechUnits):
+ * 中文字逐字計 1;英數字串(單字)每個 WORD_UNITS = 1.6(估計換算,240 字/分 ≈ 150 wpm)。
+ * 舊版英文詞算 1 字 → 英文朗讀 150 wpm 會被記成 150「字/分」,套到浮層後英文稿只剩約 94 wpm。
+ * 移除標點、空白與符號。結果取到小數一位(pooled 再四捨五入)。
  */
 export function countReadableChars(transcript: string): number {
   const cleaned = transcript
@@ -138,10 +140,20 @@ export function countReadableChars(transcript: string): number {
   if (!cleaned) return 0
   const cjk = cleaned.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g)?.length ?? 0
   const latinWords = cleaned.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').split(/\s+/).filter((w) => /[a-zA-Z0-9]/.test(w)).length
-  return cjk + latinWords
+  return Math.round((cjk + latinWords * WORD_UNITS) * 10) / 10
 }
 
-/** 語速合理性檢查：正常人朗讀中文約 160~400 字/分 */
+/**
+ * 校準朗讀文。英文版是自寫的中性內容,長度約與中文版同等時長(約 60 詞 ≈ 100 單位)。
+ */
+export const CALIBRATION_PASSAGES = {
+  zh: '大家好，很高興今天有機會在這裡分享。接下來我想談三個重點，第一是我們目前的進度，第二是過程中遇到的挑戰，第三是接下來的計畫。這段文字是用來測量你的自然說話速度，請用平常講話的節奏把它完整唸完，不用刻意加快或放慢。',
+  en: 'Hello everyone, and thank you for being here today. I would like to talk about three things: where the project stands right now, the challenges we ran into along the way, and what we plan to do next. This short passage measures your natural speaking pace, so please read it at your usual speed, without rushing or slowing down.',
+  mixed: '大家好，今天想跟大家分享我們的 project 進度。我們用 Python 和一些 open source 工具，完成了第一版 demo。接下來會談遇到的 challenges，以及下一步的計畫。請用平常講話的節奏把這段唸完。'
+} as const
+export type CalibrationPassageLang = keyof typeof CALIBRATION_PASSAGES
+
+/** 語速合理性檢查(唸稿單位/分):正常朗讀中文約 160~400 字/分;英文 100~300 wpm ≈ 160~480 單位 */
 export function isPlausibleRate(charsPerMin: number): boolean {
   return charsPerMin >= 100 && charsPerMin <= 480
 }

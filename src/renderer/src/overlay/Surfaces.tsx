@@ -215,7 +215,7 @@ export function ScrollSurface({
       onWheel={(e) => onWheelAdjust(e.deltaY)}
     >
       <div
-        className="font-medium text-studio-100 select-none"
+        className="tp-text font-medium text-studio-100 select-none"
         style={{
           fontSize: settings.fontSize,
           lineHeight: settings.lineHeight,
@@ -348,7 +348,7 @@ export function PhraseSurface({
     <FitColumn fontSize={fontSize}>
       {/* 行寬鎖 30-35 字(W3C 中文排版甜蜜點),一眼掃完不動頭 */}
       <div
-        className="flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
+        className="tp-text flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
         {groupPhrases(phrases.map((p) => p.text)).map((g) => {
@@ -418,7 +418,7 @@ export function BulletSurface({
         {bullet.title}
       </div>
       {bullet.subPoints.length > 0 && (
-        <ul className="mt-2 space-y-1 text-studio-300" style={{ fontSize: fitPx(Math.max(14, fontSize * 0.58)) }}>
+        <ul className="tp-text mt-2 space-y-1 text-studio-300" style={{ fontSize: fitPx(Math.max(14, fontSize * 0.58)) }}>
           {bullet.subPoints.map((sp, i) => (
             <li key={i} className="flex gap-1.5">
               <span className="text-studio-400">•</span>
@@ -482,7 +482,7 @@ export function LensSurface({
       <div className="flex min-h-0 flex-1 flex-col px-4 pt-1.5 select-none">
         {/* 詞距只留在原文有空白的邊界:逐字切出來的中文字序列若套 gap,
             字與字之間會被拉開 6px,整行讀起來像被拆散。 */}
-        <div className="flex flex-wrap font-semibold leading-snug reading-shadow" style={{ fontSize: LENS_BODY_FONT_PX }}>
+        <div className="tp-text flex flex-wrap font-semibold leading-snug reading-shadow" style={{ fontSize: LENS_BODY_FONT_PX }}>
           {words.map((w, i) => (
             <span
               key={i}
@@ -532,7 +532,7 @@ export function LensSurface({
         {prevSentence}
       </div>
       <div
-        className="flex min-h-0 flex-1 flex-wrap gap-x-2 overflow-hidden font-medium leading-snug reading-shadow"
+        className="tp-text flex min-h-0 flex-1 flex-wrap gap-x-2 overflow-hidden font-medium leading-snug reading-shadow"
         style={{ fontSize: LENS_BODY_FONT_PX }}
       >
         {phrases.map((p, i) => (
@@ -583,7 +583,7 @@ export function KaraokeSurface({
     <FitColumn fontSize={fontSize} className="select-none">
       {/* 同 LensSurface:詞距只留在原文有空白的邊界(見 karaokeTokenSpacing) */}
       <div
-        className="flex flex-wrap gap-y-0.5 font-semibold"
+        className="tp-text flex flex-wrap gap-y-0.5 font-semibold"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
         {words.map((w, i) => {

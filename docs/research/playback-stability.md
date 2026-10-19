@@ -62,12 +62,49 @@
 xvfb 沒有真實 vsync,幀時數字只能證明「迴圈本身不卡」,不代表使用者螢幕上的表現;
 Windows 實機量測待 electron.exe 解除封鎖後補。
 
-## 5. 未做/待辦(誠實列出)
+## 5. 第二輪(2026-10-19 23:31)
 
-- **整數像素捲動的抖動**:目前以 `scrollTop` 推進;在 DPR 1 的螢幕上 Chromium 可能把 scrollTop 量化到整數像素,
-  9–20 px/s 時每幀 0.15–0.35 px 會變成「每 3–6 幀跳 1px」。xvfb 量到的偏離直線 < 1 px,但沒有人眼驗證。
-  改用 `transform: translate3d` 做次像素位移需要同時改手動捲動、跟讀對位、章節跳轉,本輪未做。
-- **長稿虛擬化**:10 萬字目前一次渲染成 DOM;引擎與建模已量過(上表),但瀏覽器 layout/記憶體在 Windows 實機未量。
-- 1.6 單位/詞是估計;使用者若主要講英文,建議用校準頁量自己的語速(校準目前以中文字/分記錄)。
-- 字型 fallback(S8)與長網址換行(S6 `overflow-wrap: anywhere`)本輪未改 CSS。
-- 主視窗的講稿估時(promptPace.ts)仍以字數計;英文稿的估時一致化待下一輪。
+### 5.1 慢速捲動 1px 抖動 → 混合式次像素捲動
+- 研究:Chromium 在 DPR 1 把捲動位移對齊裝置像素;`transform` 走合成器、可落在次像素(web.dev
+  *Stick to compositor-only properties and manage layer count*:https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count )。
+- 作法(`src/renderer/src/overlay/subpixelScroll.ts`):`scrollTop` 寫整數部分(手動捲動、跟讀 `scrollTo`、跳章、
+  暫停反向同步、量測都照舊以它為真相),小數與被夾住的尾端緩衝用正文容器 `translate3d` 補;暫停/跳章時清掉。
+  比整個改成 transform 捲動風險小:不必重寫跟讀與手動捲動。
+- 量測(真實 Electron,xvfb):每幀位移誤差(以 `Math.round(scrollTop)` 模擬像素對齊 + transform)
+  **0.001 px**;只寫 scrollTop 的模型在 9–20 px/s 下每幀誤差最高接近 1 px(停幾幀再跳 1px,依模型推算,
+  不是人眼量測)。門檻:< 0.25 px、位置單調、偏離直線 < 1.5 px。
+- 附帶抓到的既有 bug:浮層先以「沒有稿」開啟時,暫停反向同步的 scroll 監聽器從未掛上 → 暫停中手動捲到後面、
+  按播放被拉回原位(舊版 d2e3f1f 同樣重現)。已修(effect 依賴加 model/displayMode),e2e 釘住。
+
+### 5.2 超長講稿:量測後**不做虛擬化**
+| 稿 | 送稿到可捲動 | DOM 節點 | renderer 工作集(主視窗+浮層) | 改字級強制重排 | 播放 p95 / max |
+|----|------|------|------|------|------|
+| 中文 10 萬字 | 562–608 ms | 240 | 392 MB | 87–93 ms | 16.8 / 16.8 ms |
+| 英文 2 萬詞 | 190–340 ms | 152 | 330 MB | 17–21 ms | 16.7 / 16.8 ms |
+
+連續捲動以段落為單位渲染(節點數與段落數同級,不是逐字),穩態播放沒有掉幀;唯一可感的成本是
+「播放中改字級」的一次性 ~90 ms 重排。虛擬化會讓跟讀對位、章節定位、scrollHeight 量測全部變成估計值,
+以目前數字不划算。門檻(e2e `overlay-long-script.spec.ts`):載入 < 8 s、renderer < 1.5 GB、重排 < 500 ms、
+p95 < 40 ms、穩態最長幀 < 100 ms。`performance.memory` 未開精確模式時是量化值,記憶體以 `app.getAppMetrics()` 為準。
+Windows 實機未量。
+
+### 5.3 主視窗估時
+`estimatePromptLabel` 改用唸稿單位,章節標題不計;英文顯示「N 詞」、混排「X 字 + Y 詞」。
+
+### 5.4 溢出與字型
+- 正文容器 `.tp-text`:`overflow-wrap: anywhere`(會計入 min-content,flex 項目才縮得下)、`word-break: normal`、
+  `line-break: auto`(S6)。e2e 在 520px 寬、四模式放超長網址與 45 字母英文詞,無元素溢出。
+  **誠實註記**:舊版在同一測試下也沒有量到溢出(瀏覽器既有的換行已能處理這組 fixture),這條規則是防線。
+- 字型順序改為拉丁在前:Segoe UI Variable Text / Segoe UI / -apple-system → Noto Sans TC Variable(內建)/
+  PingFang TC / Microsoft JhengHei UI … (S8)。舊版 Noto Sans TC 在最前,英文也用 CJK 字型的拉丁字形。
+
+### 5.5 校準語速
+朗讀文可選中文 / English / 中英混排(預設跟辨識語言);英文朗讀文以 `en` 辨識。量到的值一律存
+「唸稿單位/分」(英文詞 × 1.6),畫面依朗讀文語言顯示 wpm 或字/分。舊版英文詞算 1 字,
+150 wpm 的人會被存成 150「字/分」,套到浮層後英文只剩約 94 wpm。
+
+## 6. 仍未解
+- 次像素效果沒有人眼/高速攝影驗證;xvfb 沒有真實 vsync 與 DPR,像素對齊是以模型模擬。
+- Windows 實機(DPR 1.25/1.5、Segoe UI 字寬)的捲速與 emPerUnit 估計未量;待 electron.exe 解除封鎖。
+- 1.6 單位/詞仍是估計;校準頁的英文量測可讓使用者用自己的數字取代。
+- 播放中改字級的 ~90 ms 重排(10 萬字)未優化。

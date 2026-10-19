@@ -29,6 +29,8 @@
  */
 import type { OverlayDisplayMode } from '@shared/types'
 import { clampPace } from '@shared/scrollPace'
+import { countUnits, dominantLang } from '@shared/speechUnits'
+import { blankHeadingLines } from './teleprompter/chapterText'
 
 /**
  * 逐句/逐詞在 1× 時的字速基準(字/分)。
@@ -113,13 +115,18 @@ export function promptPace(o: PromptPaceInput): PromptPace {
 /**
  * 給使用者看的那一行。
  *
- * 字數的算法與原本一致(去掉空白後的字元數)—— 換算法會讓同一份稿在更新後
- * 忽然「變長」,而使用者只會覺得這個數字不可信。
+ * 2026-10-19 起與浮層同一套「唸稿單位」(@shared/speechUnits):CJK 字 = 1、英文詞 = 1.6,
+ * 章節標題行不計(浮層也不唸它)。舊版數「去掉空白的字元數」,英文稿每個字母都算一字,
+ * 估時比浮層實際長 3~4 倍。中文稿的數字不變(只數漢字;標點本來就不花時間)。
  */
 export function estimatePromptLabel(content: string, pace: PromptPace): string {
-  const chars = content.replace(/\s/g, '').length
-  if (chars === 0) return '還沒有內容'
+  const c = countUnits(blankHeadingLines(content))
+  if (c.units === 0) return content.trim() ? '—' : '還沒有內容'
   if (pace.charsPerMin === null) return '手動翻頁'
   if (pace.charsPerMin <= 0) return '—'
-  return `約 ${Math.max(1, Math.round(chars / pace.charsPerMin))} 分鐘（${chars} 字）`
+  const minutes = Math.max(1, Math.round(c.units / pace.charsPerMin))
+  const lang = dominantLang(c)
+  const amount =
+    lang === 'en' ? `${c.latinWords} 詞` : lang === 'mixed' ? `${c.cjk} 字 + ${c.latinWords} 詞` : `${c.cjk} 字`
+  return `約 ${minutes} 分鐘（${amount}）`
 }

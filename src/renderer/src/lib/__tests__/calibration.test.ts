@@ -11,6 +11,7 @@ import {
   clampIpdMm,
   clampViewingDistanceCm,
   countReadableChars,
+  CALIBRATION_PASSAGES,
   effectiveEngineRate,
   estimateDistanceCm,
   fontSizeFromDistance,
@@ -258,8 +259,15 @@ describe('countReadableChars 可讀字數', () => {
   it('中文逐字計，標點空白不算', () => {
     expect(countReadableChars('大家好，很高興見面！')).toBe(8)
   })
-  it('英文單字視為 1 字', () => {
-    expect(countReadableChars('hello world 測試')).toBe(4) // 2 英文字 + 2 中文字
+  it('英文單字視為 1.6 單位(與浮層同一套換算)', () => {
+    expect(countReadableChars('hello world 測試')).toBe(5.2) // 2 詞 × 1.6 + 2 中文字
+  })
+  it('英文校準文以約 150 wpm 唸完 ≈ 240 單位/分(落在合理帶內)', () => {
+    const units = countReadableChars(CALIBRATION_PASSAGES.en)
+    const words = CALIBRATION_PASSAGES.en.split(/\s+/).length
+    const secs = (words / 150) * 60
+    expect(Math.round((units / secs) * 60)).toBe(240)
+    expect(isPlausibleRate(240)).toBe(true)
   })
   it('空字串為 0', () => {
     expect(countReadableChars('')).toBe(0)

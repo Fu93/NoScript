@@ -15,7 +15,7 @@ import { countUnits, emPerUnit } from '../src/shared/speechUnits'
 const EN = Array.from({ length: 60 }, (_, i) => `Sentence ${i + 1}: today we discuss how a teleprompter stays smooth and stable during long sessions.`).join('\n')
 const ZH = Array.from({ length: 60 }, (_, i) => `第${i + 1}句,我們今天要談的是如何讓提詞機在長時間播放時保持穩定,不漂移也不卡頓。`).join('\n')
 
-interface Sample { t: number; top: number }
+interface Sample { t: number; top: number; off: number; raw: number }
 
 async function sample(ov: Page, ms: number): Promise<Sample[]> {
   return ov.evaluate(
@@ -25,7 +25,12 @@ async function sample(ov: Page, ms: number): Promise<Sample[]> {
         const out: Sample[] = []
         const t0 = performance.now()
         const f = (t: number): void => {
-          out.push({ t, top: el.scrollTop })
+          const inner = el.firstElementChild as HTMLElement
+          const off = parseFloat(inner.dataset.subpixelOffset ?? '0') || 0
+          // 「畫面上的位置」= 合成器對齊到裝置像素後的 scrollTop + 次像素 transform。
+          // DPR 1 時捲動位移以整數像素呈現(Chromium 行為,這裡以 Math.round 模擬)
+          const dpr = devicePixelRatio || 1
+          out.push({ t, raw: el.scrollTop, top: Math.round(el.scrollTop * dpr) / dpr + off, off })
           if (t - t0 < dur) requestAnimationFrame(f)
           else resolve(out)
         }
@@ -73,18 +78,74 @@ for (const [lang, content] of [['en', EN], ['zh', ZH]] as const) {
       const c = countUnits(content)
       const perLine = (lang === 'en' ? c.latinWords : c.cjk) / lines
       const actualRate = +((measured / 51) * 60 * perLine).toFixed(0)
-      const stats = { lang, actualRate: `${actualRate} ${lang === 'en' ? 'wpm' : '字/分'}`, frames: s.length, p50: +pct(dts, 50).toFixed(1), p95: +pct(dts, 95).toFixed(1), max: +Math.max(...dts).toFixed(1), layoutEstimatePxPerSec: expected, measuredPxPerSec: +measured.toFixed(2), maxDevPx: +maxDev.toFixed(2), backwards }
+      // 抖動:每幀實際位移 vs 理想位移(v × dt)的最大差;只寫 scrollTop 時慢速會是「0、0、0、1px」
+      const stepErr = Math.max(...s.slice(1).map((x, i) => Math.abs(x.top - s[i]!.top - v * (x.t - s[i]!.t))))
+      const usedSubpixel = s.some((x) => x.off > 0)
+      const stats = { lang, stepErrPx: +stepErr.toFixed(3), usedSubpixel, actualRate: `${actualRate} ${lang === 'en' ? 'wpm' : '字/分'}`, frames: s.length, p50: +pct(dts, 50).toFixed(1), p95: +pct(dts, 95).toFixed(1), max: +Math.max(...dts).toFixed(1), layoutEstimatePxPerSec: expected, measuredPxPerSec: +measured.toFixed(2), maxDevPx: +maxDev.toFixed(2), backwards }
       console.log('[stability]', JSON.stringify(stats))
       test.info().annotations.push({ type: 'stability', description: JSON.stringify(stats) })
       expect(backwards).toBe(0)
+      expect(usedSubpixel, '播放中應以 transform 補次像素').toBe(true)
+      expect(stepErr, '每幀位移誤差(次像素後應 < 0.25px)').toBeLessThan(0.25)
       // 設定 240 字/分 = 150 wpm(1 詞 ≈ 1.6 字,估計換算)。捲速由內容高度推得,
       // 實際唸稿速度應落在 ±10%(誤差來源:容器上下 padding、尾端緩衝)
       const target = lang === 'en' ? 150 : 240
       expect(Math.abs(actualRate - target) / target, `實際 ${actualRate} vs 設定 ${target}`).toBeLessThan(0.1)
-      expect(maxDev, '偏離直線的最大距離').toBeLessThan(6)
+      expect(maxDev, '偏離直線的最大距離').toBeLessThan(1.5)
       expect(pct(dts, 95), 'RAF p95 幀間隔(xvfb 寬鬆門檻)').toBeLessThan(60)
     } finally {
       await app.close()
     }
   })
 }
+
+test('暫停後 transform 清除,畫面位置 = scrollTop(手動捲動/跳章以 DOM 為準)', async () => {
+  const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
+  try {
+    const ov = overlay!
+    await main.evaluate(async (c) => {
+      await window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: 'scroll', width: 720, height: 260, fontSize: 30, paceCpm: 240, playCountdown: 0 } })
+      await window.api.overlayShow({ title: 'stability-pause', content: c })
+    }, ZH)
+    const surf = ov.locator('[data-scroll-surface]')
+    await expect.poll(() => surf.evaluate((el) => el.scrollTop), { timeout: 10_000 }).toBeGreaterThan(2)
+    await ov.locator('[data-toolbar-shell] button[title^="暫停"]').first().click()
+    await expect.poll(() => surf.evaluate((el) => (el.firstElementChild as HTMLElement).style.transform)).toBe('')
+    // 暫停中手動捲動 → 再播放從新位置接續(不被拉回)
+    await surf.evaluate((el) => { el.scrollTop = 300 })
+    await ov.waitForTimeout(150)
+    await ov.locator('[data-toolbar-shell] button[title^="播放"]').first().click()
+    await ov.waitForTimeout(500)
+    const top = await surf.evaluate((el) => el.scrollTop)
+    expect(top).toBeGreaterThanOrEqual(299)
+    expect(top).toBeLessThan(320)
+  } finally {
+    await app.close()
+  }
+})
+
+test('長網址/長英文詞:四個模式都不撐破欄寬;字型 fallback 拉丁在前', async () => {
+  test.setTimeout(60_000)
+  const LONG = 'Visit https://example.com/a/very/long/path/that/never/ends/and/keeps/going/until/it/overflows?query=supercalifragilisticexpialidocious&x=1 now.\n這是 Pneumonoultramicroscopicsilicovolcanoconiosis 的測試。'
+  const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
+  try {
+    const ov = overlay!
+    for (const mode of ['scroll', 'phrase', 'karaoke', 'bullet'] as const) {
+      await main.evaluate(async ([c, m]) => {
+        await window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: m as 'scroll', width: 520, height: 260, fontSize: 30, playCountdown: 0 } })
+        await window.api.overlayShow({ title: 'overflow', content: c })
+      }, [LONG + `\n(${mode})`, mode] as const)
+      await ov.waitForTimeout(900)
+      const over = await ov.evaluate(() =>
+        [...document.querySelectorAll('.tp-text, .tp-text *')]
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 })
+          .map((el) => (el.textContent ?? '').slice(0, 30))
+      )
+      expect(over, `${mode}:溢出的元素`).toEqual([])
+    }
+    const ff = await ov.evaluate(() => getComputedStyle(document.body).fontFamily)
+    expect(ff.indexOf('Segoe UI')).toBeLessThan(ff.indexOf('Noto Sans TC'))
+  } finally {
+    await app.close()
+  }
+})

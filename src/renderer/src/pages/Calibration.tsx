@@ -1,3 +1,4 @@
+import { formatPace, WORD_UNITS } from '@shared/speechUnits'
 import type { JSX } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -48,6 +49,8 @@ import {
   clampIpdMm,
   clampViewingDistanceCm,
   countReadableChars,
+  CALIBRATION_PASSAGES,
+  type CalibrationPassageLang,
   estimateDistanceCm,
   fontSizeFromDistance,
   isCameraDeliveringFrames,
@@ -80,9 +83,6 @@ import { reportError, reportEvent } from '../lib/reportError'
 import { encodeWav } from '../lib/audio/wav'
 import { registerAuditControl } from '../lib/auditBridge'
 import { useEscape } from '../lib/useEscape'
-
-const CALIBRATION_PASSAGE =
-  '大家好，很高興今天有機會在這裡分享。接下來我想談三個重點，第一是我們目前的進度，第二是過程中遇到的挑戰，第三是接下來的計畫。這段文字是用來測量你的自然說話速度，請用平常講話的節奏把它完整唸完，不用刻意加快或放慢。'
 
 /**
  * 取消一個「計時器持有在 ref 裡」的逾時。
@@ -237,6 +237,16 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [modelProgress, setModelProgress] = useState<number | null>(null)
   const readingAttemptRef = useRef(0)
   const [rateResult, setRateResult] = useState<{ charsPerMin: number; chars: number; secs: number } | null>(null)
+  // 朗讀文語言:預設跟辨識語言;量到的值一律存「唸稿單位/分」(= 中文字/分),顯示依語言換成 wpm
+  const [passageLang, setPassageLang] = useState<CalibrationPassageLang>('zh')
+  const passageLangTouched = useRef(false)
+  useEffect(() => {
+    if (!passageLangTouched.current && settings?.stt.language?.startsWith('en')) setPassageLang('en')
+  }, [settings?.stt.language])
+  const paceText = (cpm: number): string => {
+    const f = formatPace(cpm, passageLang)
+    return `${f.value} ${f.unit}`
+  }
   /**
    * 多段語速取樣（W6）。每一段朗讀是一筆樣本，`rateResult` 顯示的是它們的
    * 時間加權 pooled 值 —— 單一段取樣不代表個人速率。ref 是同一份資料
@@ -873,7 +883,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
 
       let transcript = ''
       if (settings && settings.stt.engine === 'local') {
-        transcript = await whisperRef.current!.transcribe(audio, settings.stt.language)
+        transcript = await whisperRef.current!.transcribe(audio, passageLang === 'en' ? 'en' : settings.stt.language)
       } else if (settings) {
         const { baseUrl, apiKey, model } = settings.stt.cloud
         if (!baseUrl || !model) throw new Error('請先在設定頁設定雲端語音 API')
@@ -882,14 +892,14 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           apiKey,
           model,
           audio: encodeWav(audio, 16000),
-          language: settings.stt.language
+          language: passageLang === 'en' ? 'en' : settings.stt.language
         })
         if (!res.ok) throw new Error(res.error ?? '辨識失敗')
         transcript = res.text ?? ''
       }
       if (attempt !== readingAttemptRef.current) return
       const chars = countReadableChars(transcript)
-      if (chars < 20) throw new Error(`只聽到 ${chars} 個字，請確認麥克風與音量後再試一次`)
+      if (chars < 20) throw new Error(`只聽到 ${Math.round(chars)} 個字（單位），請確認麥克風與音量後再試一次`)
       // 多段取樣（W6）：每一段都是一筆樣本，顯示與存檔用**時間加權**的 pooled
       // 值 —— 單一段取樣不代表個人速率（見 CALIBRATION_ACCURACY_RESEARCH.md §9）。
       // 所以「再測一次」是**累加**樣本，而不是覆蓋上一次的結果。
@@ -1053,7 +1063,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     {
       key: 'pace',
       label: '語速',
-      value: `${appliedPace} 字/分`,
+      value: paceText(appliedPace),
       tag: cpmSource === 'measured' ? '量測' : cpmSource === 'previous' ? '沿用' : '預設',
       note: cpmSource === 'assumed' ? '沒有量到語速,暫用程式預設值' : undefined,
       onRedo: () => goToStep(1)
@@ -1362,8 +1372,27 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           <div className="flex items-center gap-2 text-sm font-medium">
             <Volume2 size={15} className="text-ink-400" /> 用自然語速朗讀下面這段文字
           </div>
-          <div className="rounded-[14px] border border-rule bg-ink-850 p-5 text-lg leading-loose">
-            {CALIBRATION_PASSAGE}
+          <div className="flex items-center gap-1.5 text-xs" data-calib-passage-lang={passageLang}>
+            <span className="text-ink-400">朗讀文語言</span>
+            {(['zh', 'en', 'mixed'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                disabled={recording || transcribing}
+                aria-pressed={passageLang === l}
+                className={cn('rounded-md border px-2 py-0.5', passageLang === l ? 'border-ink-100 text-ink-100' : 'border-rule text-ink-400')}
+                onClick={() => {
+                  passageLangTouched.current = true
+                  setPassageLang(l)
+                }}
+              >
+                {l === 'zh' ? '中文' : l === 'en' ? 'English' : '中英混排'}
+              </button>
+            ))}
+            <span className="text-ink-500">（英文以 wpm 顯示；1 詞 ≈ 1.6 字，估計換算）</span>
+          </div>
+          <div className="tp-text rounded-[14px] border border-rule bg-ink-850 p-5 text-lg leading-loose" lang={passageLang === 'en' ? 'en' : 'zh-Hant'}>
+            {CALIBRATION_PASSAGES[passageLang]}
           </div>
 
           {recording && (
@@ -1401,9 +1430,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                   : 'border-warn-500/40 bg-warn-100 text-warn-600'
               )}
             >
-              你的語速：<b className="tabular-nums">{rateResult.charsPerMin} 字/分</b>
+              你的語速：<b className="tabular-nums" data-calib-rate>{paceText(rateResult.charsPerMin)}</b>
               <span className="ml-2 text-xs text-ink-400">
-                （{rateResult.secs} 秒、{rateResult.chars} 字）
+                （{rateResult.secs} 秒、{passageLang === 'en' ? `${Math.round(rateResult.chars / WORD_UNITS)} 詞` : `${Math.round(rateResult.chars)} 字`}）
                 {!isPlausibleRate(rateResult.charsPerMin) && ' — 數值少見，建議再測一次'}
               </span>
             </div>
@@ -1420,12 +1449,12 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                     key={`${i}-${s.chars}-${s.secs}`}
                     className="rounded border border-rule px-1.5 py-0.5 tabular-nums"
                   >
-                    第 {i + 1} 段 {Math.round((s.chars / s.secs) * 60)} 字/分（{s.secs} 秒）
+                    第 {i + 1} 段 {paceText(Math.round((s.chars / s.secs) * 60))}（{s.secs} 秒）
                   </span>
                 ))}
                 {rateSamples.length > 1 && (
                   <span className="tabular-nums">
-                    合計 {rateResult?.charsPerMin ?? 0} 字/分
+                    合計 {paceText(rateResult?.charsPerMin ?? 0)}
                     {rateSpread.sdCpm != null && ` ・各段散布 ±${Math.round(rateSpread.sdCpm)}`}
                   </span>
                 )}
@@ -1523,7 +1552,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               <span>浮層預覽</span>
               <span>視距 {baseDistance.toFixed(0)}cm</span>
               <span title="文字高度在你眼睛處張開的角度 = 2·atan(字高 ÷ 2 ÷ 視距)。由視距與字級算出的設計值(目標約 0.9°),不是量測,也不是視線與鏡頭的夾角。">字高視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°（推導）</span>
-              <span>{appliedPace} 字/分</span>
+              <span>{paceText(appliedPace)}</span>
             </div>
             <div className="px-5 py-4">
               <div

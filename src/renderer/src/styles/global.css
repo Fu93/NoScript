@@ -138,8 +138,15 @@
      這個變數留著是為了讓還沒換掉的 inline style 直接變成墨色,而不是消失。 */
   --grad-energy: #12131a;
 
-  --font-sans: 'Noto Sans TC Variable', 'Segoe UI Variable Display', 'SF Pro Display', 'Segoe UI',
-    'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
+  /* 字型 fallback(2026-10-19 修正順序):**拉丁字型在前、CJK 在後**。
+     瀏覽器逐字找第一個有該字形的字型:拉丁字型沒有漢字 → 漢字自然落到後面的 CJK 字型;
+     反過來(CJK 在前)則英文也用 CJK 字型裡的拉丁字形,字寬/字距與英文字型不同。
+     Windows:Segoe UI Variable Text(Win11)/ Segoe UI → 微軟正黑體 UI;
+     macOS:-apple-system(SF Pro)→ 蘋方-繁;內建 Noto Sans TC Variable(@fontsource)在
+     系統字型之前,確保跨平台漢字一致,也是 Linux 的唯一 CJK 來源。 */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
+    'Noto Sans TC Variable', 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Noto Sans CJK TC',
+    'Noto Sans TC', system-ui, sans-serif;
 
   /* ── 動效 ──
      這一版把動效收斂到「回答使用者的動作」:開對話框、跳 toast、狀態改變。
@@ -211,6 +218,16 @@
     letter-spacing: -0.008em;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* 提詞正文:長網址/長英文詞不撐破欄寬(CSS Text 3:overflow-wrap:anywhere 會計入 min-content,
+     flex 項目才縮得下);中文仍依預設的 line-break(標點禁則由瀏覽器處理)。 */
+  .tp-text,
+  .tp-text * {
+    overflow-wrap: anywhere;
+    word-break: normal;
+    line-break: auto;
+    min-width: 0;
   }
 
   ::selection {

@@ -9,6 +9,7 @@
  *   所以呼叫端要把形態一起放進 measureKey,展開時才會重新量測)
  */
 
+import { applySubpixelScroll, clearSubpixelScroll } from './subpixelScroll'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { TeleprompterEngine } from '../lib/teleprompter/engine'
@@ -120,7 +121,12 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
 
       // scroll 模式:每幀直寫 DOM,不觸發 React render
       if (engine.displayMode === 'scroll' && scrollElRef.current) {
-        scrollElRef.current.scrollTop = st.scrollPos
+        // 次像素:整數部分寫 scrollTop、小數用 transform 補(見 subpixelScroll.ts)
+        if (st.status === 'playing') applySubpixelScroll(scrollElRef.current, st.scrollPos)
+        else {
+          scrollElRef.current.scrollTop = st.scrollPos
+          clearSubpixelScroll(scrollElRef.current)
+        }
       }
 
       const shouldNotify =
@@ -225,7 +231,10 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
     }
     el.addEventListener('scroll', onScroll)
     return () => el.removeEventListener('scroll', onScroll)
-  }, [scrollElRef, surface, bump])
+    // model/displayMode 也要在依賴裡(2026-10-19 e2e 抓到的既有 bug):浮層先以「沒有稿」
+    // 開啟時捲動容器還不存在,這個 effect 只在掛載時跑一次 → 監聽器從來沒裝上,
+    // 暫停中手動捲到後面、按播放就被拉回暫停前的位置。換稿/換模式會重新掛載容器,要重新綁。
+  }, [scrollElRef, surface, bump, model, displayMode])
 
   // 卸載清理
   useEffect(
@@ -246,6 +255,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       pause: () => {
         engineRef.current?.pause()
         stopLoop()
+        clearSubpixelScroll(scrollElRef.current)
         bump()
       },
       toggle: () => {
@@ -253,14 +263,21 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
         if (!engine) return
         engine.toggle()
         if (engine.getState().status === 'playing') ensureLoop()
-        else stopLoop()
+        else {
+          stopLoop()
+          clearSubpixelScroll(scrollElRef.current)
+        }
         bump()
       },
       seekTo: (t) => {
         const engine = engineRef.current
         if (!engine) return
         engine.seekTo(t)
-        if (t.scrollPos !== undefined && scrollElRef.current) scrollElRef.current.scrollTop = engine.getState().scrollPos
+        if (t.scrollPos !== undefined && scrollElRef.current) {
+          // 跳章:先回到純 scrollTop(定位以 DOM 為準),播放中的下一幀再接手次像素
+          clearSubpixelScroll(scrollElRef.current)
+          scrollElRef.current.scrollTop = engine.getState().scrollPos
+        }
         if (engine.getState().status === 'playing') ensureLoop()
         bump()
       },
