@@ -12,6 +12,24 @@ export type ChapterSegment =
 
 const HEADING_LINE = /^(#{1,3}[ \t]+)(.+?)([ \t]*)$/
 
+/** 這一行是不是章節標題(與 parseChapters / renderChapterText 同一條規則)。 */
+export function isHeadingLine(line: string): boolean {
+  return HEADING_LINE.test(line.endsWith('\r') ? line.slice(0, -1) : line)
+}
+
+/**
+ * 把章節標題行換成空行(行數與其他行的位置不變)。
+ * 給「可唸的內容」用:逐句/逐詞切句、語速與時長、語音跟讀對位都不該把標題當台詞
+ * (2026-10-19 用戶回報:逐句模式把「開場」放大當成第一句,真正第一句被擠成「下一句」)。
+ */
+export function blankHeadingLines(text: string): string {
+  if (!text) return ''
+  return text
+    .split('\n')
+    .map((l) => (isHeadingLine(l) ? '' : l))
+    .join('\n')
+}
+
 export function splitChapterText(text: string): ChapterSegment[] {
   if (!text) return []
   const out: ChapterSegment[] = []

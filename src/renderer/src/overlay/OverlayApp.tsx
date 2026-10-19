@@ -345,6 +345,17 @@ export default function OverlayApp(): JSX.Element {
     targets: chapterIdx,
     state: state ?? null
   })
+  // 換章提示:角落的章節標示短暫亮起(不擋正文、無陰影);第一次定位到章節不算換章
+  const [chapterCue, setChapterCue] = useState(false)
+  const lastChapterRef = useRef<number | null>(null)
+  useEffect(() => {
+    const prev = lastChapterRef.current
+    lastChapterRef.current = currentChapter.index
+    if (prev === null || prev < 0 || currentChapter.index < 0 || prev === currentChapter.index) return
+    setChapterCue(true)
+    const t = setTimeout(() => setChapterCue(false), 1600)
+    return () => clearTimeout(t)
+  }, [currentChapter.index])
   const jumpChapter = (dir: 1 | -1): void => {
     if (chapters.length === 0) return
     const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)
@@ -1871,7 +1882,11 @@ export default function OverlayApp(): JSX.Element {
       {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && (
         <div
           data-chapter-badge="1"
-          className="pointer-events-none absolute bottom-[8px] right-6 max-w-[45%] truncate text-[10px] tracking-wide text-studio-400"
+          data-chapter-cue={chapterCue ? '1' : undefined}
+          className={cn(
+            'pointer-events-none absolute bottom-[8px] right-6 max-w-[45%] truncate rounded-full px-2 text-[10px] tracking-wide transition-[color,background-color] duration-500',
+            chapterCue ? 'bg-studio-800/90 text-studio-100' : 'bg-transparent text-studio-400',
+          )}
         >
           第 {currentChapter.index + 1} / {chapters.length} 章 · {chapters[currentChapter.index].title}
         </div>

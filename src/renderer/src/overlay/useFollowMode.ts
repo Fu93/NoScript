@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { blankHeadingLines } from '../lib/teleprompter/chapterText'
 import type { AppSettings } from '@shared/types'
 import { buildChunks, followScrollTarget, normalizeForMatch, type FollowChunk } from '../lib/follow'
 import { AudioSegmenter } from '../lib/audio/segmenter'
@@ -128,7 +129,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
 
   const rebuildIndex = useCallback((text: string): void => {
     const next = buildChunks(text)
-    followRef.current = { chunks: next, norm: normalizeForMatch(text), pos: 0 }
+    followRef.current = { chunks: next, norm: normalizeForMatch(blankHeadingLines(text)), pos: 0 }
     // ref 給對位演算法(同步讀),state 給畫面(re-render 才會換掉 highlight 清單)
     setChunks(next)
   }, [])

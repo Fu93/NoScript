@@ -11,6 +11,7 @@ import { createSemanticChunker } from './semanticChunker'
 import type { Phrase } from './semanticChunker'
 import { generateBullets } from './bulletGenerator'
 import { buildKaraokeChunks, buildBulletFallback } from './modeTransforms'
+import { blankHeadingLines } from './chapterText'
 
 export interface OverlayBullet {
   title: string
@@ -32,9 +33,10 @@ export interface ScriptModel {
 const chunker = createSemanticChunker()
 
 export function buildScriptModel(content: string): ScriptModel {
-  const processed = chunker.processScript(content ?? '')
-  // 逐詞高亮不顯示章節標記「#」(2026-10-19 截圖發現「#開場」);只去掉行首標記,標題文字保留
-  const { chunks, wordChunks, spacing } = buildKaraokeChunks((content ?? '').replace(/^([ \t]*)#{1,6}[ \t]*/gm, '$1'))
+  // 章節標題不是台詞:切句與逐詞都用去掉標題行的內容(章節只在角落顯示,見 OverlayApp 的 chapter badge)
+  const speakable = blankHeadingLines(content ?? '')
+  const processed = chunker.processScript(speakable)
+  const { chunks, wordChunks, spacing } = buildKaraokeChunks(speakable)
   const generated = generateBullets(content ?? '')
   const bullets: OverlayBullet[] =
     generated.length > 0

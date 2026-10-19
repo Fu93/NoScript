@@ -4,6 +4,7 @@
 // 容許漏字、多字(嗯/呃)、錯字,並以單調前進為預設、距離為同分時的決勝。
 
 import { foldChar } from './tradSimp'
+import { isHeadingLine } from './teleprompter/chapterText'
 
 /** 單一碼點的正規化(可能為空字串 = 被丟棄)。逐碼點處理,保證整體長度 = 各字長度之和 */
 function normalizeCodePoint(ch: string): string {
@@ -73,7 +74,15 @@ export function buildChunks(content: string): FollowChunk[] {
     }
   }
 
-  for (const line of lines) pushNorm(line)
+  for (const line of lines) {
+    // 章節標題:保留在畫面上(連續捲動的小型分隔標示),但長度 0 —— 不參與語音對位,
+    // 也就不會因為唸到和標題相同的字而被拉過去。
+    if (isHeadingLine(line)) {
+      chunks.push({ text: line, start: normOffset, end: normOffset })
+      continue
+    }
+    pushNorm(line)
+  }
   return chunks
 }
 
