@@ -10,6 +10,9 @@
  */
 
 import { applySubpixelScroll, clearSubpixelScroll } from './subpixelScroll'
+
+/** 版面參數變更後,播放中暫停寫入捲動位置的時間(ms);見下方 holdScrollWritesUntilRef */
+export const LAYOUT_SETTLE_HOLD_MS = 150
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { TeleprompterEngine } from '../lib/teleprompter/engine'
@@ -122,8 +125,9 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       // scroll 模式:每幀直寫 DOM,不觸發 React render
       if (engine.displayMode === 'scroll' && scrollElRef.current) {
         // 次像素:整數部分寫 scrollTop、小數用 transform 補(見 subpixelScroll.ts)
-        if (st.status === 'playing') applySubpixelScroll(scrollElRef.current, st.scrollPos)
-        else {
+        if (st.status === 'playing') {
+          if (now >= holdScrollWritesUntilRef.current) applySubpixelScroll(scrollElRef.current, st.scrollPos)
+        } else {
           scrollElRef.current.scrollTop = st.scrollPos
           clearSubpixelScroll(scrollElRef.current)
         }
@@ -158,6 +162,19 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       rafRef.current = null
     }
   }, [])
+
+  // ── 改字級/行高/欄寬:播放中暫停寫入捲動位置一小段 ──
+  // 2026-10-20 box 量測:10 萬字稿播放中改字級,主執行緒 layout 只要 ~10ms,
+  // 卻有一個 ~100ms 長幀;暫停時同樣的改字級沒有長幀。差別在播放中每幀都改捲動位置,
+  // 合成器要等整片重排後的文字光柵化完才能出下一幀。先停寫 LAYOUT_SETTLE_HOLD_MS,
+  // 讓光柵化在背景跑完再接手(引擎時間照走,恢復時位置自然追上)。
+  const holdScrollWritesUntilRef = useRef(0)
+  const lastMeasureKeyRef = useRef(measureKey)
+  useEffect(() => {
+    if (lastMeasureKeyRef.current === measureKey) return
+    lastMeasureKeyRef.current = measureKey
+    holdScrollWritesUntilRef.current = performance.now() + LAYOUT_SETTLE_HOLD_MS
+  }, [measureKey])
 
   // ── 同步選項與模式 ──
   useEffect(() => {

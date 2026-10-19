@@ -124,3 +124,16 @@ Windows 實機未量。
 - 剩餘:播放中改字級仍有一個 ~100ms 長幀。暫停時同樣的改字級只有 17ms 幀;同步計時顯示 layout ~10ms、scrollTop 寫入 0ms、Range 量測 0ms → 長幀不在主執行緒 layout,而是播放中捲動位置改變需要重新光柵化(xvfb 為軟體光柵化 + 文字陰影)。改用 2D translate / 拿掉 will-change 沒有改善,已還原。Windows GPU 光柵化下的實際數字未量(需使用者電腦)。
 - 另修 bug:連按「下一章」第二次起會卡住(落點 tops−12 與判斷 y+8 不一致)。統一用 `CHAPTER_JUMP_OFFSET_PX=12`。
 - 既有問題(未解):跳章後章節標題實際落在容器頂端下方約 98px(預期約 12px);分段前後一樣,不是這輪造成。
+
+## 第 7 輪(2026-10-20):跳章落點 ~98px 根因與改字級長幀
+
+### 跳章後標題落在頂端下方 ~98px(預期 12px)— 已根治
+- 不是 padding/閱讀線/scroll-margin/transform/sticky:探針顯示 `scrollTop` 寫入正確且之後不變,但 `tops[target]` 比標題實際位置高 ~77px(短稿)。
+- 根因在 `domOffsets.topForCharOffset`:用 `remaining <= len` 找節點,章節的字元位置剛好是「上一段文字節點的尾端 = 標題節點的開頭」,被算給上一段尾端 → 量到上一段最後一行的位置(折疊 Range 寬 0 但高不為 0,換行字元的退路也沒觸發)。標題永遠是獨立節點開頭,所以每次都中。
+- 修法:抽出純函式 `locateCharOffset`,交界歸給下一個節點(空節點略過、超出尾端沿用舊行為),單元測試 4 條。
+- 驗證(`e2e/overlay-chapter-landing.spec.ts`,進 blocking):scroll × 中/英 × 短稿/超長稿(分段容器)連跳 +1+1+1−1,每次標題距頂端 12.8px;phrase/karaoke/bullet × 中/英徽章與畫面皆為目標章開頭。長稿 spec 門檻收緊到 0 ≤ offset < 24px(實測 13.3px)。
+
+### 播放中改字級的長幀
+- 改版面參數(字級/行高/欄寬)後,播放中停寫捲動位置 150ms(`LAYOUT_SETTLE_HOLD_MS`),引擎時間照走、恢復時自然追上。
+- box(xvfb 軟體光柵化)最長幀:83–100ms → 33–50ms(連 3 次 50.1/33.3/33.3,blocking 內 33.3);p95 16.8ms 不變。門檻收緊到 < 80ms。
+- Windows GPU 下的實際數字仍需使用者電腦量測。

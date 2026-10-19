@@ -153,13 +153,15 @@ test('超長講稿播放中改字級:沒有長幀;暖機後 scrollHeight 準確;
     console.log('[long-font]', JSON.stringify(stats))
     test.info().annotations.push({ type: 'long-font', description: JSON.stringify(stats) })
     expect(stats.heightErrPct, '暖機後 scrollHeight 與完整排版的差').toBeLessThan(0.5)
-    // 既有行為:跳章後標題落在容器頂端下方約 98px(預期 12px,原因待查,見 PROGRESS);
-    // 此處只防退化,不假裝它是 12px
-    expect(Math.abs(jump.near), '跳章後章節標題距容器頂端').toBeLessThan(140)
+    // 落點 = CHAPTER_JUMP_OFFSET_PX(12px)。2026-10-20 前是 ~98px:domOffsets 把節點交界
+    // 算給上一段尾端(見 domOffsets.locateCharOffset)
+    expect(jump.near, '跳章後章節標題距容器頂端').toBeGreaterThanOrEqual(0)
+    expect(jump.near, '跳章後章節標題距容器頂端').toBeLessThan(24)
     expect(jump.badge).toContain('第 4 /')
-    // 主執行緒重排已由 ~90ms 降到 ~10ms(long-script 那條量);這裡剩下的長幀是
-    // xvfb 軟體光柵化(暫停時同樣的改字級沒有長幀 → 不是 layout)。只做退化警報。
-    expect(maxFrame, '改字級前後 3 秒內最長一幀').toBeLessThan(160)
+    // 主執行緒重排 ~90ms → ~10ms(分段容器);剩下的長幀是播放中捲動逼合成器等光柵化,
+    // 改版面後停寫捲動 150ms(LAYOUT_SETTLE_HOLD_MS)後 box 上 83–100ms → 33–50ms。
+    // Windows GPU 光柵化下的數字需使用者電腦量測。
+    expect(maxFrame, '改字級前後 3 秒內最長一幀').toBeLessThan(80)
   } finally {
     await app.close()
   }
