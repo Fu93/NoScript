@@ -43,9 +43,10 @@ import { useFollowMode } from './useFollowMode'
 import { MoreMenu } from './MoreMenu'
 import { parseChapters } from '../lib/import/chapters'
 import { chapterTargets, stepChapter } from '../lib/teleprompter/chapterNav'
-import { locateChapter } from '../lib/teleprompter/chapterPosition'
+import { CHAPTER_JUMP_OFFSET_PX, locateChapter } from '../lib/teleprompter/chapterPosition'
 import { overlayHotkeyLabels } from '../lib/overlayHotkeyLabels'
 import { topForCharOffset } from '../lib/teleprompter/domOffsets'
+import { flushWarmBlocks } from './lazyBlocks'
 import type { MoreMenuItem } from './MoreMenu'
 import { LENS_SIZE, useMorph } from './useMorph'
 import {
@@ -368,8 +369,10 @@ export default function OverlayApp(): JSX.Element {
     const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)
     if (target < 0) return
     if (engineMode === 'scroll') {
+      // 超長稿分段容器:跳章前把還沒暖機的 block 排完,章節位置才是真的(lazyBlocks.ts)
+      flushWarmBlocks(scrollRef.current)
       const tops = chapterScrollTops()
-      if (tops) controlsRef.current.seekTo({ scrollPos: Math.max(0, tops[target] - 12) })
+      if (tops) controlsRef.current.seekTo({ scrollPos: Math.max(0, tops[target] - CHAPTER_JUMP_OFFSET_PX) })
       return
     }
     const t = chapterIdx[target]

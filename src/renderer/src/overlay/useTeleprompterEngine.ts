@@ -208,6 +208,10 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
+    // 正文本身的高度也要觀察:超長稿的分段容器是分幀暖機(lazyBlocks.ts),
+    // scrollHeight 會在改字級後的數十幀內逐步更新,容器本身的尺寸卻沒變
+    const inner = el.firstElementChild
+    if (inner) ro.observe(inner)
     return () => ro.disconnect()
   }, [scrollElRef, model, displayMode, measureKey, surface, bump])
 

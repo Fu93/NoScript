@@ -108,3 +108,19 @@ Windows 實機未量。
 - Windows 實機(DPR 1.25/1.5、Segoe UI 字寬)的捲速與 emPerUnit 估計未量;待 electron.exe 解除封鎖。
 - 1.6 單位/詞仍是估計;校準頁的英文量測可讓使用者用自己的數字取代。
 - 播放中改字級的 ~90 ms 重排(10 萬字)未優化。
+
+## 第 6 輪(2026-10-19 深夜):pill-scale 偶發失敗與長講稿改字級
+
+### pill-scale 偶發失敗 — 根因是產品 bug,不是測試時序
+- 現象:完整套件負載下,連按 10 次 ←,期望 0.8 卻得到 0.85(少了一步)。
+- 根因:`store.update` 沒有樂觀更新。range input 是受控元件,值來自 store;IPC 往返期間 store 還是舊值,React 把滑桿拉回舊值,下一次按鍵就從舊值起算 → 負載越高(IPC 越慢)越容易掉步。另外慢的 `onSettingsChanged` 廣播也可能把較新的值蓋回舊值。
+- 修法(`src/renderer/src/lib/store.ts`):`update` 先把 patch 深合併進 store(`mergeSettingsPatch`,陣列整個取代),再送 IPC;有未完成的 update 時忽略廣播,只在最後一個 update 回來時採用主行程回傳值;失敗就重新讀取設定並拋出。
+- 單元測試 `storeOptimistic.test.ts`:對舊 store 會紅,新 store 綠。
+
+### 10 萬字講稿播放中改字級
+- 量測(xvfb,Linux box):改字級後的同步強制重排 **~90–95ms → ~10ms**(zh 100k);en 20k 約 7–8ms。
+- 做法:非跟讀模式、內容 ≥ 8000 字時,章節文字切成 `content-visibility:auto` 區塊(`lazyBlocks.ts`),`contain-intrinsic-size: auto <估計行數>lh`;改字級後背景暖機(每幀 ≤6ms 逐塊量測),暖機完 scrollHeight 與完整渲染一致(誤差 0%,74 區塊)。跳章前先 `flushWarmBlocks` 一次量齊,章節定位不受影響;跟讀模式不使用分段。
+- 陷阱:還原時要寫回 `'auto'` 而不是 `''`(React 是 inline style),否則全部變 visible,省不到。
+- 剩餘:播放中改字級仍有一個 ~100ms 長幀。暫停時同樣的改字級只有 17ms 幀;同步計時顯示 layout ~10ms、scrollTop 寫入 0ms、Range 量測 0ms → 長幀不在主執行緒 layout,而是播放中捲動位置改變需要重新光柵化(xvfb 為軟體光柵化 + 文字陰影)。改用 2D translate / 拿掉 will-change 沒有改善,已還原。Windows GPU 光柵化下的實際數字未量(需使用者電腦)。
+- 另修 bug:連按「下一章」第二次起會卡住(落點 tops−12 與判斷 y+8 不一致)。統一用 `CHAPTER_JUMP_OFFSET_PX=12`。
+- 既有問題(未解):跳章後章節標題實際落在容器頂端下方約 98px(預期約 12px);分段前後一樣,不是這輪造成。

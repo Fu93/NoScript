@@ -85,7 +85,8 @@ for (const [name, content] of [['zh100k', zh(100_000)], ['en20k', en(20_000)]] a
       expect(loadMs, '送稿到可捲動').toBeLessThan(8000)
       expect(m.heapMB, 'JS heap').toBeLessThan(300)
       expect(procMB, '所有 renderer 工作集合計(主視窗 + 浮層)').toBeLessThan(1500)
-      expect(m.reflowMs, '改字級的強制重排').toBeLessThan(500)
+      // 分段容器(content-visibility)後:10 萬字 ~10ms(舊版 ~90ms)
+      expect(m.reflowMs, '改字級的強制重排').toBeLessThan(40)
       expect(m.p95, '播放中 RAF p95').toBeLessThan(40)
       expect(m.max, '播放中最長一幀(穩態,不含改字級)').toBeLessThan(100)
       expect(m.backwards).toBe(0)
@@ -94,3 +95,72 @@ for (const [name, content] of [['zh100k', zh(100_000)], ['en20k', en(20_000)]] a
     }
   })
 }
+
+test('超長講稿播放中改字級:沒有長幀;暖機後 scrollHeight 準確;跳章落在章節標題', async () => {
+  test.setTimeout(120_000)
+  const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
+  try {
+    const ov = overlay!
+    await main.evaluate(() => window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: 'scroll', width: 720, height: 260, fontSize: 30, paceCpm: 240, playCountdown: 0 } }))
+    await main.evaluate((c) => window.api.overlayShow({ title: 'long-font', content: c }), zh(100_000))
+    const surf = ov.locator('[data-scroll-surface]')
+    await expect.poll(() => surf.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(1)
+    // 等初次暖機結束(沒有過期 block)
+    await expect.poll(() => ov.evaluate(() => document.querySelectorAll('[data-cv-stale="1"]').length), { timeout: 20_000 }).toBe(0)
+    // 量:改字級前後 3 秒的每幀間隔
+    const sampling = ov.evaluate(
+      () =>
+        new Promise<number[]>((res) => {
+          const dts: number[] = []
+          let last = 0
+          const t0 = performance.now()
+          const f = (t: number): void => {
+            if (last) dts.push(t - last)
+            last = t
+            if (t - t0 < 3000) requestAnimationFrame(f)
+            else res(dts)
+          }
+          requestAnimationFrame(f)
+        })
+    )
+    await ov.waitForTimeout(500)
+    await main.evaluate(() => window.api.setSettings({ overlay: { fontSize: 34 } }))
+    const dts = await sampling
+    const maxFrame = Math.max(...dts)
+    await expect.poll(() => ov.evaluate(() => document.querySelectorAll('[data-cv-stale="1"]').length), { timeout: 20_000 }).toBe(0)
+    await ov.waitForTimeout(200)
+    const acc = await ov.evaluate(() => {
+      const el = document.querySelector('[data-scroll-surface]') as HTMLElement
+      const lazyH = el.scrollHeight
+      const blocks = [...document.querySelectorAll<HTMLElement>('[data-cv-block]')]
+      blocks.forEach((b) => (b.style.contentVisibility = 'visible'))
+      const fullH = el.scrollHeight
+      blocks.forEach((b) => (b.style.contentVisibility = 'auto'))
+      return { lazyH, fullH, blocks: blocks.length }
+    })
+    // 跳章:往後跳 3 章,目前章節標題應在容器頂端附近
+    await ov.locator('[data-toolbar-shell] button[title^="暫停"]').first().click()
+    for (let i = 0; i < 3; i++) await ov.evaluate(() => window.__auditForce?.('overlay.chapterStep', 1))
+    await ov.waitForTimeout(300)
+    const jump = await ov.evaluate(() => {
+      const el = document.querySelector('[data-scroll-surface]') as HTMLElement
+      const top = el.getBoundingClientRect().top
+      const hs = [...document.querySelectorAll<HTMLElement>('[data-chapter-heading]')].map((h) => h.getBoundingClientRect().top - top)
+      const near = hs.reduce((b, v) => (Math.abs(v) < Math.abs(b) ? v : b), Infinity)
+      return { near, badge: document.querySelector('[data-chapter-badge]')?.textContent ?? '' }
+    })
+    const stats = { maxFrameMs: +maxFrame.toFixed(1), p95: +[...dts].sort((a, b) => a - b)[Math.floor(dts.length * 0.95)]!.toFixed(1), ...acc, heightErrPct: +((Math.abs(acc.lazyH - acc.fullH) / acc.fullH) * 100).toFixed(3), headingOffsetPx: +jump.near.toFixed(1), badge: jump.badge }
+    console.log('[long-font]', JSON.stringify(stats))
+    test.info().annotations.push({ type: 'long-font', description: JSON.stringify(stats) })
+    expect(stats.heightErrPct, '暖機後 scrollHeight 與完整排版的差').toBeLessThan(0.5)
+    // 既有行為:跳章後標題落在容器頂端下方約 98px(預期 12px,原因待查,見 PROGRESS);
+    // 此處只防退化,不假裝它是 12px
+    expect(Math.abs(jump.near), '跳章後章節標題距容器頂端').toBeLessThan(140)
+    expect(jump.badge).toContain('第 4 /')
+    // 主執行緒重排已由 ~90ms 降到 ~10ms(long-script 那條量);這裡剩下的長幀是
+    // xvfb 軟體光柵化(暫停時同樣的改字級沒有長幀 → 不是 layout)。只做退化警報。
+    expect(maxFrame, '改字級前後 3 秒內最長一幀').toBeLessThan(160)
+  } finally {
+    await app.close()
+  }
+})

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { markBlocksStale, startWarmBlocks } from './lazyBlocks'
 import type { JSX, ReactNode } from 'react'
 import { AlignJustify, AudioLines, List, Type } from 'lucide-react'
 import type { AppSettings, OverlayDisplayMode } from '@shared/types'
@@ -153,12 +154,30 @@ export function groupPhrases(texts: string[]): Array<{ text: string; first: numb
   return out
 }
 
+/** 超過這個字數才啟用分段容器(短稿一次排版只要幾 ms,不值得引入暖機狀態) */
+export const LAZY_BLOCKS_MIN_CHARS = 8000
+
 export const stripHeadingMark = (t: string): string => t.replace(/^\s*#{1,6}\s*/, '')
 
-export function renderChapterText(text: string): ReactNode {
+/**
+ * lazyBlocks:把章節之間的正文包成 content-visibility block(見 overlay/lazyBlocks.ts)。
+ * 只在**非跟讀**的連續捲動用:跟讀模式已經是逐 chunk 的 span,而且需要逐字精確位置。
+ */
+export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean }): ReactNode {
   return splitChapterText(text).map((seg, i) =>
     seg.kind === 'text' ? (
-      seg.text
+      opts?.lazyBlocks ? (
+        <span
+          key={i}
+          data-cv-block="1"
+          className="block"
+          style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(1, Math.ceil(seg.text.length / 20))}lh` }}
+        >
+          {seg.text}
+        </span>
+      ) : (
+        seg.text
+      )
     ) : (
       <span
         key={i}
@@ -205,6 +224,33 @@ export function ScrollSurface({
   /** 底部固定留白(px):章節徽章住在這一條,捲動的正文不會滑到它底下 */
   bottomInset?: number
 }): JSX.Element {
+  // 分段容器的分幀暖機(見 lazyBlocks.ts):改字級/行高/欄寬/視窗寬或換稿後,
+  // 畫面外的 block 高度過期 → 每幀在預算內排幾塊,不讓任何一幀卡住捲動。
+  const lazy = !followChunks && model.content.length >= LAZY_BLOCKS_MIN_CHARS
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!lazy || !el) return
+    let cancel = (): void => undefined
+    const restart = (): void => {
+      cancel()
+      markBlocksStale(el)
+      cancel = startWarmBlocks(el)
+    }
+    restart()
+    let lastW = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== lastW) {
+        lastW = el.clientWidth
+        restart()
+      }
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      cancel()
+    }
+  }, [lazy, scrollRef, model.content, settings.fontSize, settings.lineHeight, settings.columnChars])
+
   return (
     <div
       ref={scrollRef}
@@ -247,7 +293,7 @@ export function ScrollSurface({
                 </span>
               )
             })
-          : renderChapterText(model.content)}
+          : renderChapterText(model.content, { lazyBlocks: model.content.length >= LAZY_BLOCKS_MIN_CHARS })}
       </div>
       <div className="h-[40vh]" />
     </div>

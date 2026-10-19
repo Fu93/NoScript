@@ -42,3 +42,21 @@ describe('locateChapter:目前在第幾章、是否在章首', () => {
     expect(locateChapter({ ...base, mode: 'phrase', state: null })).toEqual({ index: 0, atStart: true })
   })
 })
+describe('locateChapter — 跳章落點(2026-10-20 回歸)', () => {
+  it('跳章停在 tops − CHAPTER_JUMP_OFFSET_PX:判成「該章開頭」,再按下一章才會前進', async () => {
+    const { locateChapter, CHAPTER_JUMP_OFFSET_PX } = await import('../teleprompter/chapterPosition')
+    const { stepChapter } = await import('../teleprompter/chapterNav')
+    const tops = [40, 4257, 8474, 12691]
+    let y = 0
+    let cur = locateChapter({ mode: 'scroll', chapterCount: 4, scrollTops: tops, scrollTop: y, targets: [], state: null })
+    const visited: number[] = []
+    for (let k = 0; k < 3; k++) {
+      const target = stepChapter(cur.index, 4, 1, cur.atStart)
+      y = tops[target]! - CHAPTER_JUMP_OFFSET_PX
+      cur = locateChapter({ mode: 'scroll', chapterCount: 4, scrollTops: tops, scrollTop: y, targets: [], state: null })
+      visited.push(cur.index)
+      expect(cur.atStart).toBe(true)
+    }
+    expect(visited).toEqual([1, 2, 3])
+  })
+})

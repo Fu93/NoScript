@@ -17,6 +17,29 @@ let loadPromise: Promise<void> | null = null
 // 初始 IPC 讀取較慢時,不得用舊快照蓋過期間收到的 main 廣播。
 let settingsBroadcastVersion = 0
 let visibilityBroadcastVersion = 0
+/**
+ * 尚未收到回覆的 setSettings 數量。
+ *
+ * 為什麼(2026-10-19 pill-scale 偶發失敗的根因,產品 bug):滑桿是受控元件,value 來自
+ * store.settings,而 update() 舊版要等 IPC 回來才 set。等待期間 React 會把 <input> 拉回舊值,
+ * 下一次按鍵(或按住方向鍵的自動重複、快速拖曳)便從舊值算起 —— **步進被吃掉**。
+ * 完整 e2e 負載下 IPC 變慢,10 次 ArrowLeft 只走了 9 格(1.3 → 0.85,不是 0.8)。
+ * 修正:先把 patch 樂觀合併進本地狀態;有更新在途時忽略廣播(它們是途中的舊快照),
+ * 最後一個回覆抵達時才以 main 的權威值為準(含 main 端夾限/其他來源的變更)。
+ */
+let pendingUpdates = 0
+
+type Plain = Record<string, unknown>
+const isPlain = (v: unknown): v is Plain => typeof v === 'object' && v !== null && !Array.isArray(v)
+/** 與 main 端 setSettings 相同的語意:純物件遞迴合併,其餘(含陣列)整個取代 */
+export function mergeSettingsPatch<T>(base: T, patch: Plain): T {
+  if (!isPlain(base)) return base
+  const out: Plain = { ...base }
+  for (const [k, v] of Object.entries(patch)) {
+    out[k] = isPlain(v) && isPlain(out[k]) ? mergeSettingsPatch(out[k], v) : v
+  }
+  return out as T
+}
 
 export const useSettings = create<SettingsState>((set) => ({
   settings: null,
@@ -30,6 +53,7 @@ export const useSettings = create<SettingsState>((set) => ({
     if (!broadcastBound) {
       window.api.onSettingsChanged((settings) => {
         settingsBroadcastVersion += 1
+        if (pendingUpdates > 0) return // 在途更新的中間快照;最後的回覆會帶來權威值
         set({ settings })
       })
       window.api.onOverlayVisibility((visible) => {
@@ -62,8 +86,21 @@ export const useSettings = create<SettingsState>((set) => ({
   },
 
   update: async (patch) => {
-    const settings = await window.api.setSettings(patch)
-    set({ settings })
+    pendingUpdates += 1
+    set((state) => (state.settings ? { settings: mergeSettingsPatch(state.settings, patch) } : {}))
+    try {
+      const settings = await window.api.setSettings(patch)
+      if (pendingUpdates === 1) set({ settings })
+    } catch (err) {
+      // 失敗:回到 main 的真實狀態,不讓樂觀值留在畫面上
+      if (pendingUpdates === 1) {
+        const settings = await window.api.getSettings().catch(() => null)
+        if (settings) set({ settings })
+      }
+      throw err
+    } finally {
+      pendingUpdates -= 1
+    }
   },
 
   setOverlayVisible: (v) => set({ overlayVisible: v })
