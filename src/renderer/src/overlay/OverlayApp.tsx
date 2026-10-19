@@ -1,6 +1,8 @@
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recentlyCountedDown } from '../lib/oneTimeHints'
+import { blankHeadingLines } from '../lib/teleprompter/chapterText'
+import { countUnits, dominantLang, emPerUnit, formatPace } from '@shared/speechUnits'
 import { MIN_PACE_CPM as MIN_PACE, MAX_PACE_CPM as MAX_PACE, snapPace, paceForTargetDuration, speakableChars, clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
 import {
   AudioLines,
@@ -231,11 +233,15 @@ export default function OverlayApp(): JSX.Element {
    * 但那個值是從「240 字/分 + 這個版面」算出來的,所以字級、視窗寬、行高任一改變
    * 都會重新算出正確的 px/s。換算與文獻出處見 shared/scrollPace.ts。
    */
+  // 中英文共用的唸稿單位(CJK 字 = 1、英文詞 = 1.6):決定每行裝幾個單位,以及語速讀數用 wpm 還是字/分
+  const unitStats = useMemo(() => countUnits(blankHeadingLines(content ?? '')), [content])
+  const scriptLang = dominantLang(unitStats)
   const paceLayout = scrollLayout({
     width: o?.width ?? 720,
     fontSize: o?.fontSize ?? 30,
     lineHeight: o?.lineHeight ?? 1.7,
     columnChars: o?.columnChars ?? 0,
+    emPerUnit: emPerUnit(unitStats),
   })
   // clampPace 是必要的:設定檔可以被手改成 0 或 5000,而那時 speedFromPace(0) = 0
   // 會讓浮層「在播但不動」—— 與手改壞值的其他欄位同一個防線深度。
@@ -245,6 +251,7 @@ export default function OverlayApp(): JSX.Element {
     displayMode: engineMode,
     rate: effectiveRate,
     scrollSpeed: scrollPxPerSec,
+    paceCpm: clampPace(o?.paceCpm ?? DEFAULT_PACE_CPM),
     scrollElRef: scrollRef,
     // 形態要進 measureKey:藥丸(收合)沒有捲動容器,展開時容器才第一次掛上來。
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
@@ -1727,7 +1734,7 @@ export default function OverlayApp(): JSX.Element {
                     'w-14 select-none text-center text-[10px] tabular-nums',
                     o.paceCpm > READABLE_PACE_CPM ? 'text-warn-300' : 'text-studio-400',
                   )}
-                  title={paceReadability(o.paceCpm).note}
+                  title={`${formatPace(o.paceCpm, scriptLang).detail}。${paceReadability(o.paceCpm).note}`}
                   // 稽核入口:audit-deep 的 overlay/toolbar@minwidth 量它的矩形
                   // 在不在可見區裡 —— 這一格沒有別的穩定選擇器(它不是按鈕)。
                   data-overlay-pace="1"
@@ -1746,8 +1753,9 @@ export default function OverlayApp(): JSX.Element {
                    * 「240字/分」的右緣距離盒子右緣還有 7px(§單位 23.5px),語速上限
                    * 480 也只有三位數,所以拉回下限不會撞到任何東西。
                    */}
-                  {o.paceCpm}
-                  <span className="ml-0.5 text-[10px]">字/分</span>
+                  {/* 英文稿顯示 wpm(1 詞 ≈ 1.6 字換算,估計);中文與混排維持字/分,title 附換算 */}
+                  {formatPace(o.paceCpm, scriptLang).value}
+                  <span className="ml-0.5 text-[10px]">{formatPace(o.paceCpm, scriptLang).unit}</span>
                 </span>
                 <ToolBtn
                   label="加速"

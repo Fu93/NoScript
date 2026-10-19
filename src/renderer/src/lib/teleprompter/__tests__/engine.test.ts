@@ -36,30 +36,31 @@ describe('phrase 模式', () => {
     const t0 = 1000
     expect(engine.tick(t0)).toBe('none') // 首幀僅初始化時鐘
 
-    // 短語一:3 詞 → base 1500ms,非句末
-    expect(engine.tick(t0 + 1499)).toBe('continuous')
+    // 2026-10-19 起以唸稿單位計(CJK 字 = 1,240 單位/分 = 250ms/字,見 @shared/speechUnits)
+    // 短語一:3 字 → 750ms → 下限 800ms,非句末
+    expect(engine.tick(t0 + 799)).toBe('continuous')
     expect(engine.getState().phraseIndex).toBe(0)
 
-    // 超過 1500ms → 前進到短語二(句末,3 詞 → base 1500 × 1.48 = 2220)
-    expect(engine.tick(t0 + 1500)).toBe('discrete')
+    // 超過 800ms → 前進到短語二(句末,3 字 → 750 × 1.48 = 1110)
+    expect(engine.tick(t0 + 800)).toBe('discrete')
     expect(engine.getState().phraseIndex).toBe(1)
     expect(engine.getState().sentenceIndex).toBe(0)
-    expect(engine.getState().stepDurationMs).toBeCloseTo(1500 * 1.48, 0)
+    expect(engine.getState().stepDurationMs).toBeCloseTo(750 * 1.48, 0)
 
-    // 句末停留後 → 前進到第二句第一短語(4 詞 → 2000 × 1.48 = 2960)
-    expect(engine.tick(t0 + 1500 + 2220)).toBe('discrete')
+    // 句末停留後 → 前進到第二句第一短語(4 字 → 1000 × 1.48 = 1480)
+    expect(engine.tick(t0 + 800 + 1110)).toBe('discrete')
     expect(engine.getState().sentenceIndex).toBe(1)
     expect(engine.getState().phraseIndex).toBe(0)
 
-    // 第二句只有一個短語(句末)→ 2960ms 後完成
-    expect(engine.tick(t0 + 1500 + 2220 + 2960)).toBe('discrete')
+    // 第二句只有一個短語(句末)→ 1480ms 後完成
+    expect(engine.tick(t0 + 800 + 1110 + 1480)).toBe('discrete')
     expect(engine.getState().status).toBe('completed')
   })
 
   it('速率倍率影響短語時長(下限 800ms 保護)', () => {
     const engine = new TeleprompterEngine(makeModel(), { rate: 2, scrollSpeed: 60 }, 'phrase')
     engine.play()
-    // 3 詞 @rate2 → 750ms → 下限 800ms
+    // 3 字 @rate2 → 375ms → 下限 800ms
     expect(engine.getState().stepDurationMs).toBe(800)
   })
 
@@ -104,12 +105,13 @@ describe('karaoke 模式', () => {
     engine.play()
     const t0 = 0
     engine.tick(t0)
-    expect(engine.tick(t0 + 280)).toBe('discrete')
+    // 英文詞 = 1.6 單位 × 250ms = 400ms(150 wpm;舊版固定 280ms/詞 = 214 wpm)
+    expect(engine.tick(t0 + 400)).toBe('discrete')
     expect(engine.getState().karaokeWordIndex).toBe(1)
-    expect(engine.tick(t0 + 560)).toBe('discrete')
+    expect(engine.tick(t0 + 800)).toBe('discrete')
     expect(engine.getState().karaokeChunkIndex).toBe(1)
     expect(engine.getState().karaokeWordIndex).toBe(0)
-    expect(engine.tick(t0 + 840)).toBe('discrete')
+    expect(engine.tick(t0 + 1200)).toBe('discrete')
     expect(engine.getState().status).toBe('completed')
   })
 
@@ -117,7 +119,7 @@ describe('karaoke 模式', () => {
     const engine = new TeleprompterEngine(makeModel(), { rate: 2, scrollSpeed: 60 }, 'karaoke')
     engine.play()
     engine.tick(0)
-    expect(engine.getState().stepDurationMs).toBe(140)
+    expect(engine.getState().stepDurationMs).toBe(200)
   })
 })
 
@@ -308,8 +310,8 @@ describe('模式切換與重置', () => {
 describe('查詢介面', () => {
   it('getRemainingMs:phrase 模式等於剩餘短語時長總和', () => {
     const engine = new TeleprompterEngine(makeModel(), { rate: 1, scrollSpeed: 60 }, 'phrase')
-    // 未播放時:短語一 1500(非句末)+ 短語二 1500×1.48(句末)+ 句二 2000×1.48(句末)
-    expect(engine.getRemainingMs()).toBe(1500 + 1500 * 1.48 + 2000 * 1.48)
+    // 未播放時:短語一 800(750 → 下限)+ 短語二 750×1.48(句末)+ 句二 1000×1.48(句末)
+    expect(engine.getRemainingMs()).toBeCloseTo(800 + 750 * 1.48 + 1000 * 1.48, 6)
   })
 
   it('getRemainingMs:scroll 模式依速度換算;bullet 為 null', () => {

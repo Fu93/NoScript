@@ -11,8 +11,12 @@ const SENTENCE_SPLIT_REGEX = /(\s+|[.!?。！？\n]+)/g
 const ABBREVIATIONS = new Set([
   'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'mt',
   'vs', 'etc', 'no', 'vol', 'inc', 'ltd', 'co', 'cf',
-  'eg', 'ie', 'usa', 'uk', 'un', 'p', 'pp', 'ch', 'fig'
+  'eg', 'ie', 'usa', 'uk', 'un', 'p', 'pp', 'ch', 'fig',
+  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec', 'approx'
 ])
+
+/** 句末後可以緊貼的收尾引號/括號:要跟著前一句走,不是下一句的開頭 */
+const CLOSERS = /^[」』）)"”’】》]+/u
 
 function isAbbrev(word: string): boolean {
   if (!word) return false
@@ -40,7 +44,23 @@ function splitSegmentWithAbbreviations(segment: string): string[] {
     const isInitial = /^[A-Z]\.$/.test(lastWord)
 
     let isBoundary = false
-    if (next === undefined || next === '') {
+    if (/[。！？]/.test(tok)) {
+      // 全形句末:中文句號後面通常**沒有空白**就接下一句(「…元。價格…」)。
+      // 舊版只在「句末 + 空白 + 大寫/漢字」時斷句 → 整段中文被當成一句,
+      // 逐句模式的換氣停頓、章節跳轉的句索引全部失準。
+      if (next) {
+        const c = next.match(CLOSERS)
+        if (c) {
+          buf += c[0]
+          tokens[i + 1] = next.slice(c[0].length)
+        }
+      }
+      isBoundary = true
+    } else if (next && /^[\u3400-\u9FFF\uF900-\uFAFF]/.test(next)) {
+      // 半形 . ! ? 直接接漢字(台灣稿常見的半形標點:「更高!最後」)也是句尾。
+      // 小數點/網址/縮寫的句點已由 protectTokens 換掉,不會走到這裡。
+      isBoundary = true
+    } else if (next === undefined || next === '') {
       isBoundary = true
     } else if (/^\s+$/.test(next)) {
       const wordAfter = tokens[i + 2]

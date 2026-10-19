@@ -17,6 +17,7 @@
 import { PhraseVisuals } from './constants'
 import type { OverlayDisplayMode } from '@shared/types'
 import type { ScriptModel } from './scriptModel'
+import { countUnits } from '@shared/speechUnits'
 
 export type EngineStatus = 'idle' | 'playing' | 'paused' | 'completed'
 
@@ -43,6 +44,16 @@ export interface EngineOptions {
   rate: number
   /** scroll 模式捲動速度(px/秒) */
   scrollSpeed: number
+  /**
+   * scroll 模式的目標語速(唸稿單位/分,= 設定的「字/分」)。給了、且容器已量測時,
+   * 捲速改由**內容**推得:px/s = 內容總高 ÷ (全稿單位數 ÷ 語速 × 60)。
+   *
+   * 為什麼(2026-10-19 e2e 實測):scrollSpeed 是用「每行能放幾字」估的,但段落尾行
+   * 不會填滿、標點與字距也佔寬 —— 中文稿設定 240 字/分實際只唸到 211 字/分(-12%),
+   * 換字級/欄寬誤差又不同。以實際高度換算,整份稿唸完的時間就等於「字數 ÷ 語速」,
+   * 剩餘時間也就準。未量測(藥丸/貼鏡)時退回 scrollSpeed。
+   */
+  paceCpm?: number
   /** scroll 模式:內容總高(px) */
   totalH?: number
   /** scroll 模式:視窗內可視高(px) */
@@ -65,7 +76,16 @@ const MIN_PHRASE_MS = PhraseVisuals.MIN_PHRASE_DURATION_MS
 /** 單次 tick 的預設最大 dt,避免切窗/休眠回來後一次跳一大段 */
 const DEFAULT_MAX_TICK_DT_MS = 250
 /** karaoke 每詞基準間隔(120wpm 以上語感,rate=1 時) */
-const KARAOKE_WORD_INTERVAL_MS = 280
+// (舊)KARAOKE_WORD_INTERVAL_MS = 280:每個 token 固定時長,中英不一致,已改為單位制。
+/**
+ * 2026-10-19 起時長以「唸稿單位」計(@shared/speechUnits:CJK 字 = 1、英文詞 = 1.6)。
+ * 基準 = MAX_WPM(120 詞/分)× 2(中文詞平均約 2 字)= 240 單位/分 —— 中文稿速度與
+ * 舊公式相同;英文稿從 120 wpm 變 150 wpm、逐詞高亮從 214 wpm 變 150 wpm,四模式一致。
+ */
+const UNITS_PER_MIN = MAX_WPM * 2
+const MS_PER_UNIT = 60000 / UNITS_PER_MIN
+/** 純標點 token 也給半個單位(讓高亮掃過它,但不拖長) */
+const MIN_TOKEN_UNITS = 0.5
 /** scroll 模式底部的額外緩衝(px),讓最後一行滾出可視區 */
 const SCROLL_TAIL_PADDING_PX = 40
 /**
@@ -92,11 +112,24 @@ export class TeleprompterEngine {
   private stepElapsedMs = 0
   private stepDurationMs = 0
   private lastTickAt: number | null = null
+  private readonly phraseUnits: number[][]
+  private readonly karaokeUnits: number[][]
+  /** 全稿唸稿單位數(章節標題已排除),給 scroll 的內容推得捲速 */
+  private readonly totalUnits: number
 
   constructor(model: ScriptModel, opts: EngineOptions, displayMode: OverlayDisplayMode = 'scroll') {
     this.model = model
     this.opts = opts
     this.displayMode = displayMode
+    // 預先算好每個短語/每個高亮詞的單位數:getRemainingMs 每幀都可能被叫,
+    // 長稿(10 萬字)不能每次重跑 regex,也不能在播放中配置新物件(GC 卡頓)。
+    this.phraseUnits = model.phrases.map((ps) =>
+      ps.map((ph) => countUnits(ph.text).units || (ph.words.length || 3) * 2)
+    )
+    this.totalUnits = model.sentences.reduce((n, t) => n + countUnits(t).units, 0)
+    this.karaokeUnits = model.karaokeWordChunks.map((ws) =>
+      ws.map((w) => Math.max(MIN_TOKEN_UNITS, countUnits(w).units))
+    )
     this.stepDurationMs = this.computeStepDuration()
   }
 
@@ -248,13 +281,18 @@ export class TeleprompterEngine {
         const target = Math.floor(frac * total)
         let acc = 0
         let idx = 0
+        let word = 0
         for (let c = 0; c < this.model.karaokeWordChunks.length; c++) {
           const len = (this.model.karaokeWordChunks[c] ?? []).length
-          if (acc + len > target) { idx = c; break }
+          if (acc + len > target) { idx = c; word = target - acc; break }
           acc += len
           idx = c
+          word = Math.max(0, len - 1)
         }
         this.karaokeChunkIndex = idx
+        // 詞索引也要對到:chunk 是「一整行/一段」,只對到 chunk 會把長段落的中間位置
+        // 拉回段首(2026-10-19 bilingualPlayback.test 抓到)
+        this.karaokeWordIndex = word
         break
       }
       case 'bullet':
@@ -322,8 +360,12 @@ export class TeleprompterEngine {
   private tickPhrase(): TickChange {
     if (this.stepElapsedMs >= this.stepDurationMs) {
       if (this.advancePhrase()) {
-        this.stepElapsedMs = 0
+        // 帶著餘數進下一步(time-based):歸零會讓每一步丟掉 0~1 幀的時間,
+        // 30 分鐘、數千步累積成數十秒的漂移(playbackDrift.test.ts 量測)。
+        // 一幀最多前進一步;餘數仍超過新步長時下一幀再走,不跳詞。
+        const carry = this.stepElapsedMs - this.stepDurationMs
         this.stepDurationMs = this.computeStepDuration()
+        this.stepElapsedMs = Math.max(0, carry)
         return 'discrete'
       }
       this.status = 'completed'
@@ -335,8 +377,12 @@ export class TeleprompterEngine {
   private tickKaraoke(): TickChange {
     if (this.stepElapsedMs >= this.stepDurationMs) {
       if (this.advanceKaraoke()) {
-        this.stepElapsedMs = 0
+        // 帶著餘數進下一步(time-based):歸零會讓每一步丟掉 0~1 幀的時間,
+        // 30 分鐘、數千步累積成數十秒的漂移(playbackDrift.test.ts 量測)。
+        // 一幀最多前進一步;餘數仍超過新步長時下一幀再走,不跳詞。
+        const carry = this.stepElapsedMs - this.stepDurationMs
         this.stepDurationMs = this.computeStepDuration()
+        this.stepElapsedMs = Math.max(0, carry)
         return 'discrete'
       }
       this.status = 'completed'
@@ -372,7 +418,7 @@ export class TeleprompterEngine {
     if (!this.hasScrollableOverflow()) return 'continuous'
 
     const maxScroll = this.maxScroll()
-    const next = this.scrollPos + (this.opts.scrollSpeed * dt) / 1000
+    const next = this.scrollPos + (this.scrollPxPerSec() * dt) / 1000
     if (next >= maxScroll) {
       this.scrollPos = maxScroll
       this.status = 'completed'
@@ -441,24 +487,41 @@ export class TeleprompterEngine {
   private computeStepDuration(): number {
     switch (this.displayMode) {
       case 'phrase': {
-        const sentencePhrases = this.model.phrases[this.sentenceIndex] ?? []
-        const phrase = sentencePhrases[this.phraseIndex]
-        const wordCount = phrase?.words.length || 3
-        const base = ((wordCount / MAX_WPM) * 60 * 1000) / this.clampRate()
-        const isLastPhraseInSentence = this.phraseIndex >= sentencePhrases.length - 1
-        if (isLastPhraseInSentence) {
-          const pauseMultiplier = 1.4 + this.clampRate() * 0.08
-          return Math.max(MIN_PHRASE_MS, base * pauseMultiplier)
-        }
-        return Math.max(MIN_PHRASE_MS, base)
+        return this.phraseMs(this.sentenceIndex, this.phraseIndex, this.clampRate())
       }
       case 'karaoke':
-        return KARAOKE_WORD_INTERVAL_MS / this.clampRate()
+        return this.karaokeMs(this.karaokeChunkIndex, this.karaokeWordIndex, this.clampRate())
       case 'scroll':
         return 16.67 // 每幀連續推進
       case 'bullet':
         return Infinity
     }
+  }
+
+  private phraseMs(s: number, p: number, rate: number): number {
+    const row = this.phraseUnits[s] ?? []
+    const units = row[p] ?? 6
+    const base = (units * MS_PER_UNIT) / rate
+    const isLast = p >= row.length - 1
+    return Math.max(MIN_PHRASE_MS, isLast ? base * (1.4 + rate * 0.08) : base)
+  }
+
+  private karaokeMs(c: number, w: number, rate: number): number {
+    const units = this.karaokeUnits[c]?.[w] ?? 1
+    // 單一 CJK 字 = 250ms / rate(舊值 280 → 統一到 240 單位/分)
+    return (units * MS_PER_UNIT) / rate
+  }
+
+  /** 目前實際使用的捲速(px/s),見 EngineOptions.paceCpm */
+  scrollPxPerSec(): number {
+    const { paceCpm, totalH } = this.opts
+    if (paceCpm && paceCpm > 0 && totalH && totalH > 0 && this.totalUnits > 0) {
+      const sec = (this.totalUnits / paceCpm) * 60
+      // 內容高 ÷ 唸完全稿所需秒數 = 每秒經過導讀線的內容高度(平均密度;
+      // 最後一屏在捲動結束後由講者自己唸完,與舊行為相同)
+      return totalH / sec
+    }
+    return this.opts.scrollSpeed
   }
 
   private maxScroll(): number {
@@ -539,24 +602,18 @@ export class TeleprompterEngine {
         for (let s = this.sentenceIndex; s < this.model.phrases.length; s++) {
           const sentencePhrases = this.model.phrases[s] ?? []
           const startP = s === this.sentenceIndex ? this.phraseIndex : 0
-          for (let p = startP; p < sentencePhrases.length; p++) {
-            const wordCount = sentencePhrases[p]?.words.length || 3
-            const base = ((wordCount / MAX_WPM) * 60 * 1000) / rate
-            const isLast = p >= sentencePhrases.length - 1
-            total += Math.max(MIN_PHRASE_MS, isLast ? base * (1.4 + rate * 0.08) : base)
-          }
+          for (let p = startP; p < sentencePhrases.length; p++) total += this.phraseMs(s, p, rate)
         }
         return Math.max(0, total - this.stepElapsedMs)
       }
       case 'karaoke': {
-        const interval = KARAOKE_WORD_INTERVAL_MS / this.clampRate()
-        let words = 0
-        const wordChunks = this.model.karaokeWordChunks
-        for (let c = this.karaokeChunkIndex; c < wordChunks.length; c++) {
-          words += (wordChunks[c] ?? []).length
+        let units = 0
+        const ku = this.karaokeUnits
+        for (let c = this.karaokeChunkIndex; c < ku.length; c++) {
+          const row = ku[c] ?? []
+          for (let w = c === this.karaokeChunkIndex ? this.karaokeWordIndex : 0; w < row.length; w++) units += row[w] ?? 0
         }
-        words -= this.karaokeWordIndex
-        return Math.max(0, words * interval - this.stepElapsedMs)
+        return Math.max(0, (units * MS_PER_UNIT) / this.clampRate() - this.stepElapsedMs)
       }
       case 'scroll': {
         // 放得下就沒有「剩多少」:回傳 null 讓時間列只印「已播 X」,而不是
@@ -564,8 +621,9 @@ export class TeleprompterEngine {
         // (null 的既有語意是「這個模式沒有剩餘時間可估」,bullet 也是 null。)
         if (!this.hasScrollableOverflow()) return null
         const remain = this.maxScroll() - this.scrollPos
-        if (this.opts.scrollSpeed <= 0) return null
-        return Math.max(0, (remain / this.opts.scrollSpeed) * 1000)
+        const v = this.scrollPxPerSec()
+        if (v <= 0) return null
+        return Math.max(0, (remain / v) * 1000)
       }
       case 'bullet':
         return null

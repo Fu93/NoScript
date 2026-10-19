@@ -13,8 +13,10 @@ describe('splitIntoSentences — 基本斷句', () => {
     expect(splitIntoSentences('第一句。\n第二句！\n\n第三句？')).toEqual(['第一句。', '第二句！', '第三句？'])
   })
 
-  it('中文標點(無空白)在預設 token 化下視為單句', () => {
-    expect(splitIntoSentences('你好嗎？我很好。謝謝！')).toEqual(['你好嗎？我很好。謝謝！'])
+  // 2026-10-19 改:舊版把整段無空白的中文當一句(逐句模式的句末停頓、章節句索引全失準)
+  it('中文全形句末(無空白)也斷句,收尾引號跟著前一句', () => {
+    expect(splitIntoSentences('你好嗎？我很好。謝謝！')).toEqual(['你好嗎？', '我很好。', '謝謝！'])
+    expect(splitIntoSentences('他說：「好。」然後走了。')).toEqual(['他說：「好。」', '然後走了。'])
   })
 
   it('英文句點/驚嘆號/問號斷句', () => {

@@ -1,3 +1,4 @@
+import { countUnits } from './speechUnits'
 /**
  * scrollPace.ts — 「我要用多快的速度捲動」的**單一出處**:語速(字/分)↔ 捲動速度(px/s)。
  *
@@ -144,6 +145,12 @@ export interface ScrollLayoutInput {
   lineHeight: number
   /** 欄寬(每行最多字數);0 或省略 = 跟著浮層寬度 */
   columnChars?: number
+  /**
+   * 這份稿每個唸稿單位平均佔幾 em(@shared/speechUnits.emPerUnit)。省略 = 1(純中文)。
+   * 英文稿約 1.9(一個詞 ≈ 5.7 字母含空白 × 0.55em ÷ 1.6 單位)。舊版一律假設 1 字 1em
+   * 並把每個字母當一字,同一個「240」英文只捲出約 76 wpm(換算見 playback-stability.md)。
+   */
+  emPerUnit?: number
 }
 
 export interface ScrollLayout {
@@ -183,6 +190,12 @@ export function scrollLayout(input: ScrollLayoutInput): ScrollLayout {
     contentWidthPx = Math.max(1, Math.min(contentWidthPx, columnMaxWidthPx(input.columnChars, fontSize)))
   }
   const lineHeightPx = Math.round(fontSize * ratio)
+  const em = input.emPerUnit
+  if (em && Number.isFinite(em) && em > 0 && Math.abs(em - 1) > 0.01) {
+    // 英文/混排在詞邊界換行,每行單位數是平均值,不取整(取整會讓窄欄英文差到 30%)
+    const perLine = Math.max(1, Math.round((contentWidthPx / (fontSize * em)) * 10) / 10)
+    return { contentWidthPx, lineHeightPx, charsPerLine: perLine }
+  }
   return { contentWidthPx, lineHeightPx, charsPerLine: charsPerLine(contentWidthPx, fontSize) }
 }
 
@@ -298,7 +311,10 @@ export function paceForTargetDuration(chars: number, seconds: number): TargetDur
   return { pace, needed: Math.round(needed), clamped: pace !== Math.round(needed) && (needed < MIN_PACE_CPM || needed > MAX_PACE_CPM), estimatedSec: Math.round((chars / pace) * 60) }
 }
 
-/** 計算要唸的字數:去掉「# 標題」行與所有空白。 */
+/**
+ * 計算要唸的「單位」:去掉「# 標題」行;CJK 字 = 1、英文詞 = 1.6(@shared/speechUnits)。
+ * 舊版數「非空白字元」,英文稿每個字母都算一字 → 定時捲動估的時間差 3~4 倍。
+ */
 export function speakableChars(content: string): number {
-  return content.replace(/^\s*#.*$/gm, '').replace(/\s/g, '').length
+  return Math.round(countUnits(content.replace(/^\s*#.*$/gm, '')).units)
 }

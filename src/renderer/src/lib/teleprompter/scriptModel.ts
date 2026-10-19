@@ -12,6 +12,7 @@ import type { Phrase } from './semanticChunker'
 import { generateBullets } from './bulletGenerator'
 import { buildKaraokeChunks, buildBulletFallback } from './modeTransforms'
 import { blankHeadingLines } from './chapterText'
+import { protectTokens } from './protectTokens'
 
 export interface OverlayBullet {
   title: string
@@ -32,11 +33,55 @@ export interface ScriptModel {
 
 const chunker = createSemanticChunker()
 
+const LEADING_CLOSE = /^[\s,.;:!?、，。；：！？)）」』】》…]+/u
+
+/**
+ * 短語開頭的收尾標點(",約 15.5% 折扣。")掛回前一個短語:停頓發生在標點**之後**,
+ * 逗號開頭的一行唸起來像斷錯句。整個短語都是標點時直接併進前一個。
+ */
+function attachLeadingPunct(ps: Phrase[]): Phrase[] {
+  const out: Phrase[] = []
+  for (const ph of ps) {
+    const m = ph.text.match(LEADING_CLOSE)
+    const prev = out[out.length - 1]
+    if (m && prev) {
+      const lead = m[0].trim()
+      const rest = ph.text.slice(m[0].length)
+      prev.text += lead
+      const pw = prev.words
+      if (pw.length > 0) pw[pw.length - 1] += lead
+      const words = [...ph.words]
+      while (words.length > 0 && LEADING_CLOSE.test(words[0] ?? '') && (words[0] ?? '').replace(LEADING_CLOSE, '') === '') words.shift()
+      if (rest.trim()) out.push({ ...ph, text: rest, words })
+      continue
+    }
+    out.push({ ...ph, words: [...ph.words] })
+  }
+  return out
+}
+
 export function buildScriptModel(content: string): ScriptModel {
   // 章節標題不是台詞:切句與逐詞都用去掉標題行的內容(章節只在角落顯示,見 OverlayApp 的 chapter badge)
-  const speakable = blankHeadingLines(content ?? '')
-  const processed = chunker.processScript(speakable)
-  const { chunks, wordChunks, spacing } = buildKaraokeChunks(speakable)
+  // 網址/金額/縮寫先換成單一佔位詞,切完再還原(見 protectTokens.ts 的實測問題)
+  const { text: speakable, restore } = protectTokens(blankHeadingLines(content ?? ''))
+  const raw = chunker.processScript(speakable)
+  const processed = {
+    sentences: raw.sentences.map(restore),
+    phrases: raw.phrases.map((ps) =>
+      attachLeadingPunct(
+        ps.map((ph) => ({
+          ...ph,
+          text: restore(ph.text),
+          words: ph.words.map(restore),
+          emphasis: ph.emphasis ? restore(ph.emphasis) : ph.emphasis
+        }))
+      )
+    )
+  }
+  const k = buildKaraokeChunks(speakable)
+  const chunks = k.chunks.map(restore)
+  const wordChunks = k.wordChunks.map((ws) => ws.map(restore))
+  const spacing = k.spacing
   const generated = generateBullets(content ?? '')
   const bullets: OverlayBullet[] =
     generated.length > 0

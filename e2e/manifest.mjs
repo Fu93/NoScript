@@ -33,6 +33,7 @@
  */
 export const BLOCKING_SPECS = [
   'smoke.spec.ts',
+  'overlay-playback-stability.spec.ts',
   'user-journey.spec.ts',
   'error-boundary.spec.ts',
   'confirm-close.spec.ts',
@@ -112,7 +113,8 @@ export const BLOCKING_SPECS = [
   'pill-scale.spec.ts',
   // 瞬時節奏讀數(P4)是這專案第二個「持續型」訊號(第一個是跟讀):它的單元
   // 測試蓋得到估計器與判定,但「main 在段落到達時送、浮層畫出來、窗內語音
-  // 不足時收起」是接線 —— 讀數錯誤的成本是使用者照著假數字調整自己的語速。  // 全域語速熱鍵在三種顯示模式下各自對齊畫面上的 ± 鈕(捲動模式的讀數是 px/s、
+  // 不足時收起」是接線 —— 讀數錯誤的成本是使用者照著假數字調整自己的語速。
+  // 全域語速熱鍵在三種顯示模式下各自對齊畫面上的 ± 鈕(捲動模式的讀數是 px/s、
   // 逐句是倍率、重點是翻頁)。修正是行為,而「按下去畫面要動」只有真畫面量得到。
   'overlay-speed-hotkey.spec.ts',
   // 「複製」必須真的把字放進剪貼簿。在此之前 **e2e/ 底下 0 個檔案**讀過剪貼簿,

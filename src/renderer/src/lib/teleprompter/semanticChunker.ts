@@ -105,14 +105,32 @@ const intlSegmenterSingleton = (() => {
 
 const CJK_RE = /[\u2E80-\u2EFF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F]/
 
-/** 組合短語文字:相鄰皆為 CJK 詞時不加空格,中英混排時保留空格 */
+/** 收尾標點(半形/全形):前面不加空格 —— 舊版印出 "Good morning , everyone ." */
+const CLOSE_PUNCT_ONLY = /^[,.;:!?、，。；：！？)）\]」』】》…%’”]+$/u
+/** 開頭符號:後面不加空格 */
+const OPEN_PUNCT_ONLY = /^[(（[「『【《“‘$#]+$/u
+const PUNCT_ONLY = /^[\p{P}\p{S}]+$/u
+
+/**
+ * 組合短語文字:相鄰皆為 CJK 詞時不加空格,中英混排時保留空格;
+ * 標點貼齊前一個詞(2026-10-19 起),開頭符號貼齊後一個詞,
+ * 標點與 CJK 之間不加空格("demo,網址是",不是 "demo , 網址是")。
+ */
 function joinPhraseWords(words: string[]): string {
   let out = ''
   for (let i = 0; i < words.length; i++) {
     if (i > 0) {
-      const prevCjk = CJK_RE.test(words[i - 1])
-      const curCjk = CJK_RE.test(words[i])
-      if (!(prevCjk && curCjk)) out += ' '
+      const prev = words[i - 1]
+      const cur = words[i]
+      const prevCjk = CJK_RE.test(prev)
+      const curCjk = CJK_RE.test(cur)
+      const noSpace =
+        (prevCjk && curCjk) ||
+        CLOSE_PUNCT_ONLY.test(cur) ||
+        OPEN_PUNCT_ONLY.test(prev) ||
+        (curCjk && PUNCT_ONLY.test(prev)) ||
+        (prevCjk && PUNCT_ONLY.test(cur))
+      if (!noSpace) out += ' '
     }
     out += words[i]
   }

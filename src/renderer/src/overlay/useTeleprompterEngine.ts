@@ -25,6 +25,8 @@ export interface UseTeleprompterEngineParams {
   displayMode: OverlayDisplayMode
   rate: number
   scrollSpeed: number
+  /** 目標語速(字/分 = 唸稿單位/分);給了就由內容高度推得捲速,見 EngineOptions.paceCpm */
+  paceCpm?: number
   scrollElRef: RefObject<HTMLDivElement | null>
   /**
    * 影響 scroll 幾何的摘要(字體/行高,以及捲動容器這次存不存在)。
@@ -69,7 +71,7 @@ export interface UseTeleprompterEngineResult {
 }
 
 export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseTeleprompterEngineResult {
-  const { content, displayMode, rate, scrollSpeed, scrollElRef, measureKey, surface } = params
+  const { content, displayMode, rate, scrollSpeed, paceCpm, scrollElRef, measureKey, surface } = params
 
   const [, setVersion] = useState(0)
   const versionRef = useRef(0)
@@ -89,7 +91,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
 
   // 引擎實例:模型換了才重建(保留同一實例的播放狀態跨 re-render)
   if (!engineRef.current || engineRef.current.model !== model) {
-    engineRef.current = new TeleprompterEngine(model, { rate, scrollSpeed }, displayMode)
+    engineRef.current = new TeleprompterEngine(model, { rate, scrollSpeed, paceCpm }, displayMode)
   }
 
   // ── RAF 迴圈 ──
@@ -153,8 +155,8 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
 
   // ── 同步選項與模式 ──
   useEffect(() => {
-    engineRef.current?.setOptions({ rate, scrollSpeed })
-  }, [rate, scrollSpeed])
+    engineRef.current?.setOptions({ rate, scrollSpeed, paceCpm })
+  }, [rate, scrollSpeed, paceCpm])
 
   useEffect(() => {
     engineRef.current?.setDisplayMode(displayMode)
