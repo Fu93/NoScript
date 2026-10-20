@@ -9,15 +9,17 @@
  */
 import ts from 'typescript'
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fullWidthPunct } from './lib/cjk-punct.mjs'
 import { fileURLToPath } from 'node:url'
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 /** 不屬於 UI 文案的檔案:講稿內容處理/斷句/比對/字表、稽核工具、測試 */
 export const EXCLUDE = [/__tests__/, /lib\/teleprompter\//, /lib\/follow\.ts$/, /lib\/followSession\.ts$/, /lib\/tradSimp\.ts$/, /lib\/demoScript\.ts$/, /lib\/domAudit\.ts$/, /lib\/auditBridge\.ts$/, /shared\/speechUnits\.ts$/, /shared\/scrollPace\.ts$/, /shared\/overlayScript\.ts$/, /lib\/promptPace\.ts$/, /overlay\/lazyBlocks\.ts$/, /\.test\.tsx?$/]
+/** 相對 repo、一律用 / —— Windows 的反斜線路徑否則對不上 EXCLUDE */
+const rel = (f) => relative(ROOT, f).split(sep).join('/')
 const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(tsx?)$/.test(n) && !n.endsWith('.d.ts') ? [p] : [] })
 export function scan({ write = false } = {}) {
-const files = ['src/renderer/src', 'src/main', 'src/shared'].flatMap((d) => walk(join(ROOT, d))).filter((f) => !EXCLUDE.some((r) => r.test(f)))
+const files = ['src/renderer/src', 'src/main', 'src/shared'].flatMap((d) => walk(join(ROOT, d))).filter((f) => !EXCLUDE.some((r) => r.test(rel(f))))
 let total = 0; const examples = []; const perFile = {}
 for (const f of files) {
   const src = readFileSync(f, 'utf8')
@@ -54,8 +56,8 @@ for (const f of files) {
   }
   visit(sf)
   if (edits.length) {
-    perFile[f.replace(ROOT + '/', '')] = edits.length; total += edits.length
-    for (const e of edits) examples.push([f.replace(ROOT + '/', ''), e[2].trim().slice(0, 70), e[3].trim().slice(0, 70)])
+    perFile[rel(f)] = edits.length; total += edits.length
+    for (const e of edits) examples.push([rel(f), e[2].trim().slice(0, 70), e[3].trim().slice(0, 70)])
     if (write) { let out = src; for (const [s, e, , t] of edits.sort((x, y) => y[0] - x[0])) out = out.slice(0, s) + t + out.slice(e); writeFileSync(f, out) }
   }
 }
