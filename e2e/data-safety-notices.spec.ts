@@ -4,6 +4,7 @@
  *   2. userData 不可寫 → 改設定時主視窗提示「無法存檔、關閉後會遺失」,App 不崩潰。
  */
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,19 +34,32 @@ for (const [name, bytes] of [
   })
 }
 
+/**
+ * 讓資料夾不可寫:POSIX 用 chmod 0500;Windows 用 icacls 拒絕目前使用者的寫入/刪除
+ * (chmod 在 Windows 只管唯讀屬性,對資料夾無效 —— 2026-10-20 Windows 真機補上)。
+ */
+function lockDir(dir: string): void {
+  if (process.platform === 'win32') execFileSync('icacls', [dir, '/deny', `${process.env.USERNAME}:(OI)(CI)(W,D,DC)`], { stdio: 'ignore' })
+  else chmodSync(dir, 0o500)
+}
+function unlockDir(dir: string): void {
+  if (process.platform === 'win32') execFileSync('icacls', [dir, '/remove:d', process.env.USERNAME ?? ''], { stdio: 'ignore' })
+  else chmodSync(dir, 0o700)
+}
+
 test('userData 不可寫:改設定 → 主視窗提示無法存檔,App 不崩潰', async () => {
-  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'chmod 唯讀只在非 root 的 POSIX 有效')
+  test.skip(process.platform !== 'win32' && process.getuid?.() === 0, 'root 不受 chmod 限制')
   const dir = mkdtempSync(join(tmpdir(), 'ns-ro-'))
   const { app, main } = await launchApp(env(dir))
   try {
     await expect(main.locator('aside')).toBeVisible({ timeout: 15_000 })
-    chmodSync(dir, 0o500)
+    lockDir(dir)
     await main.evaluate(() => window.api.setSettings({ overlay: { fontSize: 37 } }))
     await expect(main.locator('body')).toContainText('設定無法存檔', { timeout: 5_000 })
     // 記憶體中的設定仍有效(這次 session 不受影響)
     expect((await main.evaluate(() => window.api.getSettings())).overlay.fontSize).toBe(37)
   } finally {
-    chmodSync(dir, 0o700)
+    unlockDir(dir)
     await app.close()
   }
 })
