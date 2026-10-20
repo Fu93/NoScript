@@ -14,6 +14,8 @@ mkdirSync(OUT, { recursive: true })
 // Node 直接匯入 .ts:與 audit-ui.mjs 匯入 domAudit.ts 同一條路。
 import { DEMO_SCRIPT_CONTENT as DEMO_SCRIPT } from '../src/renderer/src/lib/demoScript.ts'
 
+// 隔離 userData:否則截圖用的範例稿與設定會寫進使用者真實資料(%APPDATA%\ai-teleprompter)
+process.env.AI_TP_E2E = '1'
 const app = await electron.launch({ args: ['.'], timeout: 60_000 })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
