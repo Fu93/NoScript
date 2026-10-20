@@ -20,7 +20,12 @@ const isDev = !app.isPackaged
 function e2eTestDisplay(): Electron.Display | null {
   const want = process.env['AI_TP_E2E_DISPLAY']
   if (!isDev || !want) return null
-  return pickTestDisplay(want, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
+  try {
+    return pickTestDisplay(want, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
+  } catch {
+    // 單元測試的 electron mock 沒有 screen API(開發者 shell 裡留著這個變數時會撞到)
+    return null
+  }
 }
 
 /**
