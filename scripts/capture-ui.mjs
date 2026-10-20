@@ -103,10 +103,14 @@ await overlay.locator('[title*="展開完整面板"]').click()
 await overlay.waitForTimeout(1500)
 
 // 11: 貼鏡模式 — 窄條 + camera band
-await overlay.locator('[title*="貼鏡模式"]').click()
-await overlay.waitForTimeout(1500)
-await overlay.screenshot({ path: `${OUT}/11-overlay-lens.png` })
-await overlay.locator('[title*="退出貼鏡模式"]').click()
+// 貼鏡鈕可能收在「更多」選單裡(依寬度);找不到就略過這張,不讓整支腳本失敗
+const lensBtn = overlay.locator('[title*="貼鏡模式"]').first()
+if (await lensBtn.isVisible().catch(() => false)) {
+  await lensBtn.click()
+  await overlay.waitForTimeout(1500)
+  await overlay.screenshot({ path: `${OUT}/11-overlay-lens.png` })
+  await overlay.locator('[title*="退出貼鏡模式"]').first().click({ timeout: 5000 }).catch(() => {})
+} else console.log('(貼鏡鈕不在工具列上,略過 11-overlay-lens)')
 await main.waitForTimeout(800)
 // 收尾:確保狀態沖刷(demo 留下 scroll 模式、正常尺寸)
 await main.evaluate(() =>
