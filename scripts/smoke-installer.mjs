@@ -16,6 +16,15 @@ const setup = readdirSync(dist).find((f) => /^ScriptZen-Setup-.*\.exe$/.test(f) 
 const portable = readdirSync(dist).find((f) => /^ScriptZen-Portable-.*\.exe$/.test(f))
 if (!setup) throw new Error('找不到 Setup exe')
 
+// 守門:同一個 appId → 同一個 NSIS GUID。這台機器已經裝了正式版時,靜默安裝會**把它升級掉**,
+// 第 4 步的解除安裝再把它移除 —— 使用者的 App 就不見了。已安裝就停,除非明確 SMOKE_ALLOW_UPGRADE=1。
+const GUID = '9684daf4-0ec4-5d68-890c-63e32823e2c7'
+const installed = ['HKCU', 'HKLM'].some((h) => spawnSync('reg', ['query', `${h}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${GUID}`], { stdio: 'ignore' }).status === 0)
+if (installed && process.env.SMOKE_ALLOW_UPGRADE !== '1') {
+  console.error('這台機器已安裝真詞 ScriptZen / AI 提詞機(同一 GUID);冒煙測試會覆蓋並解除安裝它。設 SMOKE_ALLOW_UPGRADE=1 才繼續。')
+  process.exit(2)
+}
+
 const root = mkdtempSync(join(tmpdir(), 'ai-tp-smoke-'))
 const installDir = join(root, 'install')
 
@@ -83,12 +92,14 @@ if (portable) {
   let title = ''
   for (let i = 0; i < 40 && !title; i++) {
     await new Promise((r) => setTimeout(r, 1000))
-    const r = spawnSync('powershell', ['-NoProfile', '-Command', "(Get-Process | Where-Object { $_.MainWindowTitle -like '*提詞*' } | Select-Object -First 1).MainWindowTitle"], { encoding: 'utf8' })
+    // 只看 Portable 自己的行程樹(launcher 解壓到 %TEMP% 再起子行程):
+    // 按標題找全機會撞到使用者正在用的正式版。改名後標題是「真詞 ScriptZen」(舊碼找「提詞」永遠找不到)。
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', `$ids=@(${child.pid}); for($k=0;$k -lt 4;$k++){ $ids += (Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ParentProcessId }).ProcessId; $ids=$ids|Select-Object -Unique }; (Get-Process -Id $ids -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -First 1).MainWindowTitle`], { encoding: 'utf8' })
     title = (r.stdout ?? '').trim()
   }
-  log(Boolean(title), `Portable 啟動並出現視窗:「${title}」`)
+  log(/真詞 ScriptZen/.test(title), `Portable 啟動並出現視窗:「${title}」`)
+  // 只結束自己啟動的那棵行程樹;不按名稱/標題廣殺(會誤殺使用者的正式版)
   spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'])
-  spawnSync('powershell', ['-NoProfile', '-Command', "Get-Process | Where-Object { $_.Path -like '*ai-tp*portable*' -or $_.MainWindowTitle -like '*提詞*' } | Stop-Process -Force -ErrorAction SilentlyContinue"])
 }
 
 // 4) 解除安裝

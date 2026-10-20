@@ -40,3 +40,13 @@ describe('改名為真詞 ScriptZen:資料與升級相容', () => {
     expect(bad.map(([f, n]) => `${f}:${n}`)).toEqual([])
   })
 })
+
+describe('安裝檔:清掉 0.2.0 遺留的孤兒解除安裝項目', () => {
+  const nsh = readFileSync('build/installer.nsh', 'utf8')
+  it('只在它指向的 exe 已不存在時才刪(不誤刪還裝著的舊版)', () => {
+    expect(nsh).toMatch(/!macro customInstall/)
+    expect(nsh).toContain('eb21db44-fcb4-534f-8d9b-4d349c078caf')
+    expect(nsh.indexOf('IfFileExists')).toBeGreaterThan(-1)
+    expect(nsh.indexOf('IfFileExists')).toBeLessThan(nsh.indexOf('DeleteRegKey'))
+  })
+})
