@@ -7,8 +7,10 @@ import { buildChunks, locateSpeech, normalizeForMatch } from '../follow'
  * 會讓第一次呼叫更慢;這組測試要抓的是**演算法退化**(例如 O(n) 變 O(n²) 會慢上百倍),不是
  * 機器快慢。所以 CI 的預算仍是 16×6≈96ms / 50×6=300ms,退化一定抓得到,而機器慢不會誤報。
  * 本機要跑嚴格版:不要設 CI 環境變數。
+ * AI_TP_PERF_SLACK:在使用者的機器上以 winscripts/safe-run.ps1 限速執行(BelowNormal + CPU 上限,
+ * 與使用者的其他程式共用)時由它設定的倍率;同樣只放寬機器快慢,演算法退化仍抓得到。
  */
-const SCALE = process.env.CI ? 6 : 1
+const SCALE = process.env.CI ? 6 : Number(process.env.AI_TP_PERF_SLACK) || 1
 const PER_CALL_MS = 16 * SCALE
 const REBUILD_MS = 50 * SCALE
 

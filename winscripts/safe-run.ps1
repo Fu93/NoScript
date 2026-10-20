@@ -92,6 +92,7 @@ $hashBefore = if (Test-Path $settings) { (Get-FileHash $settings).Hash } else { 
 $env:TEMP = $tmp; $env:TMP = $tmp
 $env:AI_TP_E2E_DISPLAY = if ($env:AI_TP_E2E_DISPLAY) { $env:AI_TP_E2E_DISPLAY } else { 'external' }
 $env:AI_TP_E2E_NO_GLOBAL_HOTKEYS = '1'
+$env:AI_TP_PERF_SLACK = if ($env:AI_TP_PERF_SLACK) { $env:AI_TP_PERF_SLACK } else { '4' }  # 限速下的單元計時預算倍率(見 locateSpeechPerf.test)
 $env:AI_TP_E2E_FAKE_MEDIA = '1'   # 假攝影機/麥克風(src/main/testMedia.ts)
 
 $job = [NsSafe.Job]::Create([uint64]$JobMemMB * 1MB, [uint64]$ProcMemMB * 1MB, [uint32]$CpuPct)

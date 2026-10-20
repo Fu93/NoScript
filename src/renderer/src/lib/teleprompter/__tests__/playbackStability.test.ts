@@ -14,6 +14,8 @@ import { buildScriptModel } from '../scriptModel'
 import { TeleprompterEngine } from '../engine'
 import { longEn, longZh, rng } from './fixtures/bilingual'
 
+/** 限速執行(winscripts/safe-run.ps1 設 AI_TP_PERF_SLACK)時放寬計時預算;平常 = 1,維持嚴格 */
+const SLACK = Number(process.env.AI_TP_PERF_SLACK) || 1
 const THIRTY_MIN = 30 * 60 * 1000
 
 function simulate(
@@ -73,7 +75,7 @@ describe('30 分鐘模擬播放:無漂移', () => {
   })
   it('每幀 tick 成本(含長稿)遠低於一幀預算', () => {
     const { maxFrameCostMs } = simulate('phrase', longZh(100_000), 60_000, 19)
-    expect(maxFrameCostMs).toBeLessThan(4)
+    expect(maxFrameCostMs).toBeLessThan(4 * SLACK)
   })
 })
 
@@ -116,9 +118,9 @@ describe('長稿效能基準', () => {
     for (let i = 0; i < 20; i++) e.getRemainingMs()
     const rem = (performance.now() - a) / 20
     console.log(`[bench] zh100k build=${build.toFixed(0)}ms ctor=${ctor.toFixed(0)}ms remaining=${rem.toFixed(2)}ms sentences=${m.sentences.length}`)
-    expect(build).toBeLessThan(1500)
-    expect(ctor).toBeLessThan(500)
-    expect(rem).toBeLessThan(5)
+    expect(build).toBeLessThan(1500 * SLACK)
+    expect(ctor).toBeLessThan(500 * SLACK)
+    expect(rem).toBeLessThan(5 * SLACK)
   })
   it('2 萬詞英文:建模 < 1.5s、getRemainingMs(karaoke)< 5ms', () => {
     const src = longEn(20_000)
@@ -130,7 +132,7 @@ describe('長稿效能基準', () => {
     for (let i = 0; i < 20; i++) e.getRemainingMs()
     const rem = (performance.now() - a) / 20
     console.log(`[bench] en20k build=${build.toFixed(0)}ms remaining=${rem.toFixed(2)}ms tokens=${m.karaokeWordChunks.flat().length}`)
-    expect(build).toBeLessThan(1500)
-    expect(rem).toBeLessThan(5)
+    expect(build).toBeLessThan(1500 * SLACK)
+    expect(rem).toBeLessThan(5 * SLACK)
   })
 })
