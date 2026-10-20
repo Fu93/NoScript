@@ -158,3 +158,19 @@ Windows 實機未量。
 - 講稿匯入的空檔/損毀 zip/非 UTF-8(Big5/GBK/UTF-16)既有單元測試已涵蓋,本輪未改。
 - **跟讀聆聽中存檔**:對位游標(pos)原本歸零 → 下一句從全稿開頭比對,重複句會跳回前面。修:`carryFollowPos` 用游標前 12→4 字上下文在新文字找離原位最近的出現處,找不到退回比例。unit 3 條(含「舊版會跳回第一句」的對照)。
 - **狀態文字**:講到一半暫停時狀態點寫「待機」(paused 併進 idle)→ 改「已暫停」;貼鏡工具列播畢仍寫「播放」、倒數中沒有「取消倒數」→ 與展開工具列共用 `playButtonText`。
+
+## 第 10 輪(2026-10-20 晚):Windows 真機(Win11、1440×900 主螢幕 + 1280×800 外接)
+
+測試視窗一律開在外接螢幕(`AI_TP_E2E_DISPLAY=external`,見 `src/main/testDisplay.ts`)。
+
+| 項目 | Windows 結果 |
+|---|---|
+| 單元測試 | 1516/1516 |
+| blocking e2e | 117/117,連續 2 次全綠(先前 3 支平台專屬:smoke appInfo、precheck 擷取保護、settings-persistence API Key 都過);唯讀資料夾改用 icacls 後在 Windows 也實跑 |
+| 播放中改字級(10 萬字稿)最長幀 | blocking 內 24.9ms(p95 8.5);measure-windows:100% 16.8ms / 125% 24.9ms / 150% 16.9ms |
+| 長稿 | zh100k 載入 386–418ms、改版面重排 14–15ms、播放 p95 8.5 / max 16.7ms;en20k 250ms / 8.2ms |
+| 縮放(`--force-device-scale-factor` 模擬 125%/150%) | devicePixelRatio 1.25/1.5;浮層工具列/狀態列無溢出 |
+| Segoe UI | 實際字體為 Segoe UI Variable Text;30px 英文參考句寬 759.8px(Segoe UI 764.6、Arial 768.8);中文落到微軟正黑體 UI,與 Microsoft JhengHei UI 同寬 540px |
+| 60 分鐘模擬(SIM_MINUTES=60)| 6 條自動模式漂移 0ms;heap +1.0MB(0→10 分鐘後持平)、DOM 節點與 listener 0 變化 |
+| 安裝版啟動 | 0.62–0.89 s 到主視窗;閒置 private bytes 合計 ~360MB(working set 合計 ~750MB,含共享頁) |
+| Portable 啟動 | ~8.3 s 到第一個視窗(每次先解壓 167MB 到 %TEMP%,屬 portable 格式本身) |
