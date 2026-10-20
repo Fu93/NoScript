@@ -71,6 +71,33 @@ const stoppedByUs = new WeakSet<MediaStreamTrack>()
 
 let installed = false
 
+/**
+ * `devicechange` 監聽只在**有軌在擷取時**掛著。
+ *
+ * 為什麼不在安裝時就掛(原本的做法):Chromium 一收到 `devicechange` 監聽就開始監看裝置,
+ * 當場起一個 Video Capture 與一個 Audio Service 工具行程(Windows 實測合計約 49 MB private,
+ * 2026-10-20 stress-resources)—— 從來不開相機/麥克風的使用者也一直付這筆。而 onDeviceChange
+ * 在 live 為空時本來就什麼都不做,所以只在需要的時候掛,行為不變。
+ */
+let deviceListenerOn = false
+function syncDeviceListener(): void {
+  const want = live.size > 0
+  if (want === deviceListenerOn) return
+  try {
+    const md = navigator.mediaDevices
+    if (want) md?.addEventListener?.('devicechange', onDeviceChange)
+    else md?.removeEventListener?.('devicechange', onDeviceChange)
+    deviceListenerOn = want
+  } catch {
+    // 沒有 mediaDevices(非瀏覽器環境):不會有任何軌被觀察到。
+  }
+}
+
+/** 測試用:目前觀察中的軌數與 devicechange 監聽是否掛著。 */
+export function __captureHealthState(): { live: number; deviceListener: boolean } {
+  return { live: live.size, deviceListener: deviceListenerOn }
+}
+
 function kindOf(track: MediaStreamTrack): CaptureKind {
   return track.kind === 'video' ? 'video' : 'audio'
 }
@@ -89,6 +116,7 @@ function watch(track: MediaStreamTrack): void {
   if (live.has(track)) return
   const entry: Entry = { kind: kindOf(track), warned: false }
   live.set(track, entry)
+  syncDeviceListener()
   try {
     track.addEventListener('mute', () => {
       if (entry.warned) return
@@ -102,6 +130,7 @@ function watch(track: MediaStreamTrack): void {
     })
     track.addEventListener('ended', () => {
       live.delete(track)
+      syncDeviceListener()
       // 已經為這條軌示警過(例如先 mute、再被系統收掉)就不再跳第二張。
       if (entry.warned || stoppedByUs.has(track)) return
       emit('interrupted', entry.kind, 'source-ended')
@@ -152,6 +181,10 @@ function wrapTrackStop(): void {
     proto.stop = function (this: MediaStreamTrack): void {
       stoppedByUs.add(this)
       original.call(this)
+      // stop() **不會**觸發 'ended'(規格如此),所以 App 自己關掉的軌要在這裡移出 live。
+      // 原本沒有:每開一次相機/麥克風就留下一條死軌,而 onSystemResumed 看到
+      // readyState === 'ended' 會在**早就結束的**錄影/校準之後,睡眠喚醒時跳「擷取中斷」。
+      if (live.delete(this)) syncDeviceListener()
     }
   } catch {
     // 沒有 MediaStreamTrack(非瀏覽器環境):下面就不會有任何軌被觀察到。
@@ -237,13 +270,7 @@ export function installCaptureHealth(): void {
   if (isOverlayWindow()) return
   wrapTrackStop()
   wrapGetMedia()
-  try {
-    // 裝置清單監聽(第四種中斷)。掛在 `mediaDevices` 上而不是 `window`:
-    // `devicechange` 是 MediaDevices 的事件,而上面 wrap 的也是同一個物件。
-    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange)
-  } catch {
-    // 沒有 mediaDevices(非瀏覽器環境):下面也不會有任何軌被觀察到。
-  }
+  // 裝置清單監聽(第四種中斷)掛在 `mediaDevices` 上,但只在有軌擷取時才掛(見 syncDeviceListener)。
   try {
     window.api?.onSystemResumed?.(onSystemResumed)
   } catch {

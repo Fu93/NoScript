@@ -82,6 +82,26 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
   return landmarkerPromise
 }
 
+/**
+ * 釋放臉部模型(離開校準頁時呼叫)。下一次 getFaceLandmarker() 會重建。
+ * 還在建立中的也會在建好後立即關掉 —— 呼叫端已經不要它了。
+ */
+export function releaseFaceLandmarker(): void {
+  const p = landmarkerPromise
+  landmarkerPromise = null
+  activeFaceDelegate = null
+  void p?.then(
+    (lm) => {
+      try {
+        lm.close()
+      } catch {
+        // 已經關過/環境不支援:沒有東西要放
+      }
+    },
+    () => undefined
+  )
+}
+
 /** 目前實際使用的 delegate;模型還沒建起來(或建失敗)時為 null。 */
 export function activeDelegate(): FaceDelegate | null {
   return activeFaceDelegate

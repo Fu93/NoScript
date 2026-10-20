@@ -60,7 +60,8 @@ import {
   rateDispersion,
   visualAngleDeg
 } from '../lib/calibration'
-import { Ema, detectIris, getFaceLandmarker } from '../lib/faceLandmarker'
+import { Ema, detectIris, getFaceLandmarker, releaseFaceLandmarker } from '../lib/faceLandmarker'
+import { shouldRunDetection } from '../lib/detectionCadence'
 import { FRONTAL_GATE } from '../lib/facePose'
 import { PHRASE_BASELINE_CHARS_PER_MIN } from '../lib/promptPace'
 import { PACE_STEP_CPM, scrollLayout, snapPace, speedFromPace } from '@shared/scrollPace'
@@ -281,6 +282,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       // Whisper worker 帶著數百 MB 模型,離頁一併釋放(Cache API 快取仍在,重進免重新下載)
       whisperRef.current?.dispose()
       whisperRef.current = null
+      // 臉部模型(wasm + GPU 資源)同理:離頁釋放。Windows 實測離開校準頁後 renderer 仍多佔約 100 MB
+      // (2026-10-20 stress-resources after-camera-idle);重進時從本機重建,約 1 秒。
+      releaseFaceLandmarker()
     }
     // (這裡原本有一行 eslint-disable-next-line react-hooks/exhaustive-deps。
     //  有了 lint 之後才發現它是多餘的:這個 effect 只讀 refs,而 refs 不進依賴列。
@@ -508,6 +512,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
 
   const loop = (attempt: number): void => {
     let lastUiUpdate = 0
+    let lastDetectAt: number | null = null
     const tick = (): void => {
       if (attempt !== camAttemptRef.current) return
       rafRef.current = requestAnimationFrame(tick)
@@ -520,13 +525,22 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       if (firstFrameTimerRef.current !== null && isCameraDeliveringFrames(video)) {
         clearTimerRef(firstFrameTimerRef)
       }
+      // 偵測上限 30 次/秒(= 攝影機速率);rAF 跟著螢幕更新率跑,高更新率螢幕上原本會重複偵測同一格(見 detectionCadence.ts)
+      const tNow = performance.now()
+      if (!shouldRunDetection(tNow, lastDetectAt)) return
+      lastDetectAt = tNow
       const landmarkerReady = getFaceLandmarker()
       void landmarkerReady.then((lm) => {
+        // 等待模型的期間相機可能已經關了(離頁/Esc):作廢,也不碰已釋放的模型
+        if (attempt !== camAttemptRef.current) return
         const det = detectIris(lm, video)
         const ctx = canvas.getContext('2d')
         if (ctx) {
-          canvas.width = det?.frameWidth ?? video.videoWidth
-          canvas.height = det?.frameHeight ?? video.videoHeight
+          // 只在尺寸真的變了才設 width/height:每次指定都會重配整塊畫布(即使值相同)
+          const cw = det?.frameWidth ?? video.videoWidth
+          const ch = det?.frameHeight ?? video.videoHeight
+          if (canvas.width !== cw) canvas.width = cw
+          if (canvas.height !== ch) canvas.height = ch
           ctx.clearRect(0, 0, canvas.width, canvas.height)
         }
         if (det) {
