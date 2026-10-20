@@ -11,6 +11,8 @@ import { defineConfig } from '@playwright/test'
 process.env.AI_TP_E2E = '1'
 // 測試視窗一律開在外接(非主)螢幕,不佔使用者主螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 process.env.AI_TP_E2E_DISPLAY ??= 'external'
+// 測試期間不向 OS 註冊全域熱鍵(Alt+←/→ 等會攔走使用者在其他程式的按鍵);e2e 走稽核橋
+process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1'
 
 export default defineConfig({
   testDir: './e2e',

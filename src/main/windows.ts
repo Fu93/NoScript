@@ -288,7 +288,10 @@ export function createMainWindow(): BrowserWindow {
   state.mainWindow = win
 
   win.on('ready-to-show', () => {
-    if (!win.isDestroyed()) win.show()
+    // 測試視窗(AI_TP_E2E_DISPLAY)以不搶焦點的方式出現,避免打斷使用者正在用的程式;正式版照常 show()
+    if (win.isDestroyed()) return
+    if (testDisplay) win.showInactive()
+    else win.show()
   })
   hardenWebContents(win)
   watchRendererHealth(win, 'main')

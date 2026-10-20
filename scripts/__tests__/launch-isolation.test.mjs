@@ -26,4 +26,15 @@ describe('scripts/*.mjs 啟動 Electron 時隔離 userData', () => {
     expect(bad).toEqual([])
     expect(readFileSync('playwright.config.ts', 'utf8')).toMatch(/AI_TP_E2E_DISPLAY \?\?= 'external'/)
   })
+
+  it('每支都預設不註冊全域熱鍵(AI_TP_E2E_NO_GLOBAL_HOTKEYS),測試期間不攔使用者在其他程式的 Alt+← 等按鍵', () => {
+    const bad = readdirSync('scripts')
+      .filter((f) => f.endsWith('.mjs'))
+      .filter((f) => {
+        const s = readFileSync(join('scripts', f), 'utf8')
+        return /electron\.launch\(/.test(s) && !/AI_TP_E2E_NO_GLOBAL_HOTKEYS \?\?= '1'/.test(s)
+      })
+    expect(bad).toEqual([])
+    expect(readFileSync('playwright.config.ts', 'utf8')).toMatch(/AI_TP_E2E_NO_GLOBAL_HOTKEYS \?\?= '1'/)
+  })
 })

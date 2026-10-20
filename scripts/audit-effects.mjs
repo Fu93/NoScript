@@ -62,6 +62,7 @@ import { audioFixtureStatus, fakeMediaArgs, fakeMediaSummary } from './lib/fake-
 // 所以 mock LLM 連同它的斷言(「請求真的有送出」)一起離開這一輪。
 import { startMockStt } from './lib/mock-services.mjs'
 process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
+process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1' // 測試期間不攔使用者的全域按鍵
 
 // 隔離必須在 electron.launch **之前**設定,子程序才會繼承(理由見 audit-journey.mjs)。
 process.env.AI_TP_E2E = '1'

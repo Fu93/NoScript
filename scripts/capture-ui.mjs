@@ -14,6 +14,7 @@ mkdirSync(OUT, { recursive: true })
 // Node 直接匯入 .ts:與 audit-ui.mjs 匯入 domAudit.ts 同一條路。
 import { DEMO_SCRIPT_CONTENT as DEMO_SCRIPT } from '../src/renderer/src/lib/demoScript.ts'
 process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
+process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1' // 測試期間不攔使用者的全域按鍵
 
 // 隔離 userData:否則截圖用的範例稿與設定會寫進使用者真實資料(%APPDATA%\ai-teleprompter)
 process.env.AI_TP_E2E = '1'

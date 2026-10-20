@@ -65,6 +65,18 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
     state.hotkeyConflicts = []
   })
 
+  it('測試模式(AI_TP_E2E_NO_GLOBAL_HOTKEYS=1)完全不向 OS 註冊,也不算衝突', () => {
+    registerMock.mockReturnValue(true)
+    process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] = '1'
+    try {
+      registerHotkeys()
+    } finally {
+      delete process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS']
+    }
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(state.hotkeyConflicts).toEqual([])
+  })
+
   it('全部註冊成功時,衝突清單是空的', () => {
     registerMock.mockReturnValue(true)
     registerHotkeys()

@@ -25,6 +25,7 @@ import { join } from 'node:path'
 import { _electron as electron } from 'playwright'
 import { createReport } from './lib/audit-report.mjs'
 process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
+process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1' // 測試期間不攔使用者的全域按鍵
 
 // e2e/稽核隔離:必須在 electron.launch **之前**設好,子程序才會繼承。
 // AI_TP_E2E=1 → main 把 userData 重導到暫存目錄(否則會碰到真實使用者資料,

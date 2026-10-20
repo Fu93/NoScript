@@ -128,6 +128,10 @@ export function registerHotkeys(): void {
   const taken: string[] = []
   const bind = (accel: string | undefined | null, fn: () => void): void => {
     if (!accel) return
+    // 僅測試:AI_TP_E2E_NO_GLOBAL_HOTKEYS=1 時不向 OS 註冊(e2e 走稽核橋觸發同一個處理函式)。
+    // 否則測試期間 Alt+←/→/↑/↓、Alt+K 會被整台電腦攔走 —— 使用者在別的程式按 Alt+← 回上一頁會失靈。
+    // 一般使用者沒有這個環境變數,行為不變。
+    if (process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] === '1') return
     let ok = false
     try {
       ok = globalShortcut.register(accel, fn)
