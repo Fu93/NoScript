@@ -88,7 +88,7 @@ async function readScripts(main: Page): Promise<StoredScript[]> {
   })) as StoredScript[]
 }
 
-test('講稿停手後自動存檔:沒按儲存,關掉 App 重開內容還在', async () => {
+test('講稿停手後自動存檔：沒按儲存，關掉 App 重開內容還在', async () => {
   test.setTimeout(180_000)
   const pinnedUserData = join(tmpdir(), `ai-tp-autosave-${Date.now()}`)
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }
@@ -141,7 +141,7 @@ test('講稿停手後自動存檔:沒按儲存,關掉 App 重開內容還在', a
     await openEditor(second.main)
     const rows = await readScripts(second.main)
     expect(rows.length, '重開後必須還是同一份講稿').toBe(1)
-    expect(rows[0].content, '重開後內容必須還在(這才是「存檔」的定義)').toBe(AUTOSAVED)
+    expect(rows[0].content, '重開後內容必須還在（這才是「存檔」的定義）').toBe(AUTOSAVED)
     expect(rows[0].title).toBe('季度簡報')
   } finally {
     await second.app.close()
@@ -149,7 +149,7 @@ test('講稿停手後自動存檔:沒按儲存,關掉 App 重開內容還在', a
   }
 })
 
-test('Ctrl+S 立刻走完整儲存那一條路(不是安靜寫入)', async () => {
+test('Ctrl+S 立刻走完整儲存那一條路（不是安靜寫入）', async () => {
   test.setTimeout(120_000)
   const pinnedUserData = join(tmpdir(), `ai-tp-ctrls-${Date.now()}`)
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }

@@ -26,7 +26,7 @@ async function launchApp(): Promise<{ app: ElectronApplication; main: Page }> {
   return { app, main }
 }
 
-test('啟動後有主視窗 + 浮層視窗,標題正確', async () => {
+test('啟動後有主視窗 + 浮層視窗，標題正確', async () => {
   const { app, main } = await launchApp()
   try {
     // renderer 側標題
@@ -40,7 +40,7 @@ test('啟動後有主視窗 + 浮層視窗,標題正確', async () => {
   }
 })
 
-test('preload 橋接可用:appInfo 回傳版本與平台', async () => {
+test('preload 橋接可用：appInfo 回傳版本與平台', async () => {
   const { app, main } = await launchApp()
   try {
     const info = await main.evaluate(() => window.api.appInfo())
@@ -55,7 +55,7 @@ test('preload 橋接可用:appInfo 回傳版本與平台', async () => {
   }
 })
 
-test('設定頁「疑難排解」顯示產品名與版本(關於)', async () => {
+test('設定頁「疑難排解」顯示產品名與版本（關於）', async () => {
   const { app, main } = await launchApp()
   try {
     const info = await main.evaluate(() => window.api.appInfo())
@@ -97,7 +97,7 @@ test('設定讀寫經 IPC 生效', async () => {
  * 使用者在台上沒有任何錯誤提示,只能靠盲按熱鍵猜。
  * 這支測試兩個出口:重新顯示時的自動拉回,與工具列的「置中」按鈕。
  */
-test('浮層掉出畫面:自動拉回 + 工具列「置中」按鈕', async () => {
+test('浮層掉出畫面：自動拉回 + 工具列「置中」按鈕', async () => {
   const { app, main } = await launchApp()
   test.setTimeout(60_000)
   try {

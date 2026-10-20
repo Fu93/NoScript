@@ -54,7 +54,7 @@ async function show(app: Parameters<typeof Promise.resolve>[0], main: Page, ov: 
   await ov.waitForTimeout(900)
 }
 
-test('預設 720×260:四種模式的每一顆按鈕都在視窗內且點得到;「更多」選單鍵盤可達', async () => {
+test('預設 720×260：四種模式的每一顆按鈕都在視窗內且點得到；「更多」選單鍵盤可達', async () => {
   test.setTimeout(180_000)
   const { app, main } = await launchApp(e2eEnv())
   try {
@@ -76,14 +76,14 @@ test('預設 720×260:四種模式的每一顆按鈕都在視窗內且點得到;
         g.shell![1] + 1
       )
       const bad = g.rows.filter((r) => !r.inside || !r.hit).map((r) => `${r.title}(inside=${r.inside},hit=${r.hit})`)
-      expect(bad, `${mode}:常駐按鈕有不在視窗內/被蓋住的`).toEqual([])
+      expect(bad, `${mode}：常駐按鈕有不在視窗內/被蓋住的`).toEqual([])
       for (const p of ['收合成藥丸', '關閉', '更多']) {
-        expect(g.rows.some((r) => r.title.startsWith(p)), `${mode}:找不到「${p}」`).toBe(true)
+        expect(g.rows.some((r) => r.title.startsWith(p)), `${mode}：找不到「${p}」`).toBe(true)
       }
       if (mode === 'phrase' || mode === 'karaoke') {
         // 計時模式的語速 ± 也是常駐
         for (const p of ['語速 -', '語速 +']) {
-          expect(g.rows.some((r) => r.title.startsWith(p)), `${mode}:找不到「${p}」`).toBe(true)
+          expect(g.rows.some((r) => r.title.startsWith(p)), `${mode}：找不到「${p}」`).toBe(true)
         }
       }
 
@@ -92,7 +92,7 @@ test('預設 720×260:四種模式的每一顆按鈕都在視窗內且點得到;
       await expect(ov.locator('[data-more-popover]')).toBeVisible()
       const o = await geometry(ov)
       const menuBad = o.rows.filter((r) => !r.inside || !r.hit).map((r) => `${r.title}(inside=${r.inside},hit=${r.hit})`)
-      expect(menuBad, `${mode}:選單打開後有按鈕不在視窗內/被蓋住`).toEqual([])
+      expect(menuBad, `${mode}：選單打開後有按鈕不在視窗內/被蓋住`).toEqual([])
       for (const p of ['字體縮小', '字體放大', '鏡像', '浮層置頂置中', '開啟主視窗', '貼鏡模式', '螢幕擷取隱形', '滑鼠穿透']) {
         expect(o.rows.some((r) => r.title.startsWith(p)), `選單裡找不到「${p}」`).toBe(true)
       }
@@ -100,7 +100,7 @@ test('預設 720×260:四種模式的每一顆按鈕都在視窗內且點得到;
         const r = e.getBoundingClientRect()
         return { l: r.left, t: r.top, r: r.right, b: r.bottom, W: innerWidth, H: innerHeight }
       })
-      expect(pop.l >= 0 && pop.t >= 0 && pop.r <= pop.W + 0.5 && pop.b <= pop.H + 0.5, `${mode}:選單矩形被視窗切掉 ${JSON.stringify(pop)}`).toBe(true)
+      expect(pop.l >= 0 && pop.t >= 0 && pop.r <= pop.W + 0.5 && pop.b <= pop.H + 0.5, `${mode}：選單矩形被視窗切掉 ${JSON.stringify(pop)}`).toBe(true)
       await ov.keyboard.press('Escape')
       await expect(ov.locator('[data-more-popover]')).toHaveCount(0)
     }

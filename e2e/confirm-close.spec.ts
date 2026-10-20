@@ -90,7 +90,7 @@ async function importOverwrite(main: Page, content: string): Promise<void> {
   await main.locator('[data-import-confirm]').click()
 }
 
-test('未存變更的確認(匯入覆蓋)用 App 內對話框,且 Esc 等於取消', async () => {
+test('未存變更的確認（匯入覆蓋）用 App 內對話框，且 Esc 等於取消', async () => {
   const { app, main } = await launch()
   test.setTimeout(60_000)
   try {
@@ -124,7 +124,7 @@ test('未存變更的確認(匯入覆蓋)用 App 內對話框,且 Esc 等於取�
   }
 })
 
-test('Tab 焦點鎖在對話框內,不會跑到背後的側欄', async () => {
+test('Tab 焦點鎖在對話框內，不會跑到背後的側欄', async () => {
   const { app, main } = await launch()
   test.setTimeout(60_000)
   try {
@@ -149,7 +149,7 @@ test('Tab 焦點鎖在對話框內,不會跑到背後的側欄', async () => {
   }
 })
 
-test('未存變更時關窗:pending 寫入沖刷得掉就不問,直接關', async () => {
+test('未存變更時關窗：pending 寫入沖刷得掉就不問，直接關', async () => {
   const { app, main } = await launch()
   test.setTimeout(60_000)
   try {

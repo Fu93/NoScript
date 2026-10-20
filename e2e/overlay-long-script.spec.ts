@@ -29,7 +29,7 @@ const en = (words: number): string => {
 }
 
 for (const [name, content] of [['zh100k', zh(100_000)], ['en20k', en(20_000)]] as const) {
-  test(`超長講稿(${name}):載入、記憶體、重排與播放幀時在門檻內`, async () => {
+  test(`超長講稿(${name})：載入、記憶體、重排與播放幀時在門檻內`, async () => {
     test.setTimeout(120_000)
     const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
     try {
@@ -96,7 +96,7 @@ for (const [name, content] of [['zh100k', zh(100_000)], ['en20k', en(20_000)]] a
   })
 }
 
-test('超長講稿播放中改字級:沒有長幀;暖機後 scrollHeight 準確;跳章落在章節標題', async () => {
+test('超長講稿播放中改字級：沒有長幀；暖機後 scrollHeight 準確；跳章落在章節標題', async () => {
   test.setTimeout(120_000)
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {

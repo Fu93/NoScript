@@ -37,7 +37,7 @@ async function navTo(main: Page, label: string): Promise<void> {
 /** 正好 480 個非空白字元:在 120 字/分 下是 4 分鐘、在舊的 240 字/分 下是 2 分鐘 */
 const CHARS = 480
 
-test('空稿時說明為什麼不能按;寫了內容之後解鎖,而且估時跟著浮層設定走', async () => {
+test('空稿時說明為什麼不能按；寫了內容之後解鎖，而且估時跟著浮層設定走', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launchMain()
   try {
@@ -65,7 +65,7 @@ test('空稿時說明為什麼不能按;寫了內容之後解鎖,而且估時跟
       const s = await window.api.getSettings()
       return { displayMode: s.overlay.displayMode, paceCpm: s.overlay.paceCpm }
     })
-    expect(overlay.displayMode, '這條測試預設值的前提:隔離的 userData 是預設的連續捲動').toBe('scroll')
+    expect(overlay.displayMode, '這條測試預設值的前提：隔離的 userData 是預設的連續捲動').toBe('scroll')
     // 字速**就是**設定裡的字/分 —— 不再從 px/s 反推(那條換算少了行高與每行字數,
     // 在真實版面上差約 13 倍,見 shared/scrollPace.ts)。
     const charsPerMin = overlay.paceCpm
@@ -88,7 +88,7 @@ test('空稿時說明為什麼不能按;寫了內容之後解鎖,而且估時跟
  * 為什麼需要切回 settings 再 reload:估時是從 settings store 讀的,
  * 而 store 只在掛載時載入 —— 不 reload 量到的會是舊設定。
  */
-test('逐句/逐詞模式:估時跟著語速倍率走,而不是固定的 240 字/分', async () => {
+test('逐句/逐詞模式：估時跟著語速倍率走，而不是固定的 240 字/分', async () => {
   test.setTimeout(90_000)
 
   /** 切到指定模式/倍率後重新開一份有內容的稿,回傳估時那一行 */

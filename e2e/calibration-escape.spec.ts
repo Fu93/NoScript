@@ -86,7 +86,7 @@ const trackStates = (main: Page): Promise<string[]> =>
     return (w.__camTracks ?? []).map((t) => t.readyState)
   })
 
-test('離開步驟 0 會關掉相機,Esc 在步驟 1 停止朗讀', async () => {
+test('離開步驟 0 會關掉相機，Esc 在步驟 1 停止朗讀', async () => {
   test.setTimeout(150_000)
   const { app, main } = await launch()
   try {

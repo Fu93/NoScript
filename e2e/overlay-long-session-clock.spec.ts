@@ -15,7 +15,7 @@ const MIN = Number(process.env.SIM_MINUTES ?? 10)
 
 for (const lang of ['zh', 'en'] as const) {
   for (const mode of ['scroll', 'phrase', 'karaoke', 'bullet'] as const) {
-    test(`${MIN} 分鐘模擬播放 ${mode}(${lang}):無漂移、DOM/記憶體不累積`, async () => {
+    test(`${MIN} 分鐘模擬播放 ${mode}(${lang})：無漂移、DOM/記憶體不累積`, async () => {
       test.setTimeout(600_000)
       const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
       try {
@@ -59,7 +59,7 @@ for (const lang of ['zh', 'en'] as const) {
         if (mode === 'bullet') {
           expect(last.playing, 'bullet 不自動播放').toBe(0)
         } else {
-          expect(last.playing, `${MIN} 分鐘後仍在播放(稿夠長)`).toBe(1)
+          expect(last.playing, `${MIN} 分鐘後仍在播放（稿夠長）`).toBe(1)
           // 引擎時間 vs 模擬時間:fastForward 每步 250ms 都應被引擎完整計入
           const driftMs = last.elapsed - t0 - MIN * 60_000
           console.log(`[sim-clock] ${mode}/${lang} driftMs=${driftMs}`)

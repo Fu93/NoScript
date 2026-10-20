@@ -92,7 +92,7 @@ async function waitForMainWindow(app: ElectronApplication, timeoutMs = 30_000): 
 /** 浮層工具列 / 空狀態上的「主視窗」鈕(兩處共用同一個 data-effect-id)。 */
 const showMainBtn = (overlay: Page) => overlay.locator('[data-effect-id="overlay-show-main"]')
 
-test('主視窗真的被關掉之後:浮層的「主視窗」鈕把它重建回來,而且重建的那扇能用', async () => {
+test('主視窗真的被關掉之後：浮層的「主視窗」鈕把它重建回來，而且重建的那扇能用', async () => {
   test.setTimeout(180_000)
   const { app, main, overlay } = await launchApp()
   try {
@@ -149,7 +149,7 @@ test('主視窗真的被關掉之後:浮層的「主視窗」鈕把它重建回�
     // App 必須還活著,而且只剩浮層 —— 這是這條測試的起點。
     // (浮層可見 → 寬限計時器會續命;若這裡是 0 扇,後面的按鈕根本沒有宿主。)
     expect(await mainWindowCount(app), '主視窗應該真的被關掉了').toBe(0)
-    expect(ov.isClosed(), '浮層必須還活著,否則使用者連按鈕都沒有').toBe(false)
+    expect(ov.isClosed(), '浮層必須還活著，否則使用者連按鈕都沒有').toBe(false)
 
     // 按「主視窗」
     await revealMore(ov)
@@ -170,7 +170,7 @@ test('主視窗真的被關掉之後:浮層的「主視窗」鈕把它重建回�
   }
 })
 
-test('主視窗只是被隱藏時:按鈕把它叫回來,而且不得多長一扇主視窗', async () => {
+test('主視窗只是被隱藏時：按鈕把它叫回來，而且不得多長一扇主視窗', async () => {
   test.setTimeout(180_000)
   const { app, main, overlay } = await launchApp()
   try {
@@ -202,7 +202,7 @@ test('主視窗只是被隱藏時:按鈕把它叫回來,而且不得多長一扇
     // 視窗還活著,所以這一格必須走 show/focus 而不是重建。
     expect(await mainWindowCount(app), '視窗還活著時不該重建 —— 那會變成兩扇主視窗').toBe(1)
     expect(app.windows().length, '不該多出任何一扇視窗').toBe(before)
-    expect(main.isClosed(), '同一扇主視窗被叫回來,不該被換掉').toBe(false)
+    expect(main.isClosed(), '同一扇主視窗被叫回來，不該被換掉').toBe(false)
 
     // 被叫回來的必須是同一扇、還活著的視窗(側欄還在)
     await expect(main.locator('aside')).toBeVisible({ timeout: 10_000 })

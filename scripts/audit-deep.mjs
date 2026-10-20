@@ -823,7 +823,7 @@ async function main() {
             const expandBtn = [...document.querySelectorAll('button')].find(
               (b) => (b.getAttribute('title') || '') === '展開完整面板'
             )
-            const kw = document.querySelector('span[title^="下一個:"]')
+            const kw = document.querySelector('span[title^="下一個："]')
             // 內容層是 flex-1 min-w-0:它會被壓到比內容還窄,而裡面的子元素是 shrink-0,
             // 於是「不換行、不縮小」變成「溢出並互相重疊」。scrollWidth > clientWidth
             // 是這個狀態唯一可靠的量測 —— 每一顆按鈕各自的 rect 都還在視窗內。

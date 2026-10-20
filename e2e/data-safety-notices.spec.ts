@@ -17,7 +17,7 @@ for (const [name, bytes] of [
   ['半截 JSON', Buffer.from('{ "overlay": { "fontSize": 3', 'utf-8')],
   ['非 UTF-8', Buffer.from([0xff, 0xfe, 0x00, 0x7b, 0x80, 0x81, 0x22])]
 ] as const) {
-  test(`設定檔損毀(${name}):啟動不崩潰、用預設值、原檔備份、有提示`, async () => {
+  test(`設定檔損毀(${name})：啟動不崩潰、用預設值、原檔備份、有提示`, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ns-corrupt-'))
     writeFileSync(join(dir, 'settings.json'), bytes)
     const { app, main } = await launchApp(env(dir))
@@ -47,7 +47,7 @@ function unlockDir(dir: string): void {
   else chmodSync(dir, 0o700)
 }
 
-test('userData 不可寫:改設定 → 主視窗提示無法存檔,App 不崩潰', async () => {
+test('userData 不可寫：改設定 → 主視窗提示無法存檔，App 不崩潰', async () => {
   test.skip(process.platform !== 'win32' && process.getuid?.() === 0, 'root 不受 chmod 限制')
   const dir = mkdtempSync(join(tmpdir(), 'ns-ro-'))
   const { app, main } = await launchApp(env(dir))

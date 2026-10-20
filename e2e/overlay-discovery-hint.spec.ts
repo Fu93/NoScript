@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
 
-test('首次啟動:浮層入口提示出現、可關閉、關閉後不再出現', async () => {
+test('首次啟動：浮層入口提示出現、可關閉、關閉後不再出現', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv())
   try {

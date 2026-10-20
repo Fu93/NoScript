@@ -32,7 +32,7 @@ async function launch(debug: boolean): Promise<{ app: Awaited<ReturnType<typeof 
 
 const HOTKEY = 'Control+Shift+D'
 
-test('AI_TP_DEBUG=1:面板預設關閉,快捷鍵可開關,四個頁籤都在', async () => {
+test('AI_TP_DEBUG=1：面板預設關閉，快捷鍵可開關，四個頁籤都在', async () => {
   const { app, main } = await launch(true)
   try {
     const info = await main.evaluate(() => window.api.appInfo())
@@ -75,7 +75,7 @@ test('AI_TP_DEBUG=1:面板預設關閉,快捷鍵可開關,四個頁籤都在', a
   }
 })
 
-test('沒有旗標時除錯 UI 完全不存在(正式路徑與稽核量測不受影響)', async () => {
+test('沒有旗標時除錯 UI 完全不存在（正式路徑與稽核量測不受影響）', async () => {
   const { app, main } = await launch(false)
   try {
     const info = await main.evaluate(() => window.api.appInfo())
@@ -96,7 +96,7 @@ test('沒有旗標時除錯 UI 完全不存在(正式路徑與稽核量測不受
   }
 })
 
-test('浮層狀態快照:經 main 的 executeJavaScript 取回引擎與視窗欄位', async () => {
+test('浮層狀態快照：經 main 的 executeJavaScript 取回引擎與視窗欄位', async () => {
   const { app, main } = await launch(true)
   try {
     await main.evaluate(() =>

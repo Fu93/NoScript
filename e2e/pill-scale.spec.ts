@@ -73,7 +73,7 @@ async function expectWinSize(
   ).toBeLessThanOrEqual(tolerance)
 }
 
-test('藥丸大小滑桿:數值、換算說明、真實視窗尺寸三者一致', async () => {
+test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一致', async () => {
   test.setTimeout(90_000)
   const { app, main, overlay } = await launch()
   try {

@@ -87,7 +87,7 @@ const clearClipboard = async (app: ElectronApplication): Promise<void> => {
 }
 
 test.describe('剪貼簿複製', () => {
-  test('設定頁「複製診斷報告」:剪貼簿真的拿到報告', async () => {
+  test('設定頁「複製診斷報告」：剪貼簿真的拿到報告', async () => {
     const { app, main } = await launch()
     try {
       expect(await focusMain(app, main), '這一條需要有焦點的主視窗才量得到剪貼簿').toBe(true)
@@ -103,7 +103,7 @@ test.describe('剪貼簿複製', () => {
         .poll(() => readClipboard(app), {
           timeout: CLIPBOARD_TIMEOUT,
           message:
-            '按了「複製診斷報告」之後剪貼簿必須有內容 —— 白名單少了 clipboard-sanitized-write 時,writeText 會以 NotAllowedError 被拒,而畫面只會換一句 toast'
+            '按了「複製診斷報告」之後剪貼簿必須有內容 —— 白名單少了 clipboard-sanitized-write 時，writeText 會以 NotAllowedError 被拒，而畫面只會換一句 toast'
         })
         .toContain('=== 真詞 ScriptZen 診斷報告 ===')
     } finally {
@@ -111,7 +111,7 @@ test.describe('剪貼簿複製', () => {
     }
   })
 
-  test('崩潰畫面「複製錯誤詳細資料」:剪貼簿真的拿到堆疊,按鈕說「已複製」', async () => {
+  test('崩潰畫面「複製錯誤詳細資料」：剪貼簿真的拿到堆疊，按鈕說「已複製」', async () => {
     const { app, main } = await launch()
     try {
       const forced = await main.evaluate(() => window.__auditForce?.('crash.render', true))
@@ -128,7 +128,7 @@ test.describe('剪貼簿複製', () => {
       await expect
         .poll(() => readClipboard(app), {
           timeout: CLIPBOARD_TIMEOUT,
-          message: '按了複製之後剪貼簿必須有崩潰內容(stack 區塊)'
+          message: '按了複製之後剪貼簿必須有崩潰內容（stack 區塊）'
         })
         .toContain('--- JS stack ---')
       // 畫面自己也要說它成功了:只有剪貼簿有內容而按鈕沒反應,是另一種失效

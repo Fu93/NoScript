@@ -73,7 +73,7 @@ const report = (main: Page): Promise<ReportView> =>
     }
   })
 
-test('校準旅程的兩段失敗都進得了診斷報告,而且報告不把未完成說成完成', async () => {
+test('校準旅程的兩段失敗都進得了診斷報告，而且報告不把未完成說成完成', async () => {
   test.setTimeout(120_000)
   const { app, main } = await launch({ mic: 'denied', audit: true })
   try {
@@ -100,11 +100,11 @@ test('校準旅程的兩段失敗都進得了診斷報告,而且報告不把未�
 
     const afterCam = await report(main)
     const camFail = afterCam.events.find((e) => e.name === 'calibration_failed')
-    expect(camFail?.message, `相機段失敗事件的 message 不對:${JSON.stringify(camFail)}`).toContain('眼距校準失敗')
+    expect(camFail?.message, `相機段失敗事件的 message 不對：${JSON.stringify(camFail)}`).toContain('眼距校準失敗')
     // step 的結構化值只進 fields(本機日誌檔),報告的通道是 message ——
     // buildDiagnosticsReport 刻意只帶 at/name/code/message/metrics(型別契約也是),
     // 而純文字格式連 metrics 之外都不印。所以「哪一步」在報告裡只能靠 message 前綴。
-    expect(camFail?.message, 'message 必須是「前綴: 錯誤原文」—— 前綴辨識步驟,原文可與使用者描述對照').toMatch(
+    expect(camFail?.message, 'message 必須是「前綴：錯誤原文」—— 前綴辨識步驟，原文可與使用者描述對照').toMatch(
       /^眼距校準失敗: .*NotAllowedError/
     )
 
@@ -146,13 +146,13 @@ test('校準旅程的兩段失敗都進得了診斷報告,而且報告不把未�
 
     // 嘗試要有痕跡:兩個入口各一筆(間距已 >5s,兩筆都該在)
     const started = final.events.filter((e) => e.name === 'calibration_started')
-    expect(started.length, `calibration_started 應有兩筆,實收:${JSON.stringify(started)}`).toBe(2)
+    expect(started.length, `calibration_started 應有兩筆，實收：${JSON.stringify(started)}`).toBe(2)
     expect(started.map((e) => e.message).join(' | ')).toContain('開啟攝影機偵測')
     expect(started.map((e) => e.message).join(' | ')).toContain('開始朗讀')
 
     // 失敗兩段都在,且帶錯誤碼(沒有 code 的失敗進不了錯誤統計)
     const failed = final.events.filter((e) => e.name === 'calibration_failed')
-    expect(failed.length, `calibration_failed 應有兩筆,實收:${JSON.stringify(failed)}`).toBe(2)
+    expect(failed.length, `calibration_failed 應有兩筆，實收：${JSON.stringify(failed)}`).toBe(2)
     expect(failed.map((e) => e.message).join(' | ')).toContain('眼距校準失敗')
     const readFail = failed.find((e) => (e.message ?? '').startsWith('開始語速量測失敗'))
     expect(readFail?.code, '量測段是 NotAllowedError → 必須帶 E_MIC_PERMISSION_DENIED').toBe(

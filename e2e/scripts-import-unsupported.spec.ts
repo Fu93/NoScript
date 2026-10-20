@@ -9,7 +9,7 @@ import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
 import './helpers/auditBridge'
 
-test('匯入 .docx:顯示不支援提示,編輯器不被打開', async () => {
+test('匯入 .docx：顯示不支援提示，編輯器不被打開', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv({ audit: true }))
   try {

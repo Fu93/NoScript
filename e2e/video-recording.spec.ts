@@ -145,7 +145,7 @@ const closeMainWindow = async (app: ElectronApplication): Promise<void> => {
   })
 }
 
-test('錄影中關閉視窗會被擋下,取消後視窗與錄影都還在', async () => {
+test('錄影中關閉視窗會被擋下，取消後視窗與錄影都還在', async () => {
   const { app, main } = await launch()
   test.setTimeout(120_000)
   try {
@@ -168,7 +168,7 @@ test('錄影中關閉視窗會被擋下,取消後視窗與錄影都還在', asyn
   }
 })
 
-test('錄影中點側欄會先確認,取消後留在講稿頁且錄影沒停', async () => {
+test('錄影中點側欄會先確認，取消後留在講稿頁且錄影沒停', async () => {
   const { app, main } = await launch()
   test.setTimeout(120_000)
   try {
@@ -223,7 +223,7 @@ const readPowerBlockers = async (app: ElectronApplication): Promise<number> =>
     return n
   })
 
-test('錄影中阻擋系統睡眠,結束後釋放', async () => {
+test('錄影中阻擋系統睡眠，結束後釋放', async () => {
   const { app, main } = await launch()
   test.setTimeout(120_000)
   try {
@@ -257,7 +257,7 @@ test('錄影中阻擋系統睡眠,結束後釋放', async () => {
  * 而且錄影介面回到停止態。quittingRef 讓這條路**不彈**存檔對話框 ——
  * 關機時沒有人能回答對話框,這正是掛鉤存在的理由。
  */
-test('退出前 flush 的掛鉤存在,而且真的能收尾錄影', async () => {
+test('退出前 flush 的掛鉤存在，而且真的能收尾錄影', async () => {
   const { app, main } = await launch()
   test.setTimeout(120_000)
   try {
@@ -269,7 +269,7 @@ test('退出前 flush 的掛鉤存在,而且真的能收尾錄影', async () => 
     )
     expect(
       hasHook,
-      '退出前收尾錄影的掛鉤必須掛在 window 上(main 的 quitGuard 以 executeJavaScript 呼叫它;拿掉 Scripts.tsx 的掛鉤 effect,這一行就會紅)'
+      '退出前收尾錄影的掛鉤必須掛在 window 上（main 的 quitGuard 以 executeJavaScript 呼叫它；拿掉 Scripts.tsx 的掛鉤 effect，這一行就會紅）'
     ).toBe(true)
 
     // 切片是 500ms 一片:等兩片以上落地再 flush。剛開錄就 flush 的話,
@@ -280,7 +280,7 @@ test('退出前 flush 的掛鉤存在,而且真的能收尾錄影', async () => 
     const flushed = await main.evaluate(
       () => (window as Window & { __aiTpFlushRecording?: () => Promise<boolean> }).__aiTpFlushRecording!()
     )
-    expect(flushed, '退出前 flush 必須真的收尾錄影(videoRecordingFinish 回 ok)').toBe(true)
+    expect(flushed, '退出前 flush 必須真的收尾錄影（videoRecordingFinish 回 ok）').toBe(true)
 
     // 收尾後與按「停止錄影」同一個終態:錄影按鈕消失
     await expect(main.locator('[data-effect-id="rec-stop"]')).toHaveCount(0, { timeout: 15_000 })
@@ -319,7 +319,7 @@ async function readScriptContents(main: Page): Promise<string[]> {
  * `__aiTpFlushPending` **都**叫到:錄影要乾淨收尾(下次啟動撿得回來),
  * 補的那句話也要落盤。這一條是這條組合路徑唯一會真的走一遍的地方。
  */
-test('錄影中真的退出:錄影乾淨收尾,而且同一刻的 pending 講稿一起落盤', async () => {
+test('錄影中真的退出：錄影乾淨收尾，而且同一刻的 pending 講稿一起落盤', async () => {
   test.setTimeout(180_000)
   // 兩個實例必須共用同一個 userData,否則第二次讀到的是另一個資料庫
   const pinned = join(tmpdir(), `ai-tp-recquit-${Date.now()}`)
@@ -337,7 +337,7 @@ test('錄影中真的退出:錄影乾淨收尾,而且同一刻的 pending 講稿
     await first.main.waitForTimeout(400)
     expect(
       await readScriptContents(first.main),
-      '前提:退出那一刻補的字還在 pending(否則這條測的不是那個窗口)'
+      '前提：退出那一刻補的字還在 pending（否則這條測的不是那個窗口）'
     ).not.toContain(LATE_TXT)
 
     // 真的退出:quitGuard 應該在 before-quit 擋一次,把兩個鉤子都跑完再退。
@@ -373,13 +373,13 @@ test('錄影中真的退出:錄影乾淨收尾,而且同一刻的 pending 講稿
     const log = readFileSync(join(pinned, 'logs', 'main.log'), 'utf-8')
     expect(
       log,
-      '退出前 flush 必須回報錄影鉤子收尾成功(錄影中退出時 __aiTpFlushRecording 真的被叫到)'
+      '退出前 flush 必須回報錄影鉤子收尾成功（錄影中退出時 __aiTpFlushRecording 真的被叫到）'
     ).toContain('"recording":true')
 
     // pending 那半:第二個鉤子也沖刷了,補的那句話必須在 IndexedDB 裡。
     expect(
       await readScriptContents(second.main),
-      '錄影中補的那句話必須一起落盤(退出時 __aiTpFlushPending 也被叫到)'
+      '錄影中補的那句話必須一起落盤（退出時 __aiTpFlushPending 也被叫到）'
     ).toContain(LATE_TXT)
   } finally {
     // 收尾(第十三輪之後簡化了):這條測試**刻意**留下的那一份暫存錄影現在
@@ -418,7 +418,7 @@ test('錄影中真的退出:錄影乾淨收尾,而且同一刻的 pending 講稿
  * 負向驗證:拿掉 index.ts 的 `app.setPath('temp', …)` → 兩條都紅(檔案跑去
  * 機器目錄、隔離根的那個目錄空著)。
  */
-test('隔離:錄影暫存檔只落在隔離根內,機器共用的 %TEMP% 目錄不會多出任何東西', async () => {
+test('隔離：錄影暫存檔只落在隔離根內，機器共用的 %TEMP% 目錄不會多出任何東西', async () => {
   test.setTimeout(150_000)
   const pinned = join(tmpdir(), `ai-tp-isolation-${Date.now()}`)
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinned }
@@ -435,8 +435,8 @@ test('隔離:錄影暫存檔只落在隔離根內,機器共用的 %TEMP% 目錄�
       videos: a.getPath('videos')
     }))
     expect(paths.userData, 'userData 必須是釘住的那個').toBe(pinned)
-    expect(paths.temp, 'temp 必須被收進隔離根(第十二輪的殘檔就是沒收它)').toBe(join(pinned, 'temp'))
-    expect(paths.videos, 'videos 也必須在隔離根裡(否則「保留」會寫進使用者的影片夾)').toBe(
+    expect(paths.temp, 'temp 必須被收進隔離根（第十二輪的殘檔就是沒收它）').toBe(join(pinned, 'temp'))
+    expect(paths.videos, 'videos 也必須在隔離根裡（否則「保留」會寫進使用者的影片夾）').toBe(
       join(pinned, 'videos')
     )
 
@@ -495,7 +495,7 @@ async function mkOrphan(main: Page, bytes: number): Promise<void> {
  * 意義是「使用者以為自己保住了那段錄影,而它其實沒了」—— 而在這條測試之前,
  * 這條路徑從來沒有被走過一次。
  */
-test('孤兒橫幅:保留真的把檔案搬進隔離的影片夾、清除真的刪掉', async () => {
+test('孤兒橫幅：保留真的把檔案搬進隔離的影片夾、清除真的刪掉', async () => {
   test.setTimeout(150_000)
   const pinned = join(tmpdir(), `ai-tp-orphan-${Date.now()}`)
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinned }
@@ -514,7 +514,7 @@ test('孤兒橫幅:保留真的把檔案搬進隔離的影片夾、清除真的�
     await expect(banner).toContainText('找到 2 段')
 
     // 前提:兩份檔案真的在磁碟上(否則量到的是「兩個空目錄的移動」)
-    expect(listRecFiles(recDir).length, '前提:兩份暫存檔').toBe(2)
+    expect(listRecFiles(recDir).length, '前提：兩份暫存檔').toBe(2)
     expect(dirBytes(recDir)).toBe(8192)
 
     // ── 保留 ──
@@ -525,9 +525,9 @@ test('孤兒橫幅:保留真的把檔案搬進隔離的影片夾、清除真的�
     await expect.poll(() => listFiles(outDir).length, { timeout: 10_000 }).toBe(2) // 目的地真的有東西
     expect(
       listFiles(outDir).every((f) => f.startsWith('未完成錄影-') && f.endsWith('.webm')),
-      `搬過去的檔名必須是可辨識的未完成錄影:${listFiles(outDir).join(', ')}`
+      `搬過去的檔名必須是可辨識的未完成錄影：${listFiles(outDir).join(', ')}`
     ).toBe(true)
-    expect(dirBytes(outDir), '搬移不得改變內容(位元組數要一樣)').toBe(8192)
+    expect(dirBytes(outDir), '搬移不得改變內容（位元組數要一樣）').toBe(8192)
     await expect(banner, '處理完就不能再掛著').toHaveCount(0)
 
     // ── 清除 ──

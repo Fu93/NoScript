@@ -18,7 +18,7 @@ import { e2eEnv } from './helpers/env'
 import './helpers/auditBridge'
 
 for (const mic of ['denied', 'not-found'] as const) {
-  test(`語速量測:麥克風 ${mic} → 立即報錯、不先下載模型、文案只提麥克風`, async () => {
+  test(`語速量測：麥克風 ${mic} → 立即報錯、不先下載模型、文案只提麥克風`, async () => {
     test.setTimeout(60_000)
     const { app, main } = await launchApp(e2eEnv({ mic, audit: true }))
     try {

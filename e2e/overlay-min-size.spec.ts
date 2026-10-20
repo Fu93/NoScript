@@ -257,7 +257,7 @@ async function runTier(t: TierCase): Promise<void> {
     await expect
       .poll(() => overlay.evaluate(() => window.innerWidth), {
         timeout: 15_000,
-        message: 'renderer 沒有跟上新的視窗寬度(分級會停在舊尺寸)'
+        message: 'renderer 沒有跟上新的視窗寬度（分級會停在舊尺寸）'
       })
       .toBe(t.w)
 
@@ -274,11 +274,11 @@ async function runTier(t: TierCase): Promise<void> {
       .toEqual([t.w, t.h])
 
     const geo = await measure(overlay)
-    expect(geo.winW, 'renderer 寬度與要量的尺寸不一致,後面的版面斷言會量錯東西').toBe(t.w)
+    expect(geo.winW, 'renderer 寬度與要量的尺寸不一致，後面的版面斷言會量錯東西').toBe(t.w)
 
     // ── 1. 讀數:這一級一定要有,而且數字與單位一起、在可見區內、點得到 ──
     expect(geo.readout, `${t.tier} 級(${t.w}×${t.h})的讀數不在畫面上 —— 它不該在任何一級被拿掉`).not.toBeNull()
-    expect(geo.readout!.text, '讀數必須是「數字+單位」,不是只有數字(240 沒有單位不是一個可讀的值)').toMatch(
+    expect(geo.readout!.text, '讀數必須是「數字+單位」，不是只有數字（240 沒有單位不是一個可讀的值）').toMatch(
       /^\d+字\/分$/
     )
     expect(
@@ -287,7 +287,7 @@ async function runTier(t: TierCase): Promise<void> {
     ).toBe(true)
     expect(
       geo.readout!.hittable,
-      '讀數盒在可見區內,但它不是那個點的命中目標(被別的元素蓋住)—— DOM 裡有不等於使用者看得到'
+      '讀數盒在可見區內，但它不是那個點的命中目標（被別的元素蓋住）—— DOM 裡有不等於使用者看得到'
     ).toBe(true)
 
     // ── 2. 已播/剩餘時間:bar 刻意沒有它,其餘兩級要有而且在可見區內 ──
@@ -313,7 +313,7 @@ async function runTier(t: TierCase): Promise<void> {
         '這一級的內容必須自己縮小或收進「更多」選單,捲動救不了看不見的按鈕'
     ).toBeLessThanOrEqual(geo.shell!.clientW + 1)
     const outside = geo.buttons.filter((b) => !b.inside).map((b) => `${b.title.slice(0, 16)}${JSON.stringify(b.rect)}`)
-    expect(outside, '有按鈕被推到視窗之外(看不到就點不到)').toEqual([])
+    expect(outside, '有按鈕被推到視窗之外（看不到就點不到）').toEqual([])
 
     // ── 4. 這一級宣告要有的每一顆:存在(must)+ 在可見區內且點得到(hittable)──
     for (const want of t.must) {
@@ -329,7 +329,7 @@ async function runTier(t: TierCase): Promise<void> {
         `「${want}」被推到可見區的水平邊界之外${JSON.stringify(rect)}(視窗寬 ${geo.winW})`
       ).toBe(true)
       expect(btn!.inside, `「${want}」被推到可見區之外${JSON.stringify(rect)}`).toBe(true)
-      expect(btn!.hittable, `「${want}」在可見區內但點不到(被別的元素蓋住或尺寸為 0)`).toBe(true)
+      expect(btn!.hittable, `「${want}」在可見區內但點不到（被別的元素蓋住或尺寸為 0）`).toBe(true)
     }
     // ── 4b. 「更多」選單:打開後每一項都在視窗內、點得到;Esc 關閉 ──
     if (t.menu.length) {
@@ -366,7 +366,7 @@ async function runTier(t: TierCase): Promise<void> {
         await expect
           .poll(readoutText, { message: `${t.tier} 級:按了「速度 +」但畫面與設定裡的語速沒動`, timeout: 10_000 })
           .toBe(`${before + 20}字/分`)
-        expect(await paceCpm(), `${t.tier} 級:按了「速度 +」但設定沒被寫入`).toBe(before + 20)
+        expect(await paceCpm(), `${t.tier} 級：按了「速度 +」但設定沒被寫入`).toBe(before + 20)
       } else if (label === '速度 -') {
         const before = await paceCpm()
         await overlay.locator(`[data-overlay-toolbar="1"] button[title^="速度 -"]`).click()
@@ -394,7 +394,7 @@ async function runTier(t: TierCase): Promise<void> {
           hidden = (await main.evaluate(async () => (await window.api.overlayIsVisible?.()) ?? null)) === false
           if (!hidden) await overlay.waitForTimeout(200)
         }
-        expect(hidden, `${t.tier} 級:按了「關閉」但浮層還在 —— 使用者會被留在一個關不掉的浮層前`).toBe(true)
+        expect(hidden, `${t.tier} 級：按了「關閉」但浮層還在 —— 使用者會被留在一個關不掉的浮層前`).toBe(true)
         // 之後的探針(讀數顏色)還要用畫面,所以把它叫回來
         await main.evaluate(() => window.api.overlayShow({ title: '分級契約', content: '第一句。第二句。' }))
         for (let i = 0; i < 25; i++) {
@@ -402,16 +402,16 @@ async function runTier(t: TierCase): Promise<void> {
           if (v === true) break
           await overlay.waitForTimeout(200)
         }
-      } else if (label === '模式:逐句短語') {
+      } else if (label === '模式：逐句短語') {
         // full 級獨有的一類:模式切換。它只在這一級存在,所以「按得下去」要在這裡驗。
-        await overlay.locator(`[data-overlay-toolbar="1"] button[title="模式:逐句短語"]`).click()
+        await overlay.locator(`[data-overlay-toolbar="1"] button[title="模式：逐句短語"]`).click()
         await expect
           .poll(() => main.evaluate(async () => (await window.api.getSettings()).overlay.displayMode), {
             timeout: 10_000,
-            message: 'full 級:按了「模式:逐句短語」但顯示模式沒變'
+            message: 'full 級：按了「模式：逐句短語」但顯示模式沒變'
           })
           .toBe('phrase')
-        await overlay.locator(`[data-overlay-toolbar="1"] button[title="模式:連續捲動"]`).click()
+        await overlay.locator(`[data-overlay-toolbar="1"] button[title="模式：連續捲動"]`).click()
         await expect
           .poll(() => main.evaluate(async () => (await window.api.getSettings()).overlay.displayMode), { timeout: 10_000 })
           .toBe('scroll')
@@ -434,7 +434,7 @@ async function runTier(t: TierCase): Promise<void> {
     const wasPlaying = (await pauseBtn.count()) > 0
     expect(
       wasPlaying ? 1 : await playBtn.count(),
-      `${t.tier} 級:沒有任何「播放/暫停」按鈕 —— 那是每一級都留著的控制項`
+      `${t.tier} 級：沒有任何「播放/暫停」按鈕 —— 那是每一級都留著的控制項`
     ).toBe(1)
     if (wasPlaying) {
       await pauseBtn.click()
@@ -466,7 +466,7 @@ async function runTier(t: TierCase): Promise<void> {
       probe.remove()
       return { readout: readout ? getComputedStyle(readout).color : null, warn }
     })
-    expect(colors.readout, `${t.tier} 級:讀數超過可讀帶時必須轉成 warn 色(台上才看得到「你跟不上了」)`).toBe(colors.warn)
+    expect(colors.readout, `${t.tier} 級：讀數超過可讀帶時必須轉成 warn 色（台上才看得到「你跟不上了」）`).toBe(colors.warn)
     await main.evaluate(() => window.api.setSettings({ overlay: { paceCpm: 240 } }))
 
   } finally {
@@ -475,7 +475,7 @@ async function runTier(t: TierCase): Promise<void> {
 }
 
 for (const t of TIERS) {
-  test(`展開態 ${t.tier} 級(${t.w}×${t.h}):讀數與這一級留下的控制項都在可見區內,而且真的點得到`, async () => {
+  test(`展開態 ${t.tier} 級(${t.w}×${t.h})：讀數與這一級留下的控制項都在可見區內，而且真的點得到`, async () => {
     test.setTimeout(150_000)
     await runTier(t)
   })

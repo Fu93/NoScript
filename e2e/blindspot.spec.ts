@@ -124,7 +124,7 @@ test('校準 + 貼鏡 盲區巡檢', async () => {
     const spreadText = (await spread.innerText()).trim()
     expect(
       spreadText,
-      `三段取樣的可靠度必須說出段數或散布,實際:「${spreadText}」`
+      `三段取樣的可靠度必須說出段數或散布，實際：「${spreadText}」`
     ).toMatch(/(各段散布在合理範圍內|再測 \d+ 段會更穩|各段差異偏大)/)
 
     await main.locator('button', { hasText: '下一步' }).click()
@@ -225,7 +225,7 @@ test('校準 + 貼鏡 盲區巡檢', async () => {
     // 470 不是格點(60 + 20k):寫入口必須吸附成 480,而不是把它原樣存起來
     expect(
       await main.evaluate(async () => (await window.api.getSettings()).overlay.paceCpm),
-      '非格點語速必須在寫入時吸附(470 → 480)'
+      '非格點語速必須在寫入時吸附（470 → 480）'
     ).toBe(480)
     await expect(main.locator('text=480 字/分')).toBeVisible({ timeout: 5_000 })
     expect(

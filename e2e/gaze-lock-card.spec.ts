@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
 
-test('設定頁一顆鈕就能鎖定凝視錨點(自動開浮層),並可重設', async () => {
+test('設定頁一顆鈕就能鎖定凝視錨點（自動開浮層），並可重設', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchMain(e2eEnv())
   try {

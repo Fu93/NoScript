@@ -1460,7 +1460,7 @@ async function stepOverlay(app, main) {
     }, '模式:' + label)
   const pressedNow = () =>
     overlay.evaluate(() =>
-      [...document.querySelectorAll('button[title^="模式:"]')].map((b) => [
+      [...document.querySelectorAll('button[title^="模式："]')].map((b) => [
         b.getAttribute('title'),
         b.getAttribute('aria-pressed')
       ])
@@ -2526,9 +2526,9 @@ async function stepCalibration(main) {
     await main.evaluate(async () => {
       await window.api.setSettings({ personal: { profile: null } })
     })
-    await main.locator('input[aria-label="瞳距(IPD),單位毫米"]').first().fill(String(ipd)).catch(() => {})
+    await main.locator('input[aria-label="瞳距（IPD），單位毫米"]').first().fill(String(ipd)).catch(() => {})
     await main
-      .locator('input[aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分"]')
+      .locator('input[aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分"]')
       .first()
       .fill(String(dist))
       .catch(() => {})
@@ -2581,7 +2581,7 @@ async function stepCalibration(main) {
   const pUp = probe(key('calibration', 'button', '+'), '校準')
   await gotoViaSidebar(main, '個人化校準')
   await sleep(600)
-  await main.locator('input[aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分"]').first().fill('60').catch(() => {})
+  await main.locator('input[aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分"]').first().fill('60').catch(() => {})
   await sleep(300)
   await clickText(main, '用手動距離繼續')
   await sleep(800)
@@ -2606,7 +2606,7 @@ async function stepCalibration(main) {
       await sleep(800)
       await gotoViaSidebar(main, '個人化校準')
       await sleep(600)
-      await main.locator('input[aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分"]').first().fill('60').catch(() => {})
+      await main.locator('input[aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分"]').first().fill('60').catch(() => {})
       await sleep(300)
       await clickText(main, '用手動距離繼續')
       await sleep(800)
@@ -2633,7 +2633,7 @@ async function stepCalibration(main) {
     await sleep(800)
     await gotoViaSidebar(main, '個人化校準')
     await sleep(600)
-    await main.locator('input[aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分"]').first().fill('60').catch(() => {})
+    await main.locator('input[aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分"]').first().fill('60').catch(() => {})
     await sleep(300)
     await clickText(main, '用手動距離繼續')
     await sleep(800)
@@ -2662,7 +2662,7 @@ async function stepCalibration(main) {
       await sleep(800)
       await gotoViaSidebar(main, '個人化校準')
       await sleep(600)
-      await main.locator('input[aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分"]').first().fill('60').catch(() => {})
+      await main.locator('input[aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分"]').first().fill('60').catch(() => {})
       await sleep(300)
       await clickText(main, '用手動距離繼續')
       await sleep(800)

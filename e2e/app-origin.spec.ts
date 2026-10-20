@@ -40,7 +40,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   return { app, page }
 }
 
-test('建置版 renderer(file://)取得到 app:// 資源、前綴外 404,且沒有 CSP 擋住', async () => {
+test('建置版 renderer（file://）取得到 app:// 資源、前綴外 404，且沒有 CSP 擋住', async () => {
   test.setTimeout(120_000)
   const { app, page } = await launch()
   try {
@@ -48,7 +48,7 @@ test('建置版 renderer(file://)取得到 app:// 資源、前綴外 404,且沒�
     // 底下的斷言會全部變成「dev 也過」的假證據 —— 而那正是這個缺陷躲了
     // 這麼久的原因。先把它釘住。
     const protocol = await page.evaluate(() => location.protocol)
-    expect(protocol, 'e2e 必須載入建置產物(file://),否則量到的不是安裝版的行為').toBe('file:')
+    expect(protocol, 'e2e 必須載入建置產物（file://），否則量到的不是安裝版的行為').toBe('file:')
 
     const result = await page.evaluate(
       async ({ origin, base, glue }) => {
@@ -116,10 +116,10 @@ test('建置版 renderer(file://)取得到 app:// 資源、前綴外 404,且沒�
     expect((result.wasm as { type: string }).type).toBe('text/javascript')
     expect(result.model, '.task 模型必須 fetch 得到').toMatchObject({ ok: true })
     expect((result.model as { bytes: number }).bytes).toBeGreaterThan(100_000)
-    expect(result.scriptLoaded, 'wasm glue 必須能用 <script> 載入(script-src 有沒有 app:)').toBe(true)
-    expect(result.outside, 'app://bundle/mediapipe 之外必須 404(不是通用檔案伺服器)').toBe(404)
+    expect(result.scriptLoaded, 'wasm glue 必須能用 <script> 載入（script-src 有沒有 app：）').toBe(true)
+    expect(result.outside, 'app://bundle/mediapipe 之外必須 404（不是通用檔案伺服器）').toBe(404)
     // 最後才斷言「一個違規都沒有」:前三條是症狀,這一條是根因。
-    expect(result.violations, 'CSP 擋住了 app://(見 src/renderer/index.html 的三個 app:)').toEqual([])
+    expect(result.violations, 'CSP 擋住了 app://（見 src/renderer/index.html 的三個 app：）').toEqual([])
   } finally {
     await app.close().catch(() => undefined)
   }

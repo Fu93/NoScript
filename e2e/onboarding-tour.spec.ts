@@ -22,7 +22,7 @@ async function force(main: Page): Promise<void> {
   await expect(main.locator('aside')).toBeVisible({ timeout: 10_000 })
 }
 
-test('引導:3 步有高亮、不擋操作、可跳過且不再出現、可在設定重播', async () => {
+test('引導：3 步有高亮、不擋操作、可跳過且不再出現、可在設定重播', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launchApp(e2eEnv())
   try {
@@ -66,7 +66,7 @@ test('引導:3 步有高亮、不擋操作、可跳過且不再出現、可在�
   }
 })
 
-test('引導:只有一個「跳過」;浮層步驟的按鈕跟著浮層實際開關(含非按鈕途徑)', async () => {
+test('引導：只有一個「跳過」；浮層步驟的按鈕跟著浮層實際開關（含非按鈕途徑）', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv())
   try {

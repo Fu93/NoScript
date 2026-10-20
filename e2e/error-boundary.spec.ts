@@ -62,7 +62,7 @@ async function navTo(main: Page, label: string): Promise<void> {
 }
 
 test.describe('崩潰復原畫面', () => {
-  test('渲染期例外被接住:可讀訊息 + 三顆鈕 + 重新載入真的回來', async () => {
+  test('渲染期例外被接住：可讀訊息 + 三顆鈕 + 重新載入真的回來', async () => {
     const { app, main } = await launch()
     try {
       expect(await main.evaluate(() => !!document.querySelector('aside'))).toBe(true)
@@ -98,7 +98,7 @@ test.describe('崩潰復原畫面', () => {
       const after = await readMainLog(app)
       const added = after.slice(before)
       expect(added, '崩潰必須落盤').toContain('ErrorBoundary:')
-      expect(added, '必須有 componentStack,那是「哪個元件拋的」的唯一來源').toContain('componentStack')
+      expect(added, '必須有 componentStack，那是「哪個元件拋的」的唯一來源').toContain('componentStack')
       expect(added).toContain('故意丟出的渲染期錯誤')
 
       // 4) 重新載入真的回來
@@ -110,7 +110,7 @@ test.describe('崩潰復原畫面', () => {
     }
   })
 
-  test('有未存內容時,重新載入前必須先問一次(不直接吃掉使用者的東西)', async () => {
+  test('有未存內容時，重新載入前必須先問一次（不直接吃掉使用者的東西）', async () => {
     const { app, main } = await launch()
     try {
       // 走真實的使用者路徑:到講稿頁 → 開新講稿 → 輸入,產生「未存變更」

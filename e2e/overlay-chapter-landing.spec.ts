@@ -29,7 +29,7 @@ const CASES = [
 ] as const
 
 for (const c of CASES) {
-  test(`跳章落點 scroll(${c.name}):標題停在頂端 12px 附近`, async () => {
+  test(`跳章落點 scroll(${c.name})：標題停在頂端 12px 附近`, async () => {
     test.setTimeout(90_000)
     const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
     try {
@@ -63,7 +63,7 @@ for (const c of CASES) {
 
 for (const mode of ['phrase', 'karaoke', 'bullet'] as const) {
   for (const lang of ['zh', 'en'] as const) {
-    test(`跳章落點 ${mode}(${lang}):徽章與畫面都是目標章的開頭`, async () => {
+    test(`跳章落點 ${mode}(${lang})：徽章與畫面都是目標章的開頭`, async () => {
       test.setTimeout(60_000)
       const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
       try {

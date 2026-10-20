@@ -10,7 +10,7 @@ import { evidenceDir } from './helpers/evidence'
 
 const EVID = evidenceDir('feat')
 
-test('自檢卡:跑出 9 項,一鍵修復生效,報告可複製', async () => {
+test('自檢卡：跑出 9 項，一鍵修復生效，報告可複製', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launchApp(e2eEnv())
   try {
@@ -67,7 +67,7 @@ test('自檢卡:跑出 9 項,一鍵修復生效,報告可複製', async () => {
   }
 })
 
-test('自檢卡:麥克風被拒 → 失敗 + 指引 + 重新檢查', async () => {
+test('自檢卡：麥克風被拒 → 失敗 + 指引 + 重新檢查', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv({ mic: 'denied' }))
   try {

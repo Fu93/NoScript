@@ -43,7 +43,7 @@ const bodyText = (p: Page): Promise<string> => p.evaluate(() => document.body.in
 const TITLE = '跟讀回歸測試'
 const CONTENT = '各位好,今天要跟大家介紹三個重點。這是用來測試語音跟讀的講稿內容。'
 
-test('浮層隱藏時自動停止語音跟讀,並在重新顯示時說明', async () => {
+test('浮層隱藏時自動停止語音跟讀，並在重新顯示時說明', async () => {
   test.setTimeout(120_000)
   const { app, main, overlay } = await launch()
   try {
@@ -55,7 +55,7 @@ test('浮層隱藏時自動停止語音跟讀,並在重新顯示時說明', asyn
     await overlay.waitForTimeout(1_500)
 
     // 預設形態可能是上次留下的藥丸/貼鏡(設定會跨啟動保留)→ 先明確展開
-    if ((await overlay.locator('[title="語音跟讀:唸到哪、捲到哪(需麥克風)"]').count()) === 0) {
+    if ((await overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]').count()) === 0) {
       await overlay.locator('[title="展開完整面板"]').click()
       await overlay.waitForTimeout(1_400)
     }
@@ -74,7 +74,7 @@ test('浮層隱藏時自動停止語音跟讀,並在重新顯示時說明', asyn
      * 量不到任何缺陷(試過:不 hover 直接斷言,舊規則也會過,因為說明列只維持
      * 幾秒就自己消失,而跟讀條在那之後才出來)。
      */
-    const followBtn = overlay.locator('[title="語音跟讀:唸到哪、捲到哪(需麥克風)"]')
+    const followBtn = overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]')
     await followBtn.hover()
     await expect(overlay.locator('[data-toolbar-legend="1"]')).toBeVisible({ timeout: 5_000 })
 
@@ -127,7 +127,7 @@ test('浮層隱藏時自動停止語音跟讀,並在重新顯示時說明', asyn
     // 注意選擇器必須是「關閉(」——工具列上還有兩顆開關的 title 是
     // 「關閉「該你說話了」提示」與「關閉即時教練…」,用 ^=「關閉」會先命中它們
     // (實際踩過:點了等於只把提示開關關掉,視窗根本沒藏,而斷言看起來只是「沒收到事件」)。
-    await overlay.locator('[title^="關閉("]').first().click()
+    await overlay.locator('[title^="關閉（"]').first().click()
     await overlay.waitForTimeout(800)
 
     const afterHide = await overlay.evaluate(() => (window as unknown as { __vis: boolean[] }).__vis)
@@ -175,7 +175,7 @@ test('浮層隱藏時自動停止語音跟讀,並在重新顯示時說明', asyn
     // [data-toolbar-shell] 上),而 focus 與指標幾何無關 —— hover 在這裡
     // 測不起來(滑鼠可能已經在那一點上,不會再送一次 pointerover)。
     // 這也是稽核量測說明列時用的同一條路徑(鍵盤使用者本來就靠它)。
-    await overlay.locator('[title="語音跟讀:唸到哪、捲到哪(需麥克風)"]').focus()
+    await overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]').focus()
     await overlay.waitForTimeout(600) // 說明列有 120ms 的顯示延遲
     await expect(notice).toBeVisible()
     await expect(overlay.locator('[data-toolbar-legend="1"]')).toHaveCount(0)

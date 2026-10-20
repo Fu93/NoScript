@@ -48,7 +48,7 @@ async function openScripts(main: Page): Promise<void> {
   await expect(main.locator('text=選擇或建立一份講稿')).toBeVisible({ timeout: 10_000 })
 }
 
-test('匯入 docx / pdf / srt / Big5:預覽顯示格式、編碼、章節,確認後進編輯器', async () => {
+test('匯入 docx / pdf / srt / Big5：預覽顯示格式、編碼、章節，確認後進編輯器', async () => {
   test.setTimeout(120_000)
   const { app, main } = await launchApp(e2eEnv({ audit: true }))
   try {
@@ -97,7 +97,7 @@ test('匯入 docx / pdf / srt / Big5:預覽顯示格式、編碼、章節,確認
   }
 })
 
-test('匯入:損毀的 docx 與 zip 炸彈,給明確錯誤而且不開編輯內容', async () => {
+test('匯入：損毀的 docx 與 zip 炸彈，給明確錯誤而且不開編輯內容', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv({ audit: true }))
   try {

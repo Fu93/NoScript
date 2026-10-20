@@ -20,7 +20,7 @@ const dragFont = (main: import('@playwright/test').Page, v: number): Promise<voi
     input.dispatchEvent(new Event('change', { bubbles: true }))
   }, v)
 
-test('調字級:隱藏的浮層短暫顯示、之後自動隱藏;已顯示的不被關掉', async () => {
+test('調字級：隱藏的浮層短暫顯示、之後自動隱藏；已顯示的不被關掉', async () => {
   test.setTimeout(60_000)
   const { app, main } = await launchApp(e2eEnv({ audit: true }))
   try {

@@ -149,7 +149,7 @@ test.describe('資料備份', () => {
     }
   })
 
-  test('從磁碟還原:真的取代,而且帶回來的內容一字不差', async () => {
+  test('從磁碟還原：真的取代，而且帶回來的內容一字不差', async () => {
     const { app, main } = await launch()
     try {
       await navTo(main, '設定')
@@ -176,14 +176,14 @@ test.describe('資料備份', () => {
       expect(restored.result?.counts.scripts).toBe(2)
 
       const titles = await listScriptTitles(main)
-      expect(titles.sort(), '不在備份裡的資料必須真的消失(取代不是合併)').toEqual(['原本的講稿 1', '原本的講稿 2'])
+      expect(titles.sort(), '不在備份裡的資料必須真的消失（取代不是合併）').toEqual(['原本的講稿 1', '原本的講稿 2'])
       expect(titles.some((t) => t.includes('還原之後不該留下來的'))).toBe(false)
     } finally {
       await app.close()
     }
   })
 
-  test('備份檔損毀時:還原按鈕要說人話,而且資料不動', async () => {
+  test('備份檔損毀時：還原按鈕要說人話，而且資料不動', async () => {
     const { app, main } = await launch()
     try {
       await navTo(main, '設定')
@@ -191,7 +191,7 @@ test.describe('資料備份', () => {
       const before = await listScriptTitles(main)
 
       const out = await auditForce(main, 'backup.restore', '{"hello":"world"}')
-      expect(out.ok, '格式不符必須回報失敗,不能假裝成功').toBe(false)
+      expect(out.ok, '格式不符必須回報失敗，不能假裝成功').toBe(false)
       expect(out.error ?? '').toContain('真詞 ScriptZen')
 
       // 最重要的一句:失敗之後資料一筆都不能少
@@ -201,7 +201,7 @@ test.describe('資料備份', () => {
     }
   })
 
-  test('設定頁有備份區塊,並講清楚金鑰不進備份與取代語意', async () => {
+  test('設定頁有備份區塊，並講清楚金鑰不進備份與取代語意', async () => {
     const { app, main } = await launch()
     try {
       await navTo(main, '設定')

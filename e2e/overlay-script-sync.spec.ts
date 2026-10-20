@@ -24,7 +24,7 @@ const navTo = async (main: Page, label: string): Promise<void> => {
   await main.waitForTimeout(500)
 }
 
-test('改稿存檔後浮層跟著換稿,而且存別的稿不會搶走舞台', async () => {
+test('改稿存檔後浮層跟著換稿，而且存別的稿不會搶走舞台', async () => {
   test.setTimeout(120_000)
   const { app, main } = await launchApp()
   try {

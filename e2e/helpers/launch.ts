@@ -134,7 +134,7 @@ async function describeWindows(app: ElectronApplication): Promise<string> {
           title: document.title,
           hasAside: !!document.querySelector('aside')
         }))
-        .catch(() => ({ url: '(無法讀取)', title: '(無法讀取)', hasAside: false }))
+        .catch(() => ({ url: '(無法讀取)', title: '（無法讀取）', hasAside: false }))
       return `#${i} ${info.url} title=${JSON.stringify(info.title)} aside=${info.hasAside}`
     })
   )

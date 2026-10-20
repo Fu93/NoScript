@@ -85,18 +85,18 @@ const ensure = async () => {
   }
   // 形態轉換(藥丸/貼鏡 → 展開)有 morph 動畫,座標會動:等穩定後再點,沒回來就重試
   for (let k = 0; k < 6; k++) {
-    if (await find(/模式:連續捲動/)) break
+    if (await find(/模式：連續捲動/)) break
     await sleep(700)
     for (const re of [/展開完整面板/, /退出貼鏡模式/]) { const b = await find(re); if (b) { console.log('ENSURE click', String(re), JSON.stringify(b), JSON.stringify(await overlay.evaluate(() => [innerWidth, innerHeight]))); await click(b); await sleep(1200); break } }
   }
   if (await menuOpen()) { await overlay.keyboard.press('Escape'); await sleep(200) }
   let m = null
-  for (let k = 0; k < 20 && !m; k++) { m = await find(/模式:連續捲動/); if (!m) await sleep(250) }
+  for (let k = 0; k < 20 && !m; k++) { m = await find(/模式：連續捲動/); if (!m) await sleep(250) }
   if (m) { await click(m); await sleep(250) }
 }
 // via: 'menu' = 先點「更多」再點項目(預設 720 寬時這些不在工具列上)
 const CASES = [
-  { re: /模式:逐句短語/ }, { re: /模式:重點要點/ }, { re: /模式:逐詞高亮/ }, { re: /模式:連續捲動/ },
+  { re: /模式：逐句短語/ }, { re: /模式：重點要點/ }, { re: /模式：逐詞高亮/ }, { re: /模式：連續捲動/ },
   { re: /語音跟讀/ }, { re: /^暫停|^播放/ }, { re: /速度 -/ }, { re: /速度 \+/ },
   { re: /^回到開頭/, via: 'menu' }, { re: /^字體縮小/, via: 'menu' }, { re: /^字體放大/, via: 'menu' }, { re: /^鏡像/, via: 'menu' },
   { re: /^浮層置頂置中/, via: 'menu' }, { re: /^開啟主視窗/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' },
@@ -142,12 +142,12 @@ for (const mode of ['phrase', 'bullet', 'karaoke']) {
   for (const fs of [30, 72]) {
     await main.evaluate(async ([m, f]) => { await window.api.setSettings({ overlay: { displayMode: m, fontSize: f } }) }, [mode, fs])
     await sleep(1200)
-    const b = await find(/^模式:連續捲動/)
+    const b = await find(/^模式：連續捲動/)
     if (!b) { results.push({ re: `stress ${mode}@${fs}`, found: false }); continue }
     await overlay.evaluate(() => { window.__pdt.length = 0 })
     await click(b); await sleep(600)
     const hit = await overlay.evaluate(() => window.__pdt.slice())
-    results.push({ title: `stress ${mode}@${fs}px → 點「連續捲動」`, via: 'stress', mode: OS ? 'os' : 'cdp', inWindow: true, pointerdownReceived: hit.some((t) => t.startsWith('模式:連續捲動')), hitTargets: hit })
+    results.push({ title: `stress ${mode}@${fs}px → 點「連續捲動」`, via: 'stress', mode: OS ? 'os' : 'cdp', inWindow: true, pointerdownReceived: hit.some((t) => t.startsWith('模式：連續捲動')), hitTargets: hit })
   }
 }
 await main.evaluate(() => window.api.setSettings({ overlay: { displayMode: 'scroll', fontSize: 30 } }))

@@ -22,7 +22,7 @@ const LONG = [
 const MODES = ['scroll', 'phrase', 'bullet', 'karaoke'] as const
 const FONTS = [30, 48, 72] as const
 
-test('各模式 × 字級(720×260):工具列按鈕命中率 100%,正文不蓋住工具列', async () => {
+test('各模式 × 字級（720×260）：工具列按鈕命中率 100%，正文不蓋住工具列', async () => {
   test.setTimeout(180_000)
   const { app, main, overlay } = await launchApp(e2eEnv())
   try {

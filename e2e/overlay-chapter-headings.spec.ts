@@ -15,7 +15,7 @@ async function pause(ov: Page): Promise<void> {
 const bigText = (ov: Page): Promise<string> =>
   ov.evaluate(() => (document.querySelector('.flex-wrap.font-semibold') as HTMLElement | null)?.textContent ?? '')
 
-test('逐句短語 / 逐詞高亮:第一句是台詞而不是章節標題;跳章落在該章第一句;換章提示亮起', async () => {
+test('逐句短語 / 逐詞高亮：第一句是台詞而不是章節標題；跳章落在該章第一句；換章提示亮起', async () => {
   test.setTimeout(90_000)
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {
@@ -44,7 +44,7 @@ test('逐句短語 / 逐詞高亮:第一句是台詞而不是章節標題;跳章
         const t = (document.querySelector('.flex-wrap.font-semibold') as HTMLElement).getBoundingClientRect()
         return b.top < t.bottom && b.bottom > t.top && b.left < t.right && b.right > t.left
       })
-      expect(overlap, `${mode}:換章提示不能蓋到正文`).toBe(false)
+      expect(overlap, `${mode}：換章提示不能蓋到正文`).toBe(false)
       const shadow = await ov.evaluate(() => getComputedStyle(document.querySelector('[data-chapter-badge]')!).boxShadow)
       expect(shadow).toBe('none')
     }
@@ -53,7 +53,7 @@ test('逐句短語 / 逐詞高亮:第一句是台詞而不是章節標題;跳章
   }
 })
 
-test('連續捲動:章節標題是小型分隔標示(字級明顯小於正文)', async () => {
+test('連續捲動：章節標題是小型分隔標示（字級明顯小於正文）', async () => {
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {
     const ov = overlay!

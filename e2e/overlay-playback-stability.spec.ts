@@ -46,7 +46,7 @@ function pct(a: number[], p: number): number {
 }
 
 for (const [lang, content] of [['en', EN], ['zh', ZH]] as const) {
-  test(`連續捲動(${lang}):位置隨時間線性推進、不倒退,幀間隔穩定`, async () => {
+  test(`連續捲動(${lang})：位置隨時間線性推進、不倒退，幀間隔穩定`, async () => {
     test.setTimeout(60_000)
     const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
     try {
@@ -99,7 +99,7 @@ for (const [lang, content] of [['en', EN], ['zh', ZH]] as const) {
   })
 }
 
-test('暫停後 transform 清除,畫面位置 = scrollTop(手動捲動/跳章以 DOM 為準)', async () => {
+test('暫停後 transform 清除，畫面位置 = scrollTop（手動捲動/跳章以 DOM 為準）', async () => {
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {
     const ov = overlay!
@@ -124,7 +124,7 @@ test('暫停後 transform 清除,畫面位置 = scrollTop(手動捲動/跳章以
   }
 })
 
-test('長網址/長英文詞:四個模式都不撐破欄寬;字型 fallback 拉丁在前', async () => {
+test('長網址/長英文詞：四個模式都不撐破欄寬；字型 fallback 拉丁在前', async () => {
   test.setTimeout(60_000)
   const LONG = 'Visit https://example.com/a/very/long/path/that/never/ends/and/keeps/going/until/it/overflows?query=supercalifragilisticexpialidocious&x=1 now.\n這是 Pneumonoultramicroscopicsilicovolcanoconiosis 的測試。'
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
@@ -141,7 +141,7 @@ test('長網址/長英文詞:四個模式都不撐破欄寬;字型 fallback 拉�
           .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 })
           .map((el) => (el.textContent ?? '').slice(0, 30))
       )
-      expect(over, `${mode}:溢出的元素`).toEqual([])
+      expect(over, `${mode}：溢出的元素`).toEqual([])
     }
     const ff = await ov.evaluate(() => getComputedStyle(document.body).fontFamily)
     expect(ff.indexOf('Segoe UI')).toBeLessThan(ff.indexOf('Noto Sans TC'))

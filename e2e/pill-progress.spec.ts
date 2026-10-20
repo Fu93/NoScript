@@ -65,7 +65,7 @@ const scriptOf = (tag: string): string =>
     (_, i) => `${tag}第${i + 1}點,我們的產品願景是幫助每個人在重要場合自信表達。`
   ).join('\n')
 
-test('藥丸換稿不會被誤標成播畢,展開後重新量測並繼續播', async () => {
+test('藥丸換稿不會被誤標成播畢，展開後重新量測並繼續播', async () => {
   test.setTimeout(120_000)
   const { app, main, overlay } = await launch()
   try {

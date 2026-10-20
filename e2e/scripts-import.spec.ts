@@ -38,7 +38,7 @@ const navTo = async (main: Page, label: string): Promise<void> => {
 
 const TALK = '開場白\n\n各位好,今天我要分享三個重點,第一是進度,第二是挑戰,第三是下一步。'
 
-test('零講稿時匯入檔案:內容立即出現在編輯器,而且存得下來', async () => {
+test('零講稿時匯入檔案：內容立即出現在編輯器，而且存得下來', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launch()
   try {

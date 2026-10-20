@@ -12,7 +12,7 @@ import { evidenceDir } from './helpers/evidence'
 const para = (t: string): string => Array.from({ length: 14 }, (_, i) => `${t}第 ${i + 1} 句,這是用來撐高內容的一句話。`).join('\n')
 const CONTENT = `# 開場\n${para('開場')}\n\n# 重點\n${para('重點')}\n\n# 結尾\n${para('結尾')}`
 
-test('浮層跳章:scroll 與 phrase 模式', async () => {
+test('浮層跳章：scroll 與 phrase 模式', async () => {
   test.setTimeout(120_000)
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {
@@ -74,7 +74,7 @@ test('浮層跳章:scroll 與 phrase 模式', async () => {
     await app.close().catch(() => undefined)
   }
 })
-test('捲動模式:標題不顯示 # 標記、以章節分隔樣式渲染;徽章與正文不重疊', async () => {
+test('捲動模式：標題不顯示 # 標記、以章節分隔樣式渲染；徽章與正文不重疊', async () => {
   test.setTimeout(90_000)
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {

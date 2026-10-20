@@ -46,7 +46,7 @@ test('藥丸不會吞掉跟讀訊息', async () => {
     await overlay.waitForTimeout(1_500)
 
     // ── 跟讀訊息必須在藥丸上補位 ──
-    const followBtn = overlay.locator('[title="語音跟讀:唸到哪、捲到哪(需麥克風)"]')
+    const followBtn = overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]')
     await expect(followBtn).toHaveCount(1)
     await followBtn.click()
     await overlay.waitForTimeout(400)

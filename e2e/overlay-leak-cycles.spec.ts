@@ -12,7 +12,7 @@ const ZH = '我們今天要談的是如何讓提詞機在長時間播放時保�
 const EN = 'Today we discuss how a teleprompter stays smooth and stable during long sessions.'
 const MODES = ['scroll', 'phrase', 'karaoke', 'bullet'] as const
 
-test('浮層開關 52 次 + 切講稿 52 次(四模式輪流,結束在同一模式):listener / DOM / heap 不累積,沒有雙重計時迴圈', async () => {
+test('浮層開關 52 次 + 切講稿 52 次（四模式輪流，結束在同一模式）：listener / DOM / heap 不累積，沒有雙重計時迴圈', async () => {
   test.setTimeout(240_000)
   const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
   try {

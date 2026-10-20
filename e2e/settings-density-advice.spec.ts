@@ -29,7 +29,7 @@ async function gotoSettings(main: import('@playwright/test').Page): Promise<void
   await main.waitForTimeout(1200)
 }
 
-test('密度建議:未校準不說話、偏快建議重點要點、切過去就不再出現', async () => {
+test('密度建議：未校準不說話、偏快建議重點要點、切過去就不再出現', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launchApp()
   try {

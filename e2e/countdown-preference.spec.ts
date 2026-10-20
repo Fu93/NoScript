@@ -37,7 +37,7 @@ async function navTo(main: Page, label: string): Promise<void> {
  *      它是非受控 checkbox,DOM 會乖乖變回未勾選,而偏好還留著 —— 使用者看到
  *      一個沒勾的框,下一次錄影照樣不倒數。
  */
-test('倒數偏好的勾選框:乾淨 profile 會跑倒數,兩個方向都真的寫進 localStorage', async () => {
+test('倒數偏好的勾選框：乾淨 profile 會跑倒數，兩個方向都真的寫進 localStorage', async () => {
   test.setTimeout(90_000)
   const { app, main } = await launchMain()
   try {
@@ -68,7 +68,7 @@ test('倒數偏好的勾選框:乾淨 profile 會跑倒數,兩個方向都真的
     await box.check()
     expect(
       await main.evaluate((k) => localStorage.getItem(k), REC_COUNTDOWN_OFF_KEY),
-      '勾選必須真的寫入偏好(這是唯一會寫入它的地方)'
+      '勾選必須真的寫入偏好（這是唯一會寫入它的地方）'
     ).toBe('1')
 
     await box.uncheck()

@@ -28,7 +28,7 @@ const topOffset = (ov: Page): Promise<number> =>
   })
 
 for (const lang of ['zh', 'en'] as const) {
-  test(`改字級保持閱讀位置(${lang}):暫停中與播放中`, async () => {
+  test(`改字級保持閱讀位置(${lang})：暫停中與播放中`, async () => {
     test.setTimeout(60_000)
     const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
     try {

@@ -31,7 +31,7 @@ import { e2eEnv, envSummary } from './helpers/env'
 import './helpers/auditBridge'
 import { dumpFailure } from './helpers/diagnose'
 
-test('手動觀看距離:打錯的數字被夾限,而且存進 profile 的是欄位裡的那個值', async () => {
+test('手動觀看距離：打錯的數字被夾限，而且存進 profile 的是欄位裡的那個值', async () => {
   test.setTimeout(90_000)
   console.log(envSummary({ audit: true }))
   const { app, main } = await launchMain(e2eEnv({ audit: true }))

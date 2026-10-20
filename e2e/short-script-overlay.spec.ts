@@ -33,7 +33,7 @@ const navTo = async (main: Page, label: string): Promise<void> => {
   await main.waitForTimeout(500)
 }
 
-test('短稿不會秒播畢:空稿不報「已播畢」,短稿說清楚原因,長稿照常倒數', async () => {
+test('短稿不會秒播畢：空稿不報「已播畢」，短稿說清楚原因，長稿照常倒數', async () => {
   test.setTimeout(150_000)
   const { app, main } = await launchApp()
   try {

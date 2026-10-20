@@ -94,7 +94,7 @@ async function cleanup(main: Page | undefined, app: { close: () => Promise<void>
   await app.close().catch(() => undefined)
 }
 
-test('退出:pending 自動存檔先沖刷(改完立刻 app.quit(),重開內容還在)', async () => {
+test('退出：pending 自動存檔先沖刷（改完立刻 app.quit()，重開內容還在）', async () => {
   test.setTimeout(180_000)
   const pinned = join(tmpdir(), `ai-tp-flushquit-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -109,7 +109,7 @@ test('退出:pending 自動存檔先沖刷(改完立刻 app.quit(),重開內容�
     // 「dirty → setCloseBlocker」的 IPC 抵達 main(退出沖刷的觸發條件)。
     await first.main.waitForTimeout(600)
     const before = await readScripts(first.main)
-    expect(before[0]?.content ?? '', '前提:退出那一刻內容還在 pending(否則這條測的不是那個窗口)').toBe('')
+    expect(before[0]?.content ?? '', '前提：退出那一刻內容還在 pending（否則這條測的不是那個窗口）').toBe('')
 
     const closed = first.app.waitForEvent('close').catch(() => undefined)
     await first.app.evaluate(({ app }) => {
@@ -125,14 +125,14 @@ test('退出:pending 自動存檔先沖刷(改完立刻 app.quit(),重開內容�
     await openEditor(second.main)
     const rows = await readScripts(second.main)
     expect(rows.length, '重開後必須還是同一份講稿').toBe(1)
-    expect(rows[0].content, '退出前 900ms 打的字必須還在:before-quit 要先沖刷 pending 自動存檔').toBe(TXT)
+    expect(rows[0].content, '退出前 900ms 打的字必須還在：before-quit 要先沖刷 pending 自動存檔').toBe(TXT)
   } finally {
     await cleanup(second.main, second.app)
     rmSync(pinned, { recursive: true, force: true })
   }
 })
 
-test('關窗:能沖刷就不再問「結束前確認」,而且內容已落盤', async () => {
+test('關窗：能沖刷就不再問「結束前確認」，而且內容已落盤', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushclose-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -144,7 +144,7 @@ test('關窗:能沖刷就不再問「結束前確認」,而且內容已落盤', 
     await first.main.locator('textarea').fill(TXT)
     await first.main.waitForTimeout(400)
     const before = await readScripts(first.main)
-    expect(before[0]?.content ?? '', '前提:關窗那一刻內容還在 pending').toBe('')
+    expect(before[0]?.content ?? '', '前提：關窗那一刻內容還在 pending').toBe('')
 
     // 從 main 端關主視窗(走真的 close 事件 → 守衛 → AppCloseRequested 流程)
     await first.app.evaluate(({ BrowserWindow }) => {
@@ -162,7 +162,7 @@ test('關窗:能沖刷就不再問「結束前確認」,而且內容已落盤', 
     }
     const sawDialog =
       !first.main.isClosed() && (await first.main.locator('[role="dialog"]').count().catch(() => 0)) > 0
-    expect(sawDialog, 'pending 寫入沖刷得掉時不該再問:沒有東西會掉,就沒有東西需要「放棄」').toBe(false)
+    expect(sawDialog, 'pending 寫入沖刷得掉時不該再問：沒有東西會掉，就沒有東西需要「放棄」').toBe(false)
     // 沒有任何互動的情況下視窗自己關掉 = 使用者要的關閉發生了、內容已經沖刷
     await expect.poll(() => first.main.isClosed(), { timeout: 8_000 }).toBe(true)
 
@@ -181,14 +181,14 @@ test('關窗:能沖刷就不再問「結束前確認」,而且內容已落盤', 
     await openEditor(second.main)
     const rows = await readScripts(second.main)
     expect(rows.length).toBe(1)
-    expect(rows[0].content, '關窗前 400ms 打的字必須已經落盤(關窗請求先沖刷再放行)').toBe(TXT)
+    expect(rows[0].content, '關窗前 400ms 打的字必須已經落盤（關窗請求先沖刷再放行）').toBe(TXT)
   } finally {
     await cleanup(second.main, second.app)
     rmSync(pinned, { recursive: true, force: true })
   }
 })
 
-test('新講稿:先沖刷再建立,不再要求「放棄變更並新增」', async () => {
+test('新講稿：先沖刷再建立，不再要求「放棄變更並新增」', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushnew-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -200,19 +200,19 @@ test('新講稿:先沖刷再建立,不再要求「放棄變更並新增」', asy
     await launched.main.locator('textarea').fill(TXT)
     await launched.main.waitForTimeout(300)
     const before = await readScripts(launched.main)
-    expect(before[0]?.content ?? '', '前提:點按鈕那一刻內容還在 pending').toBe('')
+    expect(before[0]?.content ?? '', '前提：點按鈕那一刻內容還在 pending').toBe('')
 
     await launched.main.getByRole('button', { name: '新講稿', exact: true }).click()
     // 對話框若在場,接下來每件事都被它擋住 —— 先等夠再數
     await launched.main.waitForTimeout(800)
     expect(
       await launched.main.locator('[role="dialog"]').count().catch(() => 0),
-      'pending 寫入沖刷得掉時不該問「放棄變更並新增」:舊稿已存,沒有東西會被丟掉'
+      'pending 寫入沖刷得掉時不該問「放棄變更並新增」：舊稿已存，沒有東西會被丟掉'
     ).toBe(0)
 
     await expect(launched.main.locator('textarea')).toHaveValue('', { timeout: 5_000 })
     const rows = await readScripts(launched.main)
-    expect(rows.length, '新講稿必須真的建立(而不是停在確認框後面)').toBe(2)
+    expect(rows.length, '新講稿必須真的建立（而不是停在確認框後面）').toBe(2)
     const titled = rows.find((r) => r.content === TXT)
     expect(titled, '切走前的內容必須已經在某一列裡(pending 自動存檔被沖刷,不是被取消)').toBeTruthy()
   } finally {
@@ -221,7 +221,7 @@ test('新講稿:先沖刷再建立,不再要求「放棄變更並新增」', asy
   }
 })
 
-test('側欄切頁:先沖刷再導航,不再要求「放棄變更並離開」', async () => {
+test('側欄切頁：先沖刷再導航，不再要求「放棄變更並離開」', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushnav-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -233,13 +233,13 @@ test('側欄切頁:先沖刷再導航,不再要求「放棄變更並離開」', 
     await launched.main.locator('textarea').fill(TXT)
     await launched.main.waitForTimeout(300)
     const before = await readScripts(launched.main)
-    expect(before[0]?.content ?? '', '前提:點側欄那一刻內容還在 pending').toBe('')
+    expect(before[0]?.content ?? '', '前提：點側欄那一刻內容還在 pending').toBe('')
 
     await launched.main.locator('aside button', { hasText: '總覽' }).first().click()
     await launched.main.waitForTimeout(800)
     expect(
       await launched.main.locator('[role="dialog"]').count().catch(() => 0),
-      'pending 寫入沖刷得掉時不該問「離開會遺失這些變更」:內容已經落盤'
+      'pending 寫入沖刷得掉時不該問「離開會遺失這些變更」：內容已經落盤'
     ).toBe(0)
 
     // 真的導航過去了(沒有被對話框擋住)
@@ -250,14 +250,14 @@ test('側欄切頁:先沖刷再導航,不再要求「放棄變更並離開」', 
     await expect(launched.main.locator('textarea')).toBeVisible({ timeout: 10_000 })
     const rows = await readScripts(launched.main)
     expect(rows.length).toBe(1)
-    expect(rows[0].content, '切頁前 300ms 打的字必須已經落盤(導航前先沖刷)').toBe(TXT)
+    expect(rows[0].content, '切頁前 300ms 打的字必須已經落盤（導航前先沖刷）').toBe(TXT)
   } finally {
     await cleanup(launched.main, launched.app)
     rmSync(pinned, { recursive: true, force: true })
   }
 })
 
-test('邊界:匯入要覆蓋同一列時仍然先問(沖刷救不了被取代的內容)', async () => {
+test('邊界：匯入要覆蓋同一列時仍然先問（沖刷救不了被取代的內容）', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushimp-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -324,7 +324,7 @@ async function injectWriteFailure(main: Page): Promise<void> {
  * 反過來的那一半也一起驗:內容不得被誤記成已存 —— 否則對話框是在說謊,
  * 而下一次開啟會發現字不見了。
  */
-test('邊界:沖刷失敗(寫不進去)時仍然要問,而且內容不會被誤記成已存', async () => {
+test('邊界：沖刷失敗（寫不進去）時仍然要問，而且內容不會被誤記成已存', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushfail-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -335,7 +335,7 @@ test('邊界:沖刷失敗(寫不進去)時仍然要問,而且內容不會被誤�
     await expect(launched.main.locator('textarea')).toBeVisible({ timeout: 10_000 })
     await launched.main.locator('textarea').fill(TXT)
     await launched.main.waitForTimeout(300)
-    expect((await readScripts(launched.main))[0]?.content ?? '', '前提:內容還在 pending').toBe('')
+    expect((await readScripts(launched.main))[0]?.content ?? '', '前提：內容還在 pending').toBe('')
 
     await injectWriteFailure(launched.main)
 
@@ -350,7 +350,7 @@ test('邊界:沖刷失敗(寫不進去)時仍然要問,而且內容不會被誤�
     await expect(dialog).toContainText('未儲存的修改')
     expect(
       (await readScripts(launched.main))[0]?.content ?? '',
-      '沖刷失敗時內容不得被當成已存(否則對話框是在說謊)'
+      '沖刷失敗時內容不得被當成已存（否則對話框是在說謊）'
     ).toBe('')
 
     // 取消 → 留在原地,內容還在編輯器裡(沒有被靜默吃掉)
@@ -372,7 +372,7 @@ test('邊界:沖刷失敗(寫不進去)時仍然要問,而且內容不會被誤�
  * 就是為了讓 quitGuard 走得進那條 WARN —— 這一條把那個契約拉到端到端:
  * 真的寫不進去 → 真的退出 → main.log 記的是失敗。
  */
-test('退出:沖刷失敗要留下「失敗」,不能記成「成功」', async () => {
+test('退出：沖刷失敗要留下「失敗」，不能記成「成功」', async () => {
   test.setTimeout(120_000)
   const pinned = join(tmpdir(), `ai-tp-flushfailquit-${Date.now()}`)
   const env = e2eEnv(pinned)
@@ -383,7 +383,7 @@ test('退出:沖刷失敗要留下「失敗」,不能記成「成功」', async 
     await expect(first.main.locator('textarea')).toBeVisible({ timeout: 10_000 })
     await first.main.locator('textarea').fill(TXT)
     await first.main.waitForTimeout(400)
-    expect((await readScripts(first.main))[0]?.content ?? '', '前提:內容還在 pending').toBe('')
+    expect((await readScripts(first.main))[0]?.content ?? '', '前提：內容還在 pending').toBe('')
 
     await injectWriteFailure(first.main)
 
@@ -399,8 +399,8 @@ test('退出:沖刷失敗要留下「失敗」,不能記成「成功」', async 
   // main.log 是這條路徑唯一的痕跡(退出時沒有人看得到畫面)。
   const log = readFileSync(join(pinned, 'logs', 'main.log'), 'utf-8')
   expect(log, '沖刷失敗必須被記成失敗').toContain('退出前存檔失敗')
-  expect(log, '成、敗都寫成「完成(成功)」就是靜默失敗').toContain('退出前存檔完成(失敗)')
-  expect(log, '這一輪從來沒有成功過,不該出現「完成(成功)」').not.toContain('退出前存檔完成(成功)')
+  expect(log, '成、敗都寫成「完成（成功）」就是靜默失敗').toContain('退出前存檔完成（失敗）')
+  expect(log, '這一輪從來沒有成功過，不該出現「完成（成功）」').not.toContain('退出前存檔完成（成功）')
 
   rmSync(pinned, { recursive: true, force: true })
 })

@@ -11,7 +11,7 @@ const LINE = '我們今天要談的是如何讓提詞機在長時間播放時保
 const body = (n: number, tag = ''): string => Array.from({ length: n }, () => `${tag}${LINE}`).join('\n')
 
 for (const mode of ['scroll', 'phrase', 'karaoke'] as const) {
-  test(`同稿同步(${mode}):播放中保持播放與位置;暫停中保持暫停與位置`, async () => {
+  test(`同稿同步(${mode})：播放中保持播放與位置；暫停中保持暫停與位置`, async () => {
     test.setTimeout(60_000)
     const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
     try {
@@ -38,7 +38,7 @@ for (const mode of ['scroll', 'phrase', 'karaoke'] as const) {
       await main.evaluate((c) => window.api.overlaySync({ scriptId: 7, title: 't', content: c }), body(60, '(再修)'))
       await expect.poll(() => ov.locator('body').innerText(), { timeout: 5_000 }).toContain('再修')
       await ov.waitForTimeout(600)
-      expect(await status(), '暫停中同步後仍暫停(不自動播放)').toBe('paused')
+      expect(await status(), '暫停中同步後仍暫停（不自動播放）').toBe('paused')
       expect(Math.abs((await pos()) - p2), '暫停中同步後位置不動').toBeLessThanOrEqual(mode === 'scroll' ? 2 : 0)
       // 「開始提詞」(overlayShow)仍是從頭播
       await main.evaluate((c) => window.api.overlayShow({ scriptId: 7, title: 't', content: c }), body(60, '(三版)'))

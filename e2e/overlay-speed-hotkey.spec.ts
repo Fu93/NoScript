@@ -89,7 +89,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
     /** 走產品路徑按一次熱鍵,再等 `changed` 成立(設定落地或頁碼翻過去)。 */
     const press = async (dir: 1 | -1, changed: () => Promise<boolean>): Promise<void> => {
       const r = await auditForce(overlay, 'overlay.speedStep', dir)
-      expect(r.ok, `稽核橋呼叫 overlay.speedStep(${dir}) 失敗:${r.error ?? '(無訊息)'}`).toBe(true)
+      expect(r.ok, `稽核橋呼叫 overlay.speedStep(${dir}) 失敗：${r.error ?? '(無訊息)'}`).toBe(true)
       for (let i = 0; i < 25; i++) {
         if (await changed()) return
         await overlay.waitForTimeout(200)
@@ -100,7 +100,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
     await show('scroll', SCROLL_CONTENT)
     const scrollBefore = await read()
     const speedTitle = await overlay.locator('button[title^="速度 +"]').getAttribute('title')
-    expect(speedTitle, '捲動模式的「速度 +」必須存在,而且 title 要宣告它對應的熱鍵').toContain('Alt+Up')
+    expect(speedTitle, '捲動模式的「速度 +」必須存在，而且 title 要宣告它對應的熱鍵').toContain('Alt+Up')
     // 單位必須在畫面上:這一欄以前是 px/s,而 px/s 在不同字級下是不同的字速
     // (3.5 倍差),使用者調的其實是「他的語速」—— 那是他唯一能判斷對不對的數字。
     expect(speedTitle, '「速度 +」必須說出它的單位是字/分').toContain('字/分')
@@ -109,20 +109,20 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
     const scrollAfter = await read()
     expect(
       scrollAfter.paceCpm,
-      `按「速度 +」宣告的全域熱鍵後,畫面上的字/分讀數沒動(${scrollBefore.paceCpm} → ${scrollAfter.paceCpm})` +
-        ` —— 使用者照著 title 按,看到的是「按了沒反應」`
+      `按「速度 +」宣告的全域熱鍵後，畫面上的字/分讀數沒動(${scrollBefore.paceCpm} → ${scrollAfter.paceCpm})` +
+        ` —— 使用者照著 title 按，看到的是「按了沒反應」`
     ).toBe(scrollBefore.paceCpm + 20)
     expect(
       scrollAfter.rate,
       `同一顆熱鍵不該去改捲動模式用不到的語速(${scrollBefore.rate} → ${scrollAfter.rate})` +
-        ' —— 那是看不見的狀態累加,換到逐句模式才會爆出 3 倍速'
+        ' —— 那是看不見的狀態累加，換到逐句模式才會爆出 3 倍速'
     ).toBe(scrollBefore.rate)
 
     // ── 2. 逐句短語:畫面上是「語速 ±」,讀數是倍率 ──
     await show('phrase', SCROLL_CONTENT)
     const phraseBefore = await read()
     const rateTitle = await overlay.locator('button[title^="語速 -"]').getAttribute('title')
-    expect(rateTitle, '逐句模式的「語速 -」必須存在,而且 title 要宣告它對應的熱鍵').toContain('Alt+Down')
+    expect(rateTitle, '逐句模式的「語速 -」必須存在，而且 title 要宣告它對應的熱鍵').toContain('Alt+Down')
 
     await press(-1, async () => (await read()).rate !== phraseBefore.rate)
     const phraseAfter = await read()
@@ -136,7 +136,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
     await show('bullet', BULLET_CONTENT)
     const bulletBefore = await read()
     const nextTitle = await overlay.locator('button[title^="下一個重點"]').getAttribute('title')
-    expect(nextTitle, '重點模式的「下一個重點」必須存在,而且 title 要宣告它對應的熱鍵').toContain('Alt+Up')
+    expect(nextTitle, '重點模式的「下一個重點」必須存在，而且 title 要宣告它對應的熱鍵').toContain('Alt+Up')
 
     const pageOf = (): Promise<{ index: number; total: number } | null> =>
       overlay.evaluate(() => {
@@ -154,7 +154,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
       `按「下一個重點」宣告的全域熱鍵後頁碼沒動(${JSON.stringify(p0)} → ${JSON.stringify(p1)})`
     ).toBe(p0!.index + 1)
     const bulletAfter = await read()
-    expect(bulletAfter.rate, '重點模式是手動翻頁(stepDuration = Infinity),熱鍵不該改倍率').toBe(bulletBefore.rate)
+    expect(bulletAfter.rate, '重點模式是手動翻頁（stepDuration = Infinity），熱鍵不該改倍率').toBe(bulletBefore.rate)
     expect(bulletAfter.paceCpm, '重點模式不該動到捲動的語速').toBe(bulletBefore.paceCpm)
   } finally {
     await app.close().catch(() => undefined)

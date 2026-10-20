@@ -13,7 +13,7 @@ import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
 import { revealMore } from './helpers/overlayMenu'
 
-test('浮層置頂置中:名稱說清楚,行為 = 水平置中 + 貼上緣', async () => {
+test('浮層置頂置中：名稱說清楚，行為 = 水平置中 + 貼上緣', async () => {
   test.setTimeout(60_000)
   const { app, main, overlay } = await launchApp(e2eEnv())
   try {
