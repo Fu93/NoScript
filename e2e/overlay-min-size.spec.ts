@@ -81,7 +81,7 @@ const MENU_ONLY = [
   '螢幕擷取隱形',
   '滑鼠穿透'
 ] as const
-const FULL_ONLY = ['模式:', '更多', ...MENU_ONLY] as const
+const FULL_ONLY = ['模式：', '更多', ...MENU_ONLY] as const
 
 interface TierCase {
   tier: 'bar' | 'compact' | 'full'
@@ -132,9 +132,9 @@ const TIERS: TierCase[] = [
     w: 720,
     h: 260,
     // 主要操作常駐:跟讀、播放、速度 ±、收合、關閉、模式切換、「更多」。其餘在選單裡(menu)。
-    must: [...EVERY_TIER, '模式:', '更多'],
+    must: [...EVERY_TIER, '模式：', '更多'],
     // 嚴格:720×260 下常駐的每一顆都必須完整在可見區內且點得到,不允許水平捲動、不允許被切掉。
-    hittable: [...EVERY_TIER, '模式:', '更多'],
+    hittable: [...EVERY_TIER, '模式：', '更多'],
     menu: MENU_ONLY,
     absent: [],
     transport: true,

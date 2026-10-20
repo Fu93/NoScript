@@ -1457,7 +1457,7 @@ async function stepOverlay(app, main) {
       if (!b) return false
       b.click()
       return true
-    }, '模式:' + label)
+    }, '模式：' + label)
   const pressedNow = () =>
     overlay.evaluate(() =>
       [...document.querySelectorAll('button[title^="模式："]')].map((b) => [
