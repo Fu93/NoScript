@@ -24,6 +24,7 @@ import { createTray, destroyTray } from './tray'
 import { migrateLegacyKeys } from './secureKeys'
 import { registerAppAssetProtocol, registerAppAssetScheme } from './appProtocol'
 import { resolveE2EIsolation } from './e2eIsolation'
+import { shouldPinUserData } from './userDataPin'
 
 // app:// 資源 scheme(mediapipe wasm/模型):privileged 註冊必須在 ready 之前
 registerAppAssetScheme()
@@ -50,7 +51,10 @@ const isolation = resolveE2EIsolation({
 // Electron 預設依 productName/name 決定這個資料夾,改名若讓它跟著變,使用者的講稿
 // (IndexedDB)、設定、金鑰與日誌會「全部不見」。顯式釘住 = 零遷移、舊資料原地沿用。
 // e2e 隔離(下一段)會再覆寫,不受影響。
-if (!isolation) app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME))
+// 但命令列明確給了 --user-data-dir 就尊重它(見 userDataPin.ts:曾讓 e2e 與冒煙腳本寫進真實設定)。
+if (shouldPinUserData({ isolated: !!isolation, hasUserDataDirSwitch: app.commandLine.hasSwitch('user-data-dir') })) {
+  app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME))
+}
 if (isolation) {
   // setPath 對不存在的目錄會丟錯,所以先建立(見 Electron 的 app.setPath 說明)。
   // 先建 userData 之外的兩個子目錄:錄影的第一片之前就寫檔,沒有 recursive 的話

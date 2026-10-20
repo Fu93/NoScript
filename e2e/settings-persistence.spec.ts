@@ -56,6 +56,14 @@ async function boot(): Promise<{ app: import('@playwright/test').ElectronApplica
     if (!main) await new Promise((r) => setTimeout(r, 250))
   }
   if (!main) throw new Error('15 秒內沒有任何視窗渲染出側欄')
+  // 守門:這支測試會改設定與金鑰。userData 若不是 UD(例如 main 蓋掉了 --user-data-dir),
+  // 寫進去的就是**使用者真實的**設定 —— 2026-10-20 在 Windows 真機上真的發生過
+  // (見 src/main/userDataPin.ts)。不是 UD 就立刻關掉、不做任何操作。
+  const ud = await main.evaluate(async () => (await window.api.appInfo()).userDataPath)
+  if (ud.toLowerCase() !== UD.toLowerCase()) {
+    await app.close()
+    throw new Error(`userData 不是測試目錄(${ud}),為了不污染真實資料而中止`)
+  }
   return { app, main }
 }
 
