@@ -59,7 +59,7 @@
 | 資料 | 位置 |
 |---|---|
 | 講稿 | 瀏覽器儲存(IndexedDB,在本機使用者資料夾) |
-| 設定 | `%APPDATA%\真詞 ScriptZen\settings.json`(macOS 為 `~/Library/Application Support/真詞 ScriptZen`) |
+| 設定 | `%APPDATA%\ai-teleprompter\settings.json`(macOS 為 `~/Library/Application Support/ai-teleprompter`;改名後刻意沿用舊資料夾) |
 | 雲端辨識的 API Key | 以系統的 `safeStorage`(Windows DPAPI / macOS Keychain)加密存在 `keys.enc`;若系統無法加密,**不會**退回明文寫入新金鑰,但舊版遺留的明文會維持原狀以免功能中斷 |
 | 錄影 | 先寫入暫存分片,存檔後放到你選的位置 |
 | 診斷報告 | 只在本機產生,由你決定要不要複製貼到問題回報 |
@@ -88,7 +88,7 @@
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1508 單元測試(145 個檔案)
+npm test             # 1509 單元測試(145 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)

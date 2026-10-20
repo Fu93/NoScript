@@ -40,7 +40,7 @@ function fileStamp(d = new Date()): string {
 }
 
 export function backupFileName(d = new Date()): string {
-  return `ai-teleprompter-backup-${fileStamp(d)}.json`
+  return `ScriptZen-backup-${fileStamp(d)}.json`
 }
 
 export interface BackupCounts {
@@ -121,12 +121,12 @@ export function parseBackup(text: string): BackupFile {
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new BackupError('這不是一個 JSON 檔。請確認選到的是「ai-teleprompter-backup-*.json」。')
+    throw new BackupError('這不是一個 JSON 檔。請確認選到的是真詞 ScriptZen 匯出的備份檔(ScriptZen-backup-*.json;改名前的 ai-teleprompter-backup-*.json 也可以)。')
   }
   if (!raw || typeof raw !== 'object') throw new BackupError('備份檔的內容不是一個物件,可能選錯檔案了。')
   const b = raw as Partial<BackupFile>
   if (b.format !== BACKUP_FORMAT) {
-    throw new BackupError('這不是 真詞 ScriptZen的備份檔(缺少 format 標記)。')
+    throw new BackupError('這不是真詞 ScriptZen 的備份檔(缺少 format 標記)。')
   }
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) {
     throw new BackupError(

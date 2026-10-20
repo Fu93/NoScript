@@ -6,18 +6,22 @@ import { isAppUrl, type AppUrlContext } from './appUrl'
 import { EXPANDED_MIN, overlayShapeDesignSize, overlayShapeMin, overlayShapeOf } from '@shared/overlayShapes'
 import { saveSettings, saveSettingsThrottled } from './settings'
 import { pickTestDisplay, placeOnDisplay } from './testDisplay'
-import { E2E } from './debug'
-
-/** 僅 e2e 才讀 AI_TP_E2E_DISPLAY;其他情況恆為 null */
-function e2eTestDisplay(): Electron.Display | null {
-  if (!E2E) return null
-  return pickTestDisplay(process.env['AI_TP_E2E_DISPLAY'], screen.getAllDisplays(), screen.getPrimaryDisplay().id)
-}
 import { logMain } from './logging'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
 
 const isDev = !app.isPackaged
+
+/**
+ * 測試視窗放哪個螢幕(AI_TP_E2E_DISPLAY=external | "x,y")。**打包版恆為 null**。
+ * 閘門是 !isPackaged 而不是 E2E:settings-persistence 刻意不設 AI_TP_E2E
+ * (要驗跨啟動持久化),它的視窗也必須跟著開在外接螢幕、不佔主螢幕。
+ */
+function e2eTestDisplay(): Electron.Display | null {
+  const want = process.env['AI_TP_E2E_DISPLAY']
+  if (!isDev || !want) return null
+  return pickTestDisplay(want, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
+}
 
 /**
  * 打包版頁面的 file:// URL(will-navigate 白名單用)。

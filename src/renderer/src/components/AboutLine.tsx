@@ -1,0 +1,27 @@
+import type { JSX } from 'react'
+import { useEffect, useState } from 'react'
+import { APP_DISPLAY_NAME } from '@shared/brand'
+
+const PLATFORM_LABEL: Record<string, string> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }
+
+/** 「關於」:產品名 + 版本 + 平台。回報問題時使用者第一個被問的就是版本,
+ *  之前只有除錯層(DebugPanel)看得到 —— 一般使用者無從得知自己裝的是哪一版。 */
+export function AboutLine(): JSX.Element {
+  const [info, setInfo] = useState<{ version: string; platform: string } | null>(null)
+  useEffect(() => {
+    let alive = true
+    void window.api
+      .appInfo()
+      .then((a) => alive && setInfo({ version: a.version, platform: a.platform }))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  return (
+    <div data-testid="about-version" className="text-xs text-ink-400">
+      <span className="font-semibold text-ink-200">{APP_DISPLAY_NAME}</span>
+      {info ? ` · 版本 ${info.version} · ${PLATFORM_LABEL[info.platform] ?? info.platform}` : ''}
+    </div>
+  )
+}

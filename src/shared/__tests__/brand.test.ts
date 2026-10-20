@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { APP_DISPLAY_NAME, APP_ID, USER_DATA_DIR_NAME } from '../brand'
 
@@ -17,10 +18,25 @@ describe('改名為真詞 ScriptZen:資料與升級相容', () => {
     expect(yml).toMatch(/artifactName: ScriptZen-Setup-/)
     expect(yml).toMatch(/artifactName: ScriptZen-Portable-/)
     expect(yml).toContain(`shortcutName: ${APP_DISPLAY_NAME}`)
+    expect(yml).toContain(`uninstallDisplayName: ${APP_DISPLAY_NAME} ${'${version}'}`)
+    // 中英文之間要有空格(改名時機械替換留下過「真詞 ScriptZen需要」)
+    expect(yml).not.toMatch(/ScriptZen\p{Script=Han}/u)
   })
   it('主要程式碼不再出現舊名(歷史紀錄 docs/archive、CHANGELOG 舊條目、舊錄影資料夾相容除外)', () => {
     for (const f of ['src/main/windows.ts', 'src/main/tray.ts', 'src/renderer/index.html', 'src/renderer/src/App.tsx']) {
       expect(readFileSync(f, 'utf8'), f).not.toMatch(/AI 提詞機|AI-Teleprompter/)
     }
+  })
+  it('使用者看得到的字串:「真詞 ScriptZen」與前後中文之間有空格', () => {
+    const walk = (d: string): string[] =>
+      readdirSync(d).flatMap((n) => {
+        const p = join(d, n)
+        if (n === '__tests__' || n === 'node_modules') return []
+        return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|css|html)$/.test(n) ? [p] : []
+      })
+    const bad = walk('src').flatMap((f) =>
+      readFileSync(f, 'utf8').split('\n').map((l, i) => [f, i + 1, l] as const).filter(([, , l]) => /ScriptZen\p{Script=Han}|\p{Script=Han} 真詞 ScriptZen/u.test(l))
+    )
+    expect(bad.map(([f, n]) => `${f}:${n}`)).toEqual([])
   })
 })

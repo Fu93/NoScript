@@ -57,6 +57,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   unicode: true
   shortcutName: 真詞 ScriptZen
+  # 「設定 > 應用程式」與控制台裡的名稱(預設是 productName「ScriptZen」,與捷徑名不一致)
+  uninstallDisplayName: 真詞 ScriptZen ${version}
   artifactName: ScriptZen-Setup-${version}-${arch}.${ext}
 portable:
   artifactName: ScriptZen-Portable-${version}-${arch}.${ext}
@@ -75,7 +77,7 @@ mac:
   # 產出未簽章 dmg。公證由 CI 在有 APPLE_ID 等 secrets 時才開(見 build.yml),此處預設關。
   notarize: false
   extendInfo:
-    NSMicrophoneUsageDescription: 真詞 ScriptZen需要使用麥克風,以進行語音跟讀與錄影提詞。
-    NSCameraUsageDescription: 真詞 ScriptZen需要使用相機,以進行眼距校準與錄影提詞。
+    NSMicrophoneUsageDescription: 真詞 ScriptZen 需要使用麥克風,以進行語音跟讀與錄影提詞。
+    NSCameraUsageDescription: 真詞 ScriptZen 需要使用相機,以進行眼距校準與錄影提詞。
 dmg:
   artifactName: ScriptZen-${version}-${arch}.${ext}

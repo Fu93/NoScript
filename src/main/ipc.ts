@@ -797,7 +797,7 @@ export function registerIpc(): void {
     if (!state.mainWindow) return { ok: false, error: 'no-window' }
     const { canceled, filePaths } = await dialog.showOpenDialog(state.mainWindow, {
       properties: ['openFile'],
-      filters: [{ name: '真詞 ScriptZen備份', extensions: ['json'] }],
+      filters: [{ name: '真詞 ScriptZen 備份', extensions: ['json'] }],
       ...(args?.defaultName ? { defaultPath: sanitizeFileName(args.defaultName, 'backup.json') } : {})
     })
     if (canceled || filePaths.length === 0) return { ok: false, error: 'canceled' }

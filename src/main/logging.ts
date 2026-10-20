@@ -85,8 +85,8 @@ export function initLogging(): void {
     // before-quit 的收尾(存設定、關守衛),比 process.exit 穩。
     try {
       dialog.showErrorBox(
-        '真詞 ScriptZen發生無法復原的錯誤',
-        `應用程式將關閉。錯誤內容已寫入日誌:\n${logFile()}\n\n${err.message}`
+        '真詞 ScriptZen 發生無法復原的錯誤',
+        `應用程式需要關閉。重新開啟即可繼續使用,存在本機的講稿不受影響。\n\n若同樣的問題反覆出現,請把這份日誌提供給開發者:\n${logFile()}\n\n錯誤:${err.message}`
       )
     } catch {
       /* 對話框本身失敗就直接退 */

@@ -128,7 +128,7 @@ export function trayMenuItems(s: TrayMenuState, a: TrayActions): MenuItemConstru
     ...(s.clickThrough ? [clickThroughItem, overlayItem] : [overlayItem, clickThroughItem]),
     { label: '叫回主視窗', click: a.showMainWindow },
     { type: 'separator' },
-    { label: '結束 真詞 ScriptZen', click: a.quit }
+    { label: '結束真詞 ScriptZen', click: a.quit }
   ]
 }
 

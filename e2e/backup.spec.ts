@@ -117,7 +117,7 @@ test.describe('資料備份', () => {
       const { text, name, counts, error } = await buildBackupText(main, true)
       expect(error ?? null, `備份探針應該可用: ${String(error)}`).toBeNull()
       expect(counts?.scripts).toBe(3)
-      expect(name).toMatch(/^ai-teleprompter-backup-\d{8}-\d{4}\.json$/)
+      expect(name).toMatch(/^ScriptZen-backup-\d{8}-\d{4}\.json$/)
 
       const outPath = join(workDir, name)
       writeFileSync(outPath, text, 'utf-8')

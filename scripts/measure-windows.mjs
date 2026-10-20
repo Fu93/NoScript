@@ -16,6 +16,7 @@ const zh100k = () => { const o = []; for (let i = 0, n = 0; n < 100_000; i++, n 
 const results = []
 for (const scale of [1, 1.25, 1.5]) {
   const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: mkdtempSync(join(tmpdir(), 'ns-measure-')) }
+  const t0 = Date.now()
   const app = await electron.launch({ args: ['.', `--force-device-scale-factor=${scale}`], timeout: 60000, env })
   try {
     let main, ov
@@ -26,6 +27,13 @@ for (const scale of [1, 1.25, 1.5]) {
       await sleep(250)
     }
     await main.waitForLoadState('domcontentloaded'); await ov.waitForLoadState('domcontentloaded')
+    await main.waitForSelector('aside', { timeout: 30000 })
+    const startupMs = Date.now() - t0
+    await sleep(3000)
+    const idleMem = await app.evaluate(({ app }) => {
+      const m = app.getAppMetrics()
+      return { totalWorkingSetMB: +(m.reduce((a, p) => a + p.memory.workingSetSize, 0) / 1024).toFixed(0), byType: m.map((p) => `${p.type}:${(p.memory.workingSetSize / 1024).toFixed(0)}`) }
+    })
     await main.evaluate(() => window.api.setSettings({ overlay: { compact: false, lensMode: false, displayMode: 'scroll', width: 720, height: 260, fontSize: 30, paceCpm: 240, playCountdown: 0 } }))
     await main.evaluate(() => window.api.overlayShow({ title: '量測', content: '# 開場\n大家好,歡迎來到今天的分享。Dr. Smith visited https://example.com/a/very/long/path/that/should/wrap?x=1 today.' }))
     await sleep(1500)
@@ -61,7 +69,7 @@ for (const scale of [1, 1.25, 1.5]) {
       return { maxFrameMs: +Math.max(...dts).toFixed(1), p95: +s[Math.floor(s.length * 0.95)].toFixed(1), median: +s[Math.floor(s.length / 2)].toFixed(1) }
     })
     const mem = await ov.evaluate(() => ({ nodes: document.getElementsByTagName('*').length }))
-    results.push({ scale, ...fonts, overflow, fontChangeWhilePlaying: frame, ...mem, screenshot: shot })
+    results.push({ scale, startupMs, idleMem, ...fonts, overflow, fontChangeWhilePlaying: frame, ...mem, screenshot: shot })
     console.log(JSON.stringify(results[results.length - 1]))
   } finally {
     await app.close()

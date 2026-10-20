@@ -155,7 +155,7 @@ describe('backup', () => {
     })
 
     it('是 JSON 但不是備份檔', () => {
-      expect(() => parseBackup('{"hello":"world"}')).toThrow(/不是 真詞 ScriptZen的備份檔/)
+      expect(() => parseBackup('{"hello":"world"}')).toThrow(/不是真詞 ScriptZen 的備份檔/)
     })
 
     it('版本比 App 新 —— 說清楚是「先更新 App」而不是「檔案壞了」', () => {
@@ -216,7 +216,7 @@ describe('backup', () => {
   describe('檔名', () => {
     it('帶時間戳,而且是合法的檔名', () => {
       const name = backupFileName(new Date(2026, 8, 30, 14, 32))
-      expect(name).toBe('ai-teleprompter-backup-20260930-1432.json')
+      expect(name).toBe('ScriptZen-backup-20260930-1432.json')
       expect(name).not.toMatch(/[\\/:*?"<>|]/)
     })
   })

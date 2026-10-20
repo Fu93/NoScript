@@ -55,6 +55,22 @@ test('preload 橋接可用:appInfo 回傳版本與平台', async () => {
   }
 })
 
+test('設定頁「疑難排解」顯示產品名與版本(關於)', async () => {
+  const { app, main } = await launchApp()
+  try {
+    const info = await main.evaluate(() => window.api.appInfo())
+    await main.evaluate(() => {
+      const b = [...document.querySelectorAll('aside button')].find((x) => x.textContent?.includes('設定')) as HTMLElement | undefined
+      b?.click()
+    })
+    const about = main.locator('[data-testid="about-version"]')
+    await expect(about).toContainText('真詞 ScriptZen', { timeout: 10_000 })
+    await expect(about).toContainText(`版本 ${info.version}`)
+  } finally {
+    await app.close()
+  }
+})
+
 test('設定讀寫經 IPC 生效', async () => {
   const { app, main } = await launchApp()
   try {

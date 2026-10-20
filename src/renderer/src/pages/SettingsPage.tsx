@@ -31,6 +31,7 @@ import {
 } from '@shared/scrollPace'
 import { Segmented } from '../components/Segmented'
 import { BackupSection } from '../components/BackupSection'
+import { AboutLine } from '../components/AboutLine'
 import { DataTrustPanel } from '../components/DataTrustPanel'
 import { buildIssueUrl, formatDiagnosticsReport } from '@shared/observability'
 import { LOCAL_DATA_ITEMS, localDataLabel, type LocalDataItemId } from '@shared/localData'
@@ -51,7 +52,8 @@ import { clickThroughSwitchHint, usableEscapeKeys } from '../lib/clickThroughCop
 /** 熱鍵欄位名稱 → 顯示名(衝突提示用) */
 const HOTKEY_LABELS: Record<string, string> = {
   toggleOverlay: '顯示浮層',
-  hideOverlay: '隱藏浮層',  playPause: '播放 / 暫停',
+  hideOverlay: '隱藏浮層',
+  playPause: '播放 / 暫停',
   speedUp: '語速 +',
   speedDown: '語速 −',
   nextChapter: '下一章',
@@ -1710,6 +1712,7 @@ export default function SettingsPage({
       </Section>
 
       <Section id="troubleshoot" title="疑難排解" desc="遇到問題時，日誌是回報與自查的第一手資料">
+        <AboutLine />
         <div className="flex flex-wrap items-center gap-2">
           <button
             data-effect-id="replay-tour"

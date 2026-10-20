@@ -453,7 +453,7 @@ export default function Scripts({
       const preview = await buildImportPreview(file.name, bytes)
       setImportPending({ name: file.name, preview })
     } catch (err) {
-      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案:${(err as Error).message}`)
+      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案。檔案可能已損壞、正被其他程式開啟,或格式不完整 —— 關掉其他程式,或另存成 .txt / .docx 再試一次。(${(err as Error).message})`)
     }
   }
 
