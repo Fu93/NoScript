@@ -92,9 +92,10 @@ $hashBefore = if (Test-Path $settings) { (Get-FileHash $settings).Hash } else { 
 $env:TEMP = $tmp; $env:TMP = $tmp
 $env:AI_TP_E2E_DISPLAY = if ($env:AI_TP_E2E_DISPLAY) { $env:AI_TP_E2E_DISPLAY } else { 'external' }
 $env:AI_TP_E2E_NO_GLOBAL_HOTKEYS = '1'
+$env:AI_TP_E2E_FAKE_MEDIA = '1'   # 假攝影機/麥克風(src/main/testMedia.ts)
 
 $job = [NsSafe.Job]::Create([uint64]$JobMemMB * 1MB, [uint64]$ProcMemMB * 1MB, [uint32]$CpuPct)
-$pi = [NsSafe.Job]::Start($job, "cmd.exe /d /s /c `"$Cmd > `"$log`" 2>&1`"", $WorkDir)
+$pi = [NsSafe.Job]::Start($job, "cmd.exe /d /s /c `"($Cmd) > `"$log`" 2>&1`"", $WorkDir)
 $t0 = Get-Date
 $prev = [NsSafe.Job]::SysTimes(); $prevAcct = [NsSafe.Job]::Acct($job)
 $hotSince = $null; $abort = $null; $maxCpu = 0; $minFree = [double]::MaxValue; $maxJobCpu = 0; $maxDisk = 0; $samples = 0

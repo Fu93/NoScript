@@ -25,6 +25,7 @@ import { migrateLegacyKeys } from './secureKeys'
 import { registerAppAssetProtocol, registerAppAssetScheme } from './appProtocol'
 import { resolveE2EIsolation } from './e2eIsolation'
 import { shouldPinUserData } from './userDataPin'
+import { testMediaSwitches } from './testMedia'
 
 // app:// 資源 scheme(mediapipe wasm/模型):privileged 註冊必須在 ready 之前
 registerAppAssetScheme()
@@ -52,6 +53,9 @@ const isolation = resolveE2EIsolation({
 // (IndexedDB)、設定、金鑰與日誌會「全部不見」。顯式釘住 = 零遷移、舊資料原地沿用。
 // e2e 隔離(下一段)會再覆寫,不受影響。
 // 但命令列明確給了 --user-data-dir 就尊重它(見 userDataPin.ts:曾讓 e2e 與冒煙腳本寫進真實設定)。
+// 測試環境一律假攝影機/假麥克風(見 testMedia.ts);一般使用者是空陣列
+for (const sw of testMediaSwitches(process.env)) app.commandLine.appendSwitch(sw)
+
 if (shouldPinUserData({ isolated: !!isolation, hasUserDataDirSwitch: app.commandLine.hasSwitch('user-data-dir') })) {
   app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME))
 }

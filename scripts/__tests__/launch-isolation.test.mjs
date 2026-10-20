@@ -37,4 +37,15 @@ describe('scripts/*.mjs 啟動 Electron 時隔離 userData', () => {
     expect(bad).toEqual([])
     expect(readFileSync('playwright.config.ts', 'utf8')).toMatch(/AI_TP_E2E_NO_GLOBAL_HOTKEYS \?\?= '1'/)
   })
+
+  it('每支都預設假攝影機/麥克風(AI_TP_E2E_FAKE_MEDIA),測試絕不開真裝置', () => {
+    const bad = readdirSync('scripts')
+      .filter((f) => f.endsWith('.mjs'))
+      .filter((f) => {
+        const s = readFileSync(join('scripts', f), 'utf8')
+        return /electron\.launch\(/.test(s) && !/AI_TP_E2E_FAKE_MEDIA \?\?= '1'/.test(s)
+      })
+    expect(bad).toEqual([])
+    expect(readFileSync('playwright.config.ts', 'utf8')).toMatch(/AI_TP_E2E_FAKE_MEDIA \?\?= '1'/)
+  })
 })
