@@ -5,6 +5,14 @@ import { IPC } from '@shared/types'
 import { isAppUrl, type AppUrlContext } from './appUrl'
 import { EXPANDED_MIN, overlayShapeDesignSize, overlayShapeMin, overlayShapeOf } from '@shared/overlayShapes'
 import { saveSettings, saveSettingsThrottled } from './settings'
+import { pickTestDisplay, placeOnDisplay } from './testDisplay'
+import { E2E } from './debug'
+
+/** 僅 e2e 才讀 AI_TP_E2E_DISPLAY;其他情況恆為 null */
+function e2eTestDisplay(): Electron.Display | null {
+  if (!E2E) return null
+  return pickTestDisplay(process.env['AI_TP_E2E_DISPLAY'], screen.getAllDisplays(), screen.getPrimaryDisplay().id)
+}
 import { logMain } from './logging'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
@@ -242,9 +250,12 @@ export function createMainWindow(): BrowserWindow {
   cancelQuitWhenOverlayHidden()
   // 一律用區域變數 win 操作,不在事件觸發時重新讀 state.mainWindow:
   // second-instance 可能在舊視窗與新視窗之間交替,重讀全域會作用到錯誤的視窗。
+  // 僅 e2e:AI_TP_E2E_DISPLAY 指定時把主視窗開在那台螢幕(見 testDisplay.ts);正式版為 null
+  const testDisplay = e2eTestDisplay()
   const win = new BrowserWindow({
     width: 1180,
     height: 780,
+    ...(testDisplay ? placeOnDisplay(testDisplay, 1180, 780, 'center') : {}),
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#0b0d12',
@@ -448,6 +459,8 @@ export function createOverlayWindow(): void {
     )
       ? { x: s.overlay.x, y: s.overlay.y }
       : {}
+  // 僅 e2e:沒有存過位置時,浮層初始位置放到 AI_TP_E2E_DISPLAY 指定的螢幕上緣正中
+  const testDisplay = 'x' in savedPos ? null : e2eTestDisplay()
   // 初始尺寸就跟著還原後的形態走:直接沿用展開尺寸的話,啟動時會先出現一個
   // 720×260 的暗方塊,renderer 掛載後才被還原成藥丸(那一眼就是「閃一下」)。
   const initial = overlayShapeDesignSize(s.overlay) ?? { w: s.overlay.width, h: s.overlay.height }
@@ -457,6 +470,7 @@ export function createOverlayWindow(): void {
     minWidth: EXPANDED_MIN.w,
     minHeight: EXPANDED_MIN.h,
     ...savedPos,
+    ...(testDisplay ? (({ x, y }) => ({ x, y }))(placeOnDisplay(testDisplay, initial.w, initial.h, 8)) : {}),
     frame: false,
     transparent: true,
     // 底色必須是透明。BrowserWindow 的 backgroundColor 預設是 #FFF(白),
