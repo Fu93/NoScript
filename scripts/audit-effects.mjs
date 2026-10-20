@@ -61,6 +61,7 @@ import { audioFixtureStatus, fakeMediaArgs, fakeMediaSummary } from './lib/fake-
 // AI 摘要走 LLM,需要一個假的 OpenAI 相容端點。那兩條路徑都已經不在產品裡,
 // 所以 mock LLM 連同它的斷言(「請求真的有送出」)一起離開這一輪。
 import { startMockStt } from './lib/mock-services.mjs'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 
 // 隔離必須在 electron.launch **之前**設定,子程序才會繼承(理由見 audit-journey.mjs)。
 process.env.AI_TP_E2E = '1'

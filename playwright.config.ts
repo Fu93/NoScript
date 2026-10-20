@@ -9,6 +9,8 @@ import { defineConfig } from '@playwright/test'
 // 結果就是測試其實寫進了真實的使用者資料。測試檔與 Electron 子程序都跑在
 // 同一個 Node 程序下,由這裡設定後子程序會繼承。
 process.env.AI_TP_E2E = '1'
+// 測試視窗一律開在外接(非主)螢幕,不佔使用者主螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
+process.env.AI_TP_E2E_DISPLAY ??= 'external'
 
 export default defineConfig({
   testDir: './e2e',

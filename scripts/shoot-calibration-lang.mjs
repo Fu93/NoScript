@@ -1,6 +1,7 @@
 /** shoot-calibration-lang.mjs — 校準頁語速步驟:中文 / English / 混排朗讀文 + 量測結果顯示單位。隔離 userData。 */
 import { _electron as electron } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'fs'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 process.env.AI_TP_E2E = '1'
 process.env.AI_TP_AUDIT = '1'
 const OUT = (process.argv.find((a) => a.startsWith('--out=')) ?? '--out=/tmp/shots').slice(6)

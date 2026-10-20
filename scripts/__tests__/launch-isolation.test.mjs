@@ -16,4 +16,14 @@ describe('scripts/*.mjs 啟動 Electron 時隔離 userData', () => {
       })
     expect(bad).toEqual([])
   })
+  it('每支都預設把視窗開在外接螢幕(AI_TP_E2E_DISPLAY)', () => {
+    const bad = readdirSync('scripts')
+      .filter((f) => f.endsWith('.mjs'))
+      .filter((f) => {
+        const s = readFileSync(join('scripts', f), 'utf8')
+        return /electron\.launch\(/.test(s) && !/AI_TP_E2E_DISPLAY \?\?= 'external'/.test(s)
+      })
+    expect(bad).toEqual([])
+    expect(readFileSync('playwright.config.ts', 'utf8')).toMatch(/AI_TP_E2E_DISPLAY \?\?= 'external'/)
+  })
 })

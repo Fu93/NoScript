@@ -33,6 +33,7 @@ import { _electron as electron } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'fs'
 import sharp from 'sharp'
 import { CORNER_TOL_PX, OUTSIDE_TOL, cornerOutsideScan, cornerScan } from './lib/corner-scan.mjs'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 
 process.env.AI_TP_E2E = '1'
 process.env.AI_TP_AUDIT = '1'

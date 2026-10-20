@@ -29,6 +29,7 @@ import { _electron as electron } from '@playwright/test'
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 
 // 產物放 test-results(已 gitignore):它是**執行產物**,不該跟著 commit 漂移。
 const OUT = 'test-results/verify-ui'

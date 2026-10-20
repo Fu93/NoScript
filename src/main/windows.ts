@@ -13,13 +13,16 @@ import { broadcastSettings, state } from './state'
 const isDev = !app.isPackaged
 
 /**
- * 測試視窗放哪個螢幕(AI_TP_E2E_DISPLAY=external | "x,y")。**打包版恆為 null**。
- * 閘門是 !isPackaged 而不是 E2E:settings-persistence 刻意不設 AI_TP_E2E
- * (要驗跨啟動持久化),它的視窗也必須跟著開在外接螢幕、不佔主螢幕。
+ * 測試視窗放哪個螢幕(AI_TP_E2E_DISPLAY=external | "x,y")。**沒設這個環境變數就恆為 null**
+ * —— 一般使用者的啟動行為完全不變。
+ * 刻意不以 E2E / isPackaged 為閘門:settings-persistence 刻意不設 AI_TP_E2E,
+ * 而安裝版/Portable 的冒煙與量測(scripts/measure-installed.mjs)跑的是打包版;
+ * 兩者的視窗都必須一開始就在外接螢幕上(視窗 show:false 建立,位置在顯示前就定好,
+ * 不會先在主螢幕閃一下)。2026-10-20:打包版曾因此開在使用者的主螢幕上。
  */
 function e2eTestDisplay(): Electron.Display | null {
   const want = process.env['AI_TP_E2E_DISPLAY']
-  if (!isDev || !want) return null
+  if (!want) return null
   try {
     return pickTestDisplay(want, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
   } catch {

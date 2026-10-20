@@ -28,6 +28,7 @@ import { join } from 'path'
 import { domAudit, settleAnimations } from '../src/renderer/src/lib/domAudit.ts'
 import { createReport, guardSerializable, splitDomFindings} from './lib/audit-report.mjs'
 import { clearHotkeyOverride } from './lib/hotkey-override.mjs'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 
 process.env.AI_TP_E2E = '1'
 process.env.AI_TP_AUDIT = '1'

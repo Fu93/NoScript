@@ -5,6 +5,7 @@ import { _electron as electron } from '@playwright/test'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 
 const exe = process.argv[2]
 if (!exe || !existsSync(exe)) { console.error('FAIL  找不到可執行檔:' + exe); process.exit(2) }
