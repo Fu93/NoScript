@@ -174,3 +174,24 @@ Windows 實機未量。
 | 60 分鐘模擬(SIM_MINUTES=60)| 6 條自動模式漂移 0ms;heap +1.0MB(0→10 分鐘後持平)、DOM 節點與 listener 0 變化 |
 | 安裝版啟動 | 0.62–0.89 s 到主視窗;閒置 private bytes 合計 ~360MB(working set 合計 ~750MB,含共享頁) |
 | Portable 啟動 | ~8.3 s 到第一個視窗(每次先解壓 167MB 到 %TEMP%,屬 portable 格式本身) |
+
+## Windows 資源量測 / 壓力測試(2026-10-20 晚,`scripts/stress-resources.mjs`)
+
+全部在 `winscripts/safe-run.ps1` 內執行:Job Object(BelowNormal、job 2560 MB / 單行程 1536 MB、CPU 硬上限 40%)、
+看門狗(可用 RAM < 2 GB 或全機 CPU > 85% 持續 10 s 即中止)、暫存 user-data、假攝影機/麥克風、外接螢幕、不註冊全域熱鍵。
+看門狗全程未觸發;真實 settings.json 雜湊前後一致。數字為 private MB(平均)/ 單核 CPU%。
+
+| 狀態 | 修正前 | 修正後 |
+|---|---|---|
+| 閒置(只有主視窗)工具行程 | Video Capture 39 + Audio Service 10 MB 常駐 | 不存在(第一次擷取才起) |
+| 閒置 CPU(main / renderer / GPU) | ≈0 / 0 / 0 | ≈0 / 0 / 0 |
+| 暫停後 overlay renderer 主執行緒忙碌率 | 0% | 0%(暫停時沒有 rAF/計時迴圈) |
+| 10 萬字連續捲動播放 overlay renderer | 114 MB / 2.7%,GPU 4.3% | 118 MB / 2.1%,GPU 3.6% |
+| 校準頁臉部追蹤:主視窗 renderer 主執行緒忙碌率 | 92% | 56% |
+| 校準頁 GPU 行程 CPU | 9.3% | 5.7% |
+| 30 次開關 + 換 30 份大稿後 heap / listeners | 13.7→15.5 MB / 167→167 | 13.8→15.5 MB / 167→167 |
+
+修正:`devicechange` 只在擷取中掛;App 自己 stop() 的軌移出觀察清單(順帶修掉「錄影/校準結束後睡眠喚醒誤報擷取中斷」);
+臉部偵測 30 次/秒上限、畫布不再每格重配。試過離頁 `FaceLandmarker.close()`:private 沒有下降,撤回。
+未解:GPU 行程 private 隨大稿換稿/攝影機上升到 330~400 MB 且不回落(Chromium 側的快取,未找到 App 端可控的開關);
+限速 + 使用者同時有負載時,幀時間的單次長幀(50~90 ms)有雜訊,不足以下結論。
