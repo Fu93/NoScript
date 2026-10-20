@@ -1,6 +1,7 @@
 import type {
   AppInfo,
-  AppSettings,  DebugOverlayAction,
+  AppSettings,
+  DebugOverlayAction,
   DomFinding,
   GazeInfo,
   UpdateDownloadedInfo
@@ -19,6 +20,11 @@ export interface OverlayShowPayload {
    * 有了身分,「同一份稿才同步」才有判斷依據(見 shared/overlayScript.ts)。
    */
   scriptId?: number
+  /**
+   * main 在「同一份稿改版同步」(OverlaySync)時才帶 true(2026-10-20)。
+   * 浮層據此接手播放位置與狀態,而不是當成「開始提詞」從頭自動播放。
+   */
+  sync?: boolean
 }
 
 export interface CloudTranscribeArgs {

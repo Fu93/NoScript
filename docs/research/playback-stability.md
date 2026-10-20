@@ -137,3 +137,9 @@ Windows 實機未量。
 - 改版面參數(字級/行高/欄寬)後,播放中停寫捲動位置 150ms(`LAYOUT_SETTLE_HOLD_MS`),引擎時間照走、恢復時自然追上。
 - box(xvfb 軟體光柵化)最長幀:83–100ms → 33–50ms(連 3 次 50.1/33.3/33.3,blocking 內 33.3);p95 16.8ms 不變。門檻收緊到 < 80ms。
 - Windows GPU 下的實際數字仍需使用者電腦量測。
+
+## 第 8 輪(2026-10-20 午):使用者角度狀態機審計
+- **播放中改稿存檔 → 跳回開頭並自動播放**(真 bug):同稿同步(OverlaySync)與「開始提詞」共用 OverlayLoadScript,浮層一律重建引擎、scrollTop=0、autoPlay。修:main 只在同步訊息上帶 `sync: true`(不存進 lastOverlayPayload);浮層接手(engine.carryFrom:索引/像素照搬並夾在新稿範圍、狀態保留、completed→paused),不歸零、不自動播放。e2e `overlay-edit-during-playback`(scroll/phrase/karaoke;修前 scroll 由 208px 跳回 40px)。
+- **改字級跳位**(真 bug):引擎 scrollPos 是像素,改字級後內容高變了像素不變 → 頂端那行往回跳(探針:30→44px,字元位置 46→16)。修:engine.setOptions 依 totalH 比例換算並夾在範圍內;暫停中/停寫期間把換算後位置寫回 DOM。e2e `overlay-font-change-position`(中/英 × 暫停/播放,修後偏差 ≤ 19 字元)。
+- **狀態機模糊測試** `engineFuzz.test.ts`:11 種邊界稿(空、單行、只有標題、超長網址/單字、emoji、全形標點、中/英/混合)× 四模式 × 6 種子 × 400 步隨機操作(含 rate 0/負/NaN/100、時間倒退、5 秒跳幀),不變量全部成立;播放中只靠 tick 必定走到 completed(無卡死)。
+- 本輪沒做:page.clock 60 分鐘、浮層開關 50 次洩漏、設定 IPC 失敗/講稿檔損毀的錯誤恢復、跟讀中同稿同步(跟讀對位索引仍會重建歸零)。

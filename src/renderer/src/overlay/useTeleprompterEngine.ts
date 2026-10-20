@@ -39,6 +39,11 @@ export interface UseTeleprompterEngineParams {
    */
   measureKey?: string
   /**
+   * 下一次 content 變化是「同一份稿改版」:新引擎從舊引擎接手位置與狀態
+   * (engine.carryFrom)。消費一次就歸 false。
+   */
+  carryOverRef?: { current: boolean }
+  /**
    * 現在的形態。藥丸(compact)沒有捲動容器,所以量測必須知道「現在該不該量、
    * 量到的東西屬不屬於當前形態」(見量測 effect 的說明)。
    */
@@ -75,7 +80,7 @@ export interface UseTeleprompterEngineResult {
 }
 
 export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseTeleprompterEngineResult {
-  const { content, displayMode, rate, scrollSpeed, paceCpm, scrollElRef, measureKey, surface } = params
+  const { content, displayMode, rate, scrollSpeed, paceCpm, scrollElRef, measureKey, surface, carryOverRef } = params
 
   const [, setVersion] = useState(0)
   const versionRef = useRef(0)
@@ -95,7 +100,12 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
 
   // 引擎實例:模型換了才重建(保留同一實例的播放狀態跨 re-render)
   if (!engineRef.current || engineRef.current.model !== model) {
+    const prev = engineRef.current
     engineRef.current = new TeleprompterEngine(model, { rate, scrollSpeed, paceCpm }, displayMode)
+    if (prev && carryOverRef?.current) {
+      carryOverRef.current = false
+      engineRef.current.carryFrom(prev)
+    }
   }
 
   // ── RAF 迴圈 ──
@@ -218,6 +228,16 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
         wrapH: node.clientHeight,
         ...(Number.isFinite(lineH) && lineH > 0 ? { lineHeightPx: lineH } : {})
       })
+      // 暫停中 RAF 不跑:引擎按比例換算後的位置要自己寫回 DOM,否則畫面停在舊像素,
+      // 一按播放就跳(engine.setOptions 的說明)
+      const st = engine.getState()
+      // 播放中改版面的停寫期間(holdScrollWritesUntilRef)也先寫一次整數位置,
+      // 不然那 150ms 畫面停在舊像素 = 內容跳一下再跳回來
+      const holding = st.status === 'playing' && performance.now() < holdScrollWritesUntilRef.current
+      if (engine.displayMode === 'scroll' && (st.status !== 'playing' || holding) && Math.abs(node.scrollTop - st.scrollPos) > 1) {
+        if (holding) clearSubpixelScroll(node)
+        node.scrollTop = st.scrollPos
+      }
       // 量測完成要讓畫面知道:進度線能不能顯示取決於「捲動範圍是否已知」,
       // 而這是一個 effect 內的 mutation,不 bump 的話 UI 永遠停在未量測那一帧。
       bump()
@@ -256,6 +276,11 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
     // 開啟時捲動容器還不存在,這個 effect 只在掛載時跑一次 → 監聽器從來沒裝上,
     // 暫停中手動捲到後面、按播放就被拉回暫停前的位置。換稿/換模式會重新掛載容器,要重新綁。
   }, [scrollElRef, surface, bump, model, displayMode])
+
+  // 換稿接手播放中的狀態時,確保 RAF 迴圈在跑(舊迴圈若剛好停了,新引擎會卡在 playing 不動)
+  useEffect(() => {
+    if (engineRef.current?.getState().status === 'playing') ensureLoop()
+  }, [model, ensureLoop])
 
   // 卸載清理
   useEffect(

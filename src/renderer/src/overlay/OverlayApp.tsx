@@ -151,6 +151,10 @@ export default function OverlayApp(): JSX.Element {
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const content = payload.content ?? ''
+  /** 下一次 content 變化是同稿改版(OverlaySync):引擎接手狀態;見 useTeleprompterEngine.carryOverRef */
+  const carryOverRef = useRef(false)
+  /** 同上,給「內容變化 → 歸零捲動」的 effect 用(兩者消費時機不同,分開記) */
+  const carriedContentRef = useRef(false)
 
   // ---- 四模式定時引擎 ----
   const o = settings?.overlay
@@ -258,7 +262,21 @@ export default function OverlayApp(): JSX.Element {
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
     // 狀態,於是永遠停在 completed(見 engine.ts tickScroll 的說明)。
     measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}|${o?.columnChars ?? 0}`,
+    carryOverRef,
     surface: o?.compact ? 'pill' : o?.lensMode ? 'lens' : 'expanded',
+  })
+
+  // 引擎狀態給稽核/e2e 讀(不影響畫面;每次 render 同步)。index 是「模式內的游標」:
+  // phrase = 句×100+短語、karaoke = 段×1000+詞、bullet = 重點,scroll 看 scrollTop
+  useEffect(() => {
+    if (!state) return
+    const b = document.body.dataset
+    b.engineStatus = state.status
+    b.engineIndex = String(
+      engineMode === 'phrase' ? state.sentenceIndex * 100 + state.phraseIndex
+        : engineMode === 'karaoke' ? state.karaokeChunkIndex * 1000 + state.karaokeWordIndex
+          : engineMode === 'bullet' ? state.bulletIndex : Math.round(state.scrollPos)
+    )
   })
 
   // ---- 播放倒數(與錄影前 3-2-1 整合,不重複) ----
@@ -432,6 +450,13 @@ export default function OverlayApp(): JSX.Element {
     void window.api.getSettings().then(setSettings)
     void window.api.overlayGetLastPayload().then(setPayload)
     const offScript = window.api.onOverlayLoadScript((p) => {
+      // 同一份稿改版同步:接手位置與播放狀態,不歸零、不自動播放(2026-10-20 審計)
+      carryOverRef.current = !!p.sync
+      carriedContentRef.current = !!p.sync
+      if (p.sync) {
+        setPayload(p)
+        return
+      }
       setPayload(p)
       resetProgress()
       // 主視窗「開始提詞」= 打開就開始講;實際 play 在 content 變化後的 effect
@@ -489,7 +514,9 @@ export default function OverlayApp(): JSX.Element {
   // (引擎內部 scrollPos 會重置,但 scroll 模式每幀直寫 DOM,暫停時不會再推,殘影會留在畫面上)
   useEffect(() => {
     rebuildIndex(content)
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    const carried = carriedContentRef.current
+    carriedContentRef.current = false
+    if (scrollRef.current && !carried) scrollRef.current.scrollTop = 0
     // 自動播放:引擎此刻已隨 content 重建,play 才會落在正確的實例上。
     // 語音跟讀進行中則不播:兩套捲動來源(定時引擎 vs STT 對位)會互相拉扯。
     if (autoPlayRef.current) {

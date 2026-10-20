@@ -3,7 +3,9 @@ import { writeFile, stat } from 'fs/promises'
 import {
   AppInfo,
   IPC,
-  type AppSettings,  type DebugOverlayAction,} from '@shared/types'
+  type AppSettings,
+  type DebugOverlayAction,
+} from '@shared/types'
 import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
@@ -242,7 +244,8 @@ export function registerIpc(): void {
     // SettingsSet,每 tick 都 unregisterAll + 註冊 6 顆 OS 層熱鍵是純浪費,
     // 也放大「前一個實例還沒退乾淨就 register 失敗」的 flake 面積
     // (見 registerHotkeys 對 globalShortcut.register 回傳 false 的說明)。
-    if (JSON.stringify(state.settings.hotkeys) !== hotkeysBefore) registerHotkeys()    return state.settings
+    if (JSON.stringify(state.settings.hotkeys) !== hotkeysBefore) registerHotkeys()
+    return state.settings
   })
 
   ipcMain.handle(IPC.OverlayShow, (_e, payload: { title?: string; content?: string }) => {
@@ -268,12 +271,14 @@ export function registerIpc(): void {
    */
   ipcMain.handle(IPC.OverlaySync, (_e, payload: OverlayShowPayload) => {
     if (!canSyncOverlayScript(state.lastOverlayPayload, payload)) return false
-    state.lastOverlayPayload = { ...payload }
+    const { sync: _ignored, ...rest } = payload
+    state.lastOverlayPayload = rest
     const win = state.overlayWindow
     // isDestroyed 守衛:存檔是日常操作,而浮層視窗關閉/重建之間是有空窗的,
     // 在那裡 send 會拋「Object has been destroyed」而讓整次存檔失敗。
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
-      win.webContents.send(IPC.OverlayLoadScript, state.lastOverlayPayload)
+      // sync 只放在這次送出的訊息上,不存進 lastOverlayPayload(浮層重載時那是一次「顯示」)
+      win.webContents.send(IPC.OverlayLoadScript, { ...state.lastOverlayPayload, sync: true })
     }
     return true
   })

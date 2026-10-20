@@ -133,6 +133,33 @@ export class TeleprompterEngine {
     this.stepDurationMs = this.computeStepDuration()
   }
 
+  /**
+   * 同一份稿改版(播放中改稿存檔 → OverlaySync)時,從舊引擎接手播放狀態。
+   *
+   * 2026-10-20 審計:舊流程是「換稿 = 新引擎從 idle 開始 + 自動播放」,於是台上修一個
+   * 錯字(或自動存檔)就跳回開頭重播。改版通常只動幾個字,所以游標**照索引/像素**接手
+   * (比例換算會因前後增刪而整段偏移),超出新稿範圍就夾到尾端;狀態原樣保留
+   * (播放中繼續播、暫停中仍暫停),completed 退回 paused —— 新稿可能變長了。
+   */
+  carryFrom(prev: TeleprompterEngine): void {
+    if (prev.displayMode !== this.displayMode) return
+    const st = prev.getState()
+    const clamp = (v: number, n: number): number => Math.max(0, Math.min(v, Math.max(0, n - 1)))
+    this.sentenceIndex = clamp(st.sentenceIndex, this.model.sentences.length)
+    this.phraseIndex = clamp(st.phraseIndex, (this.model.phrases[this.sentenceIndex] ?? []).length)
+    this.karaokeChunkIndex = clamp(st.karaokeChunkIndex, this.model.karaokeWordChunks.length)
+    this.karaokeWordIndex = clamp(st.karaokeWordIndex, (this.model.karaokeWordChunks[this.karaokeChunkIndex] ?? []).length)
+    this.bulletIndex = clamp(st.bulletIndex, this.model.bullets.length)
+    // 捲動像素:新稿尚未量測,先照搬;量測後 maxScroll 變小時由 setOptions 夾回
+    this.scrollPos = st.scrollPos
+    this.elapsedMs = st.elapsedMs
+    this.opts = { ...prev.opts, ...this.opts, totalH: prev.opts.totalH, wrapH: prev.opts.wrapH, lineHeightPx: prev.opts.lineHeightPx }
+    this.stepElapsedMs = 0
+    this.stepDurationMs = this.computeStepDuration()
+    this.status = st.status === 'completed' ? 'paused' : st.status
+    this.lastTickAt = null
+  }
+
   // ── 控制 ──
 
   play(): void {
@@ -229,7 +256,17 @@ export class TeleprompterEngine {
   }
 
   setOptions(patch: Partial<EngineOptions>): void {
+    // 內容總高變了(改字級/行高/欄寬、視窗變寬窄、分段容器暖機):捲動位置按比例換算,
+    // 讀到的那一行才留在原處。2026-10-20 審計實測:播放中 30→44px,頂端那行往回跳
+    // 30 字(位置越後面跳越多 —— 像素不變、內容卻放大了 1.47 倍)。
+    const oldH = this.opts.totalH
+    if (patch.totalH !== undefined && oldH !== undefined && oldH > 0 && patch.totalH > 0 && patch.totalH !== oldH) {
+      this.scrollPos = (this.scrollPos * patch.totalH) / oldH
+    }
     this.opts = { ...this.opts, ...patch }
+    // 量測變了(改字級/換稿後重量)時位置不能落在範圍外:否則下一幀 tickScroll 一步
+    // 就判 completed,或 getRemainingMs 算出負的剩餘
+    if (this.measured && this.scrollPos > this.maxScroll()) this.scrollPos = this.maxScroll()
     this.stepDurationMs = this.computeStepDuration()
   }
 
