@@ -80,29 +80,29 @@ export const LOCAL_DATA_ITEMS: readonly LocalDataItem[] = [
     id: 'preferences',
     label: '介面偏好與「不要再提醒我」的紀錄',
     side: 'renderer',
-    consequence: '一次性提示會重新出現(倒數、開始前的檢查卡)'
+    consequence: '一次性提示會重新出現（倒數、開始前的檢查卡）'
   },
   {
     id: 'modelCache',
-    label: '語音模型快取(Whisper,約 145MB 起)',
+    label: '語音模型快取（Whisper，約 145MB 起）',
     side: 'renderer',
     consequence: '下次錄音要重新下載一次模型'
   },
   {
     id: 'settings',
-    label: '設定檔(settings.json)',
+    label: '設定檔（settings.json）',
     side: 'main',
     consequence: '浮層外觀、校準結果與其他設定回到預設'
   },
   {
     id: 'apiKeys',
-    label: '加密的 API 金鑰(keys.enc)',
+    label: '加密的 API 金鑰（keys.enc）',
     side: 'main',
     consequence: '雲端 API Key 要重新輸入'
   },
   {
     id: 'logs',
-    label: '主日誌(logs/)',
+    label: '主日誌（logs/）',
     side: 'main',
     consequence: '出問題時要查的記錄檔會清空'
   }

@@ -23,7 +23,7 @@ export function StepBar({ labels, current }: { labels: readonly string[]; curren
         ))}
       </ol>
       <div className="mt-2 text-xs text-ink-300 lg:hidden" data-testid="cal-stepbar-current">
-        第 {current + 1} / {labels.length} 步:{labels[current]}
+        第 {current + 1} / {labels.length} 步：{labels[current]}
       </div>
     </nav>
   )

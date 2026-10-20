@@ -29,12 +29,12 @@ export async function pdfToText(data: Uint8Array): Promise<PdfResult> {
     doc = await task.promise
   } catch (e) {
     const name = (e as { name?: string }).name
-    if (name === 'PasswordException') throw new ImportError('encrypted', '這份 PDF 有密碼保護,無法讀取。請先解除保護後再匯入。')
+    if (name === 'PasswordException') throw new ImportError('encrypted', '這份 PDF 有密碼保護，無法讀取。請先解除保護後再匯入。')
     throw new ImportError('corrupt', `無法讀取 PDF:${(e as Error).message}`)
   }
   try {
     if (doc.numPages > MAX_PDF_PAGES)
-      throw new ImportError('too-many-pages', `這份 PDF 有 ${doc.numPages} 頁,超過上限 ${MAX_PDF_PAGES} 頁。講稿通常不需要這麼長,請拆分後再匯入。`)
+      throw new ImportError('too-many-pages', `這份 PDF 有 ${doc.numPages} 頁，超過上限 ${MAX_PDF_PAGES} 頁。講稿通常不需要這麼長，請拆分後再匯入。`)
     let out = ''
     let truncated = false
     for (let i = 1; i <= doc.numPages; i++) {

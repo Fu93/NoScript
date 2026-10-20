@@ -247,9 +247,9 @@ function AuditTab({ onShowLayout }: { onShowLayout: (k: 'hits' | 'overflow') => 
       <Section title="規則">
         <div className="text-[11px] leading-relaxed text-ink-300">
           與 <span className="text-ink-100">npm run audit:ui</span> /{' '}
-          <span className="text-ink-100">audit:deep</span> 共用同一份規則(對比、命中區、裁切、
-          截斷、無障礙名稱、被覆蓋、動畫未收斂、橫向溢出、字級下限、邊界對比(非文字)、
-          棚內作用域)。這裡看到什麼,
+          <span className="text-ink-100">audit:deep</span> 共用同一份規則（對比、命中區、裁切、
+          截斷、無障礙名稱、被覆蓋、動畫未收斂、橫向溢出、字級下限、邊界對比（非文字）、
+          棚內作用域）。這裡看到什麼，
           離線稽核就會看到什麼。
         </div>
       </Section>
@@ -262,8 +262,8 @@ function AuditTab({ onShowLayout }: { onShowLayout: (k: 'hits' | 'overflow') => 
           <Btn onClick={() => onShowLayout('overflow')}>在版面上標出裁切</Btn>
         </div>
         <div className="mt-2 text-[10px] leading-relaxed text-ink-400">
-          稽核結果只有種類與描述,沒有元素座標 —— 要知道是哪一個元素,用上面兩顆切到
-          「版面」的標記,或開游標檢視器。
+          稽核結果只有種類與描述，沒有元素座標 —— 要知道是哪一個元素，用上面兩顆切到
+          「版面」的標記，或開游標檢視器。
         </div>
       </Section>
 
@@ -329,7 +329,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
         : '展開'
     : info2
       ? info2.visible
-        ? '(未取得 renderer 快照)'
+        ? '（未取得 renderer 快照）'
         : '隱藏中'
       : '無浮層'
   const follow = snapshot?.['follow'] as { status?: string; activeChunk?: number } | undefined
@@ -353,7 +353,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
       await navigator.clipboard.writeText(text)
       toast.success('診斷資訊已複製到剪貼簿')
     } catch {
-      toast.error('複製失敗,請改看 main.log(設定頁 → 疑難排解)')
+      toast.error('複製失敗，請改看 main.log（設定頁 → 疑難排解）')
     }
   }, [app, settings, overlayInfo, snapshot])
 
@@ -471,7 +471,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
               <Row
                 k="語速 1×"
                 v={`${o?.rate ?? 1}× → ${effRate.toFixed(2)}×${
-                  personalBaseline ? `(個人基準 ${personalBaseline} 字/分)` : '(未校準,基準 120 WPM)'
+                  personalBaseline ? `（個人基準 ${personalBaseline} 字/分）` : '（未校準，基準 120 WPM）'
                 }`}
               />
             </Section>
@@ -485,7 +485,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
               <Row k="講稿長度" v={snapshot ? `${String(snapshot['contentLen'])} 字` : '—'} />
             </Section>
 
-            <Section title="設定(overlay)">
+            <Section title="設定（overlay）">
               <pre className="max-h-48 overflow-auto rounded-lg border border-rule bg-ink-950 p-2 text-[10px] leading-relaxed tabular-nums text-ink-300">
                 {JSON.stringify(o ?? {}, null, 2)}
               </pre>
@@ -493,7 +493,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
 
             <Section title="浮層 renderer 快照">
               <pre className="max-h-56 overflow-auto rounded-lg border border-rule bg-ink-950 p-2 text-[10px] leading-relaxed tabular-nums text-ink-300">
-                {snapshot ? JSON.stringify(snapshot, null, 2) : '未取得(浮層可能尚未建立)'}
+                {snapshot ? JSON.stringify(snapshot, null, 2) : '未取得（浮層可能尚未建立）'}
               </pre>
             </Section>
           </>
@@ -514,22 +514,22 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
               <div className="space-y-1 text-[11px] leading-relaxed text-ink-300">
                 <div>
                   <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border border-ink-400" />
-                  元素外框:所有元素的邊界(看巢狀與留白)
+                  元素外框：所有元素的邊界（看巢狀與留白）
                 </div>
                 <div>
                   <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-bad-500" />
-                  過小命中區:寬或高 &lt; 28px(與離線稽核同一標準)
+                  過小命中區：寬或高 &lt; 28px（與離線稽核同一標準）
                 </div>
                 <div>
                   <span className="mr-1.5 inline-block h-2.5 w-2.5 translate-y-[2px] rounded-sm border-2 border-dashed border-warn-600" />
-                  被裁切:超出最近的不可捲動容器
+                  被裁切：超出最近的不可捲動容器
                 </div>
               </div>
             </Section>
             <Section title="游標檢視器">
               <div className="text-[11px] leading-relaxed text-ink-300">
-                開啟後滑過任一元素會顯示 tag/class/尺寸/文字色;按一下複製該段描述並寫入 main.log。
-                檢視器開啟期間點擊會被攔下來,看完記得關掉。
+                開啟後滑過任一元素會顯示 tag/class/尺寸/文字色；按一下複製該段描述並寫入 main.log。
+                檢視器開啟期間點擊會被攔下來，看完記得關掉。
               </div>
             </Section>
           </>
@@ -617,7 +617,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
                 <Btn onClick={() => window.location.reload()}>重載 renderer</Btn>
               </div>
               <div className="mt-2 text-[10px] leading-relaxed text-ink-400">
-                診斷 JSON 含版本、視窗幾何、浮層快照、設定與最近 40 筆事件,可直接貼進 issue。
+                診斷 JSON 含版本、視窗幾何、浮層快照、設定與最近 40 筆事件，可直接貼進 issue。
               </div>
             </Section>
           </>

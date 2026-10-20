@@ -69,7 +69,7 @@ if (isolation) {
 initState()
 initLogging()
 // 讓「為什麼看不到除錯面板」有唯一的可查答案(設定、e2e 排除都會影響這個結果)
-logMain('INFO', `debug 能力:${DEBUG ? '已啟用 (Ctrl+Shift+D 開面板)' : '已停用'}`)
+logMain('INFO', `debug 能力：${DEBUG ? '已啟用（Ctrl+Shift+D 開面板）' : '已停用'}`)
 // initState() 載入 settings.json 若失敗,回退原因先記在 settings.ts;日誌目錄到
 // initLogging 才建立,所以要在這裡才送進主日誌 ——「我的設定沒了」必須查得到,
 // 零痕跡的回退會讓每次回報都變成猜謎(第十輪)。
@@ -210,12 +210,12 @@ if (!gotLock) {
       // **成功** —— 它是 resolve 的,不是 reject —— 所以退出日誌會寫「完成(成功)」,
       // 而錄影其實沒有被關檔。上面那條 WARN 只在 reject 時才會有,回 false
       // 從來不會走到任何一行日誌。這一行讓「哪一半沒做事」查得到。
-      logMain('INFO', `退出前 flush 回報:${JSON.stringify(result)}`)
+      logMain('INFO', `退出前 flush 回報：${JSON.stringify(result)}`)
       return result
     },
     markQuitting,
     requestQuit: () => app.quit(),
-    log: (msg) => logMain('WARN', `退出流程:${msg}`)
+    log: (msg) => logMain('WARN', `退出流程：${msg}`)
   })
   app.on('before-quit', (e) => quitGuard.handleBeforeQuit(e))
 

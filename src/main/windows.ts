@@ -88,7 +88,7 @@ const BENIGN_GONE_REASONS = new Set<string>(['clean-exit', 'application-exit'])
 function watchRendererHealth(win: BrowserWindow, label: string): void {
   win.webContents.on('render-process-gone', (_e, details) => {
     if (BENIGN_GONE_REASONS.has(details.reason)) return
-    logMain('ERROR', `${label} renderer 進程消失:reason=${details.reason} exitCode=${details.exitCode}`)
+    logMain('ERROR', `${label} renderer 進程消失：reason=${details.reason} exitCode=${details.exitCode}`)
     if (win.isDestroyed()) return
     // 主視窗與浮層用同一個處置。兩者差別只在於誰需要被使用者看見:
     // 浮層掛掉時主視窗還活著,重載是無感的;主視窗掛掉時使用者只會看到一片空白,
@@ -350,7 +350,7 @@ export function createMainWindow(): BrowserWindow {
           cancelId: 1,
           title: '結束前確認',
           message: blocker,
-          detail: '主視窗沒有回應,無法顯示 App 內的確認對話框。'
+          detail: '主視窗沒有回應，無法顯示 App 內的確認對話框。'
         })
         .then((res) => {
           if (res.response === 0) forceCloseMainWindow()

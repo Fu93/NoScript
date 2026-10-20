@@ -102,9 +102,9 @@ function CrashScreen({ crash, testId, onReload }: { crash: CrashInfo; testId?: s
     crash.stack,
     '',
     '--- componentStack（哪個元件拋的）---',
-    crash.componentStack.trim() || '(React 未提供)',
+    crash.componentStack.trim() || '（React 未提供）',
     '',
-    `--- 崩潰時 App 手上還握著的東西 ---\n${crash.atRisk ?? '(無)'}`,
+    `--- 崩潰時 App 手上還握著的東西 ---\n${crash.atRisk ?? '（無）'}`,
     '',
     '--- 記錄檔 ---',
     '開啟「記錄資料夾」後把 main.log 附在回報裡最有幫助。'
@@ -179,7 +179,7 @@ function CrashScreen({ crash, testId, onReload }: { crash: CrashInfo; testId?: s
           <button
             className="btn-outline text-xs"
             onClick={() => void window.api?.openLogDir?.()}
-            title="開啟記錄資料夾,裡面有 main.log"
+            title="開啟記錄資料夾，裡面有 main.log"
           >
             <ExternalLink size={13} className="mr-1.5" />
             開啟記錄資料夾
@@ -212,7 +212,7 @@ export function setCrashProbe(boom: boolean): void {
 
 export function CrashProbe(): JSX.Element | null {
   if (useCrashProbe((s) => s.boom)) {
-    throw new Error('audit: 故意丟出的渲染期錯誤（用來驗證崩潰復原畫面）')
+    throw new Error('audit：故意丟出的渲染期錯誤（用來驗證崩潰復原畫面）')
   }
   return null
 }

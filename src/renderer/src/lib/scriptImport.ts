@@ -35,7 +35,7 @@ export function describeImportTooLarge(
   max: number = MAX_SCRIPT_IMPORT_BYTES
 ): string | null {
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= max) return null
-  return `這個檔案是 ${mb(size)},超過講稿匯入的上限 ${mb(max)}。講稿是文字稿 —— 大到這種程度通常不是選錯了檔案(例如影片或資料備份)。請確認後再匯入一次。`
+  return `這個檔案是 ${mb(size)}，超過講稿匯入的上限 ${mb(max)}。講稿是文字稿 —— 大到這種程度通常不是選錯了檔案（例如影片或資料備份）。請確認後再匯入一次。`
 }
 
 /** 講稿匯入支援的副檔名(沒有副檔名的純文字檔也放行) */
@@ -58,7 +58,7 @@ export function describeImportUnsupported(fileName: string): string | null {
   if (!ext || (SUPPORTED_IMPORT_EXTS as readonly string[]).includes(ext)) return null
   if (DOCUMENT_EXTS.has(ext)) {
     const modern = ext === '.doc' ? '.docx' : ext === '.ppt' ? '.pptx' : '.txt'
-    return `不支援直接匯入 ${ext} 檔案。請在原本的程式裡另存成 ${modern}(或 .txt),或把內容複製後貼上到編輯區。`
+    return `不支援直接匯入 ${ext} 檔案。請在原本的程式裡另存成 ${modern}（或 .txt），或把內容複製後貼上到編輯區。`
   }
-  return `不支援 ${ext} 檔案。講稿匯入只接受 ${SUPPORTED_IMPORT_EXTS.join(' / ')};也可以直接把文字貼上到編輯區。`
+  return `不支援 ${ext} 檔案。講稿匯入只接受 ${SUPPORTED_IMPORT_EXTS.join(' / ')}；也可以直接把文字貼上到編輯區。`
 }

@@ -242,7 +242,7 @@ export function OverlayDebugRoot({ data }: { data: OverlayDebugData }): JSX.Elem
               onClick={() => void window.api.overlaySetCaptureProtection(false)}
               className="mt-1.5 w-full cursor-pointer rounded-md border border-warn-300/40 bg-warn-500/15 px-2 py-1 text-[10px] text-warn-300"
             >
-              擷取保護開啟中:截圖只會拍到背景,點此關閉
+              擷取保護開啟中：截圖只會拍到背景，點此關閉
             </button>
           )}
 

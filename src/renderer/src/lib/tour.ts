@@ -30,7 +30,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: 'script',
     title: '1 / 3 · 貼上講稿',
-    body: '到「提詞講稿」貼上或匯入你的稿子。沒有稿?總覽頁有範例稿可以先玩。',
+    body: '到「提詞講稿」貼上或匯入你的稿子。沒有稿？總覽頁有範例稿可以先玩。',
     targets: ['[data-tour="nav-scripts"]'],
     page: 'scripts',
     actionLabel: '帶我去'
@@ -48,7 +48,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: 'precheck',
     title: '3 / 3 · 分享前測試',
-    body: '錄影或分享畫面前,先跑一次「錄影前自檢」,確認浮層不會被拍到、麥克風正常。',
+    body: '錄影或分享畫面前，先跑一次「錄影前自檢」，確認浮層不會被拍到、麥克風正常。',
     targets: ['[data-tour="precheck"]', '[data-tour="nav-dashboard"]'],
     page: 'dashboard',
     actionLabel: '前往自檢'

@@ -74,7 +74,7 @@ export function validateCloudTranscribeArgs(
   if (a.audio instanceof Uint8Array) audio = a.audio
   else if (a.audio instanceof ArrayBuffer) audio = new Uint8Array(a.audio)
   else return bad('音訊資料格式不正確')
-  if (audio.byteLength > MAX_STT_AUDIO_BYTES) return bad('音訊太大,請分段轉錄')
+  if (audio.byteLength > MAX_STT_AUDIO_BYTES) return bad('音訊太大，請分段轉錄')
   return {
     ok: true,
     value: {

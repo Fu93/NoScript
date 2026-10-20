@@ -126,7 +126,7 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
             {nextStepIndex(step) === null ? '完成' : '下一步'}
           </button>
           <span className="flex-1" />
-          <button data-tour-skip className="btn-ghost text-xs" onClick={skip} title="跳過後不會再自動出現,可在「設定」重新開啟">
+          <button data-tour-skip className="btn-ghost text-xs" onClick={skip} title="跳過後不會再自動出現，可在「設定」重新開啟">
             跳過
           </button>
         </div>

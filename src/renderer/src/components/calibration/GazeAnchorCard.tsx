@@ -30,17 +30,17 @@ export function GazeAnchorCard({
   useEffect(() => { onResolved({ text: g.summary, calibrated: g.state === 'calibrated' }) }, [g.summary, g.state, onResolved])
   return (
     <div className="card space-y-4 p-6" data-testid="cal-gaze-card">
-      <div className="text-sm font-medium">凝視錨點(貼鏡)</div>
+      <div className="text-sm font-medium">凝視錨點（貼鏡）</div>
       <div className="min-w-0 whitespace-normal break-words rounded-lg border border-rule bg-ink-850 p-3 text-xs leading-relaxed text-ink-300" data-gaze-state={g.state}>
         <div className="font-medium text-ink-100">{g.summary}</div>
         <div>{g.detail}</div>
       </div>
       <div className="text-xs leading-relaxed text-ink-400">
-        做法:① 按「開啟貼鏡浮層」② 把出現的細條拖到攝影機正下方 ③ 按「鎖定目前浮層位置」。不用去找浮層工具列。這一步可以略過,之後在「設定」隨時補做。
+        做法：① 按「開啟貼鏡浮層」② 把出現的細條拖到攝影機正下方 ③ 按「鎖定目前浮層位置」。不用去找浮層工具列。這一步可以略過，之後在「設定」隨時補做。
       </div>
       <GazeLockControls anchored={!!gaze?.anchored} onChanged={refresh} />
       <div>
-        <button className="btn-primary" onClick={onNext}>{g.state === 'calibrated' ? '下一步' : '略過,下一步'}</button>
+        <button className="btn-primary" onClick={onNext}>{g.state === 'calibrated' ? '下一步' : '略過，下一步'}</button>
       </div>
     </div>
   )

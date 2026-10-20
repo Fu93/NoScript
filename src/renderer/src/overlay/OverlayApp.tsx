@@ -619,7 +619,7 @@ export default function OverlayApp(): JSX.Element {
       if (mode !== 'scroll' && followStatus !== 'idle') {
         stopFollow()
         // 語音跟讀只支援連續捲動:不說一聲就停掉,使用者會以為跟讀壞了
-        setFollowNotice('語音跟讀只支援「連續捲動」,已為你停止跟讀;切回連續捲動可再開啟。')
+        setFollowNotice('語音跟讀只支援「連續捲動」，已為你停止跟讀；切回連續捲動可再開啟。')
       }
       void patchOverlay({ displayMode: mode })
     },
@@ -772,7 +772,7 @@ export default function OverlayApp(): JSX.Element {
         // enumerateDevices 失敗不擋鎖定(見 JSDoc)
       }
       const ok = await window.api.setGazeAnchor(label)
-      showGazeHint(ok ? '已鎖定鏡頭錨點 ✓ 之後進貼鏡會自動停靠到這裡' : '鎖定失敗:浮層視窗不存在')
+      showGazeHint(ok ? '已鎖定鏡頭錨點 ✓ 之後進貼鏡會自動停靠到這裡' : '鎖定失敗：浮層視窗不存在')
     })()
   }
 
@@ -1147,7 +1147,7 @@ export default function OverlayApp(): JSX.Element {
               ) : showPillKeyword ? (
                 // shrink-0 + nowrap:沒有這兩個時,最小視窗下它被壓到 11px 寬,
                 // 每個中文字各佔一行變成 66px 高,直接溢出視窗
-                <span className="shrink-0 whitespace-nowrap text-[11px] text-studio-400" title={`下一個:${effKeyword}`}>
+                <span className="shrink-0 whitespace-nowrap text-[11px] text-studio-400" title={`下一個：${effKeyword}`}>
                   {shownKeyword}
                 </span>
               ) : (
@@ -1166,7 +1166,7 @@ export default function OverlayApp(): JSX.Element {
         <div className="flex shrink-0 items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           <button
             onClick={playing ? controls.pause : controls.play}
-            title={playing ? `暫停(${playKey})` : `播放(${playKey})`}
+            title={playing ? `暫停（${playKey}）` : `播放（${playKey}）`}
             className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
@@ -1235,7 +1235,7 @@ export default function OverlayApp(): JSX.Element {
                 而那種紅燈出現在幾分鐘後的另一支稽核裡。狀態由顏色與設定頁表達。 */}
               <button
                 onClick={lockGaze}
-                title="鎖定鏡頭錨點:先把這條拖到攝影機正下方,按我鎖定(下次進貼鏡自動停靠)"
+                title="鎖定鏡頭錨點：先把這條拖到攝影機正下方，按我鎖定（下次進貼鏡自動停靠）"
                 className={cn(
                   'cursor-pointer whitespace-nowrap rounded-full px-2 py-2 text-[10px] transition-colors',
                   o.gazeAnchor
@@ -1247,7 +1247,7 @@ export default function OverlayApp(): JSX.Element {
               </button>
               <button
                 onClick={dockGaze}
-                title="吸附到鏡頭錨點:停靠到鎖定的攝影機正下方(未鎖定時先吸到上中)"
+                title="吸附到鏡頭錨點：停靠到鎖定的攝影機正下方（未鎖定時先吸到上中）"
                 className="cursor-pointer whitespace-nowrap rounded-full bg-white/8 px-2 py-2 text-[10px] text-studio-300 transition-colors hover:bg-white/15"
               >
                 ◉ 鏡頭
@@ -1277,7 +1277,7 @@ export default function OverlayApp(): JSX.Element {
             <ToolBtn title={playBtn.title} active={playing} onClick={controls.toggle}>
               {playing ? <Pause size={13} /> : <Play size={13} />}
             </ToolBtn>
-            <ToolBtn title={`隱藏(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
+            <ToolBtn title={`隱藏（${toggleHint}）`} onClick={() => void window.api.overlayHide()}>
               <X size={13} />
             </ToolBtn>
           </div>
@@ -1310,7 +1310,7 @@ export default function OverlayApp(): JSX.Element {
             data-overlay-hint="lens"
             className="pointer-events-none absolute inset-x-3 bottom-1.5 z-10 rounded-full bg-studio-950/85 px-3 py-1 text-center text-[10px] text-studio-300"
           >
-            把這條拖到攝影機正下方,按「◎ 鎖定」記住位置 — 眼神會自然對準鏡頭
+            把這條拖到攝影機正下方，按「◎ 鎖定」記住位置 — 眼神會自然對準鏡頭
           </div>
         )}
         {gazeHint && (
@@ -1391,14 +1391,14 @@ export default function OverlayApp(): JSX.Element {
           {
             id: 'chapter-prev',
             label: '上一章',
-            title: `上一章(${prevChapterKey};PageUp)`,
+            title: `上一章（${prevChapterKey};PageUp）`,
             icon: <span className="text-[12px] font-bold leading-none">«</span>,
             onSelect: () => jumpChapter(-1),
           },
           {
             id: 'chapter-next',
             label: '下一章',
-            title: `下一章(${nextChapterKey};PageDown)`,
+            title: `下一章（${nextChapterKey};PageDown）`,
             icon: <span className="text-[12px] font-bold leading-none">»</span>,
             onSelect: () => jumpChapter(1),
           },
@@ -1432,7 +1432,7 @@ export default function OverlayApp(): JSX.Element {
     {
       id: 'mirror',
       label: '鏡像',
-      title: '鏡像(提詞器反射罩用)',
+      title: '鏡像（提詞器反射罩用）',
       icon: <FlipHorizontal2 size={13} />,
       active: o.mirror,
       onSelect: setMirror,
@@ -1440,7 +1440,7 @@ export default function OverlayApp(): JSX.Element {
     {
       id: 'recenter',
       label: '浮層置頂置中',
-      title: '浮層置頂置中(移到主螢幕上緣正中、靠近鏡頭;找不到浮層時按這裡)',
+      title: '浮層置頂置中（移到主螢幕上緣正中、靠近鏡頭；找不到浮層時按這裡）',
       icon: <Crosshair size={13} />,
       onSelect: () => void window.api.recenterOverlay(),
     },
@@ -1449,7 +1449,7 @@ export default function OverlayApp(): JSX.Element {
     {
       id: 'show-main',
       label: '主視窗',
-      title: '開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)',
+      title: '開啟主視窗（主視窗關閉後，浮層一旦隱藏 App 會在 10 秒後結束；重新啟動 App 也可回到主視窗）',
       icon: <AppWindow size={13} />,
       effectId: 'overlay-show-main',
       onSelect: () => void window.api.showMain(),
@@ -1457,7 +1457,7 @@ export default function OverlayApp(): JSX.Element {
     {
       id: 'lens',
       label: '貼鏡模式',
-      title: '貼鏡模式:貼近攝影機 5cm 內,眼神自然對準鏡頭(建議搭配逐句短語)',
+      title: '貼鏡模式：貼近攝影機 5cm 內，眼神自然對準鏡頭（建議搭配逐句短語）',
       icon: <ScanFace size={13} />,
       active: o.lensMode,
       onSelect: () => {
@@ -1476,7 +1476,7 @@ export default function OverlayApp(): JSX.Element {
     {
       id: 'capture',
       label: '擷取隱形',
-      title: o.captureProtected ? '螢幕擷取隱形:開(分享畫面看不到此視窗)' : '螢幕擷取隱形:關',
+      title: o.captureProtected ? '螢幕擷取隱形：開（分享畫面看不到此視窗）' : '螢幕擷取隱形：關',
       icon: <ScanEye size={13} />,
       active: o.captureProtected,
       onSelect: () => void window.api.overlaySetCaptureProtection(!o.captureProtected),
@@ -1495,7 +1495,7 @@ export default function OverlayApp(): JSX.Element {
           {
             id: 'timed-scroll',
             label: timedMin ? `定時 ${timedMin} 分` : '定時捲動',
-            title: '定時捲動(估計):每按一次換下一個目標時長,自動換算語速;實際時間會受停頓、重讀影響',
+            title: '定時捲動（估計）：每按一次換下一個目標時長，自動換算語速；實際時間會受停頓、重讀影響',
             icon: <span className="text-[11px] font-bold leading-none">⏱</span>,
             active: timedMin !== null,
             onSelect: () => {
@@ -1515,10 +1515,10 @@ export default function OverlayApp(): JSX.Element {
               // 文案要短:底欄只有一行,長句會被截斷(原本「超出可調範圍(60–480)…」後半看不到)
               setFollowNotice(
                 needed < MIN_PACE
-                  ? `定時 ${next} 分:稿子太短,最慢 ${pace} 字/分,約 ${est} 唸完`
+                  ? `定時 ${next} 分：稿子太短，最慢 ${pace} 字/分，約 ${est} 唸完`
                   : needed > MAX_PACE
-                    ? `定時 ${next} 分:太趕,最快 ${pace} 字/分,約 ${est} 唸完`
-                    : `定時 ${next} 分 → ${pace} 字/分(估計)`
+                    ? `定時 ${next} 分：太趕，最快 ${pace} 字/分，約 ${est} 唸完`
+                    : `定時 ${next} 分 → ${pace} 字/分（估計）`
               )
             },
           },
@@ -1590,7 +1590,7 @@ export default function OverlayApp(): JSX.Element {
                 id: m.id,
                 label: '',
                 icon: <m.icon size={13} />,
-                title: `模式:${m.label}`,
+                title: `模式：${m.label}`,
               }))}
               value={displayMode}
               onChange={setMode}
@@ -1645,7 +1645,7 @@ export default function OverlayApp(): JSX.Element {
                 className="mr-1.5 select-none whitespace-nowrap text-[10px] tabular-nums text-studio-400"
                 title={
                   fitsOnePage
-                    ? '這份稿一頁就放得下,沒有需要捲動的內容;可調整浮層尺寸讓它自動捲動'
+                    ? '這份稿一頁就放得下，沒有需要捲動的內容；可調整浮層尺寸讓它自動捲動'
                     : '已播時間 · 估計剩餘時間'
                 }
               >
@@ -1663,7 +1663,7 @@ export default function OverlayApp(): JSX.Element {
             {displayMode === 'scroll' && (
               <ToolBtn
                 label="語音跟讀"
-                title="語音跟讀:唸到哪、捲到哪(需麥克風)"
+                title="語音跟讀：唸到哪、捲到哪（需麥克風）"
                 active={following}
                 onClick={toggleFollow}
               >
@@ -1676,14 +1676,14 @@ export default function OverlayApp(): JSX.Element {
               <>
                 <ToolBtn
                   label="上一個重點"
-                  title={`上一個重點(${speedDownKey};浮層有焦點時可用 ←)`}
+                  title={`上一個重點（${speedDownKey}；浮層有焦點時可用 ←）`}
                   onClick={controls.prev}
                 >
                   <ChevronLeft size={13} />
                 </ToolBtn>
                 <ToolBtn
                   label="下一個重點"
-                  title={`下一個重點(${speedUpKey};浮層有焦點時可用 →)`}
+                  title={`下一個重點（${speedUpKey}；浮層有焦點時可用 →）`}
                   onClick={controls.next}
                 >
                   <ChevronRight size={13} />
@@ -1709,8 +1709,8 @@ export default function OverlayApp(): JSX.Element {
                   label="語速 −"
                   title={
                     personalBaseline !== PhraseVisuals.DEFAULT_WPM
-                      ? `語速 -(${speedDownKey};1×=你的個人語速 ${personalBaseline} 字/分)`
-                      : `語速 -(${speedDownKey})`
+                      ? `語速 -（${speedDownKey};1×=你的個人語速 ${personalBaseline} 字/分）`
+                      : `語速 -（${speedDownKey}）`
                   }
                   // 與全域熱鍵**同一支函式**(lib/speedStep.ts):這顆鈕與那顆鍵是同一個
                   // 行為的兩個入口,而它們的文字(「語速 -」)是同一個承諾。
@@ -1726,8 +1726,8 @@ export default function OverlayApp(): JSX.Element {
                   label="語速 +"
                   title={
                     personalBaseline !== PhraseVisuals.DEFAULT_WPM
-                      ? `語速 +(${speedUpKey};1×=你的個人語速 ${personalBaseline} 字/分)`
-                      : `語速 +(${speedUpKey})`
+                      ? `語速 +（${speedUpKey};1×=你的個人語速 ${personalBaseline} 字/分）`
+                      : `語速 +（${speedUpKey}）`
                   }
                   onClick={() => void patchOverlay({ rate: stepRate(o.rate, 1) })}
                 >
@@ -1738,7 +1738,7 @@ export default function OverlayApp(): JSX.Element {
               <>
                 <ToolBtn
                   label="減速"
-                  title={`速度 -(${speedDownKey};每按一次 ${PACE_STEP_CPM} 字/分)`}
+                  title={`速度 -（${speedDownKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
                   onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, -1) })}
                 >
                   <ChevronLeft size={13} />
@@ -1780,7 +1780,7 @@ export default function OverlayApp(): JSX.Element {
                 </span>
                 <ToolBtn
                   label="加速"
-                  title={`速度 +(${speedUpKey};每按一次 ${PACE_STEP_CPM} 字/分)`}
+                  title={`速度 +（${speedUpKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
                   onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, 1) })}
                 >
                   <ChevronRight size={13} />
@@ -1806,10 +1806,10 @@ export default function OverlayApp(): JSX.Element {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {toolbarTier === 'full' && <MoreMenu items={moreItems} />}
-          <ToolBtn label="收成藥丸" title="收合成藥丸(低存在感)" onClick={() => enterCompact(o)}>
+          <ToolBtn label="收成藥丸" title="收合成藥丸（低存在感）" onClick={() => enterCompact(o)}>
             <Minimize2 size={13} />
           </ToolBtn>
-          <ToolBtn label="關閉浮層" title={`關閉(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
+          <ToolBtn label="關閉浮層" title={`關閉（${toggleHint}）`} onClick={() => void window.api.overlayHide()}>
             <X size={13} />
           </ToolBtn>
         </div>
@@ -1918,7 +1918,7 @@ export default function OverlayApp(): JSX.Element {
           <button
             data-effect-id="overlay-show-main"
             className="cursor-pointer rounded-full bg-white/12 px-3.5 py-1.5 text-studio-100 transition-colors hover:bg-white/20"
-            title="開啟主視窗(主視窗關閉後,浮層一旦隱藏 App 會在 10 秒後結束;重新啟動 App 也可回到主視窗)"
+            title="開啟主視窗（主視窗關閉後，浮層一旦隱藏 App 會在 10 秒後結束；重新啟動 App 也可回到主視窗）"
             onClick={() => void window.api.showMain()}
           >
             開啟主視窗

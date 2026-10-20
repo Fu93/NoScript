@@ -56,7 +56,7 @@ describe('校準旅程的可觀測性(來源合約)', () => {
     expect(count, '合成失敗只有第一幀逾時一處').toBe(1)
     expect(src).toContain('reason: ' + "'no-frame'")
     expect(src, 'step 上下文要進 message —— 純文字報告不印 fields').toContain(
-      "message: '眼距校準失敗: 攝影機開啟了,但完全沒有畫面'"
+      "message: '眼距校準失敗：攝影機開啟了，但完全沒有畫面'"
     )
   })
 

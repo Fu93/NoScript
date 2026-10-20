@@ -56,14 +56,14 @@ export function encodingLabel(e: DetectedEncoding): string {
     case 'utf-8':
       return 'UTF-8'
     case 'utf-8-bom':
-      return 'UTF-8(含 BOM)'
+      return 'UTF-8（含 BOM）'
     case 'utf-16le':
       return 'UTF-16 LE'
     case 'utf-16be':
       return 'UTF-16 BE'
     case 'big5':
-      return 'Big5(繁體)'
+      return 'Big5（繁體）'
     case 'gbk':
-      return 'GBK(簡體)'
+      return 'GBK（簡體）'
   }
 }

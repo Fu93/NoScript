@@ -179,7 +179,7 @@ export function installCloseGuard(): void {
     for (const entry of [...guards.values()]) {
       if (entry.flush && !(await flushOne(entry.flush))) allOk = false
     }
-    if (!allOk) throw new Error('pending 自動存檔沖刷失敗(內容可能沒有落盤)')
+    if (!allOk) throw new Error('pending 自動存檔沖刷失敗（內容可能沒有落盤）')
     return true
   }
 
@@ -230,7 +230,7 @@ export function installCloseGuard(): void {
         // 下一個人會把它當成守衛失效(第十輪的教訓:退出行為必須查得到)。
         if (blocker) {
           void window.api
-            .logFromRenderer('INFO', `關窗:pending 寫入已沖刷,直接放行(原守衛:${blocker})`)
+            .logFromRenderer('INFO', `關窗：pending 寫入已沖刷，直接放行（原守衛：${blocker}）`)
             .catch(() => undefined)
         }
         void window.api.confirmClose()

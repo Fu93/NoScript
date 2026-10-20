@@ -67,13 +67,13 @@ export async function importJsonFile(
   try {
     size = (await deps.stat(filePath)).size
   } catch (err) {
-    throw new Error(`讀取備份檔失敗(${err instanceof Error ? err.message : String(err)})`)
+    throw new Error(`讀取備份檔失敗（${err instanceof Error ? err.message : String(err)}）`)
   }
   if (size > maxBytes) {
     // 單位刻意用 MB 顯示:使用者看到「檔案太大(2048MB)」比看到位元組數有用。
     return {
       ok: false,
-      error: `檔案太大（${Math.round(size / 1024 / 1024)}MB）,這不像是備份檔。`
+      error: `檔案太大（${Math.round(size / 1024 / 1024)}MB），這不像是備份檔。`
     }
   }
 
@@ -81,6 +81,6 @@ export async function importJsonFile(
   try {
     return { ok: true, filePath, text: await deps.readFile(filePath, 'utf-8') }
   } catch (err) {
-    throw new Error(`讀取備份檔失敗(${err instanceof Error ? err.message : String(err)})`)
+    throw new Error(`讀取備份檔失敗（${err instanceof Error ? err.message : String(err)}）`)
   }
 }

@@ -33,7 +33,7 @@ export function ScreenSizeCard({ onNext, onResolved }: { onNext: () => void; onR
     saved.source !== 'assumed' ? { dpi: saved.cssDpi, src: '手動' } : edid ? { dpi: edid.dpi, src: '量測' } : { dpi: ASSUMED_SCREEN_DPI.cssDpi, src: '預設' }
   useEffect(() => {
     onResolved({
-      text: eff.src === '量測' && edid ? `${edid.label}(螢幕 EDID)→ ${eff.dpi} dpi` : `${eff.dpi} dpi`,
+      text: eff.src === '量測' && edid ? `${edid.label}（螢幕 EDID）→ ${eff.dpi} dpi` : `${eff.dpi} dpi`,
       tag: eff.src,
       ok: eff.src !== '預設'
     })
@@ -46,7 +46,7 @@ export function ScreenSizeCard({ onNext, onResolved }: { onNext: () => void; onR
       {edid === undefined && <div className="text-xs text-ink-400">正在讀取螢幕資訊…</div>}
       {edid && saved.source === 'assumed' && (
         <div className="rounded-lg border border-rule bg-ink-850 p-3 text-xs text-ink-300" data-dpi-source="edid">
-          <span className="font-medium text-ok-600">已自動取得</span> {edid.label}(螢幕 EDID)→ {edid.dpi} dpi。EDID 回報面板可視區,誤差通常 ±1–2%。
+          <span className="font-medium text-ok-600">已自動取得</span> {edid.label}（螢幕 EDID）→ {edid.dpi} dpi。EDID 回報面板可視區，誤差通常 ±1–2%。
         </div>
       )}
       {saved.source !== 'assumed' && (
@@ -56,17 +56,17 @@ export function ScreenSizeCard({ onNext, onResolved }: { onNext: () => void; onR
         </div>
       )}
       {edid === null && (
-        <div className="text-xs text-ink-400">這台螢幕讀不到可信的實體尺寸(外接/虛擬螢幕或系統不提供)。請填螢幕規格上的對角線英寸;不填則以 96 dpi 假設。</div>
+        <div className="text-xs text-ink-400">這台螢幕讀不到可信的實體尺寸（外接/虛擬螢幕或系統不提供）。請填螢幕規格上的對角線英寸；不填則以 96 dpi 假設。</div>
       )}
       {showManual && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-ink-300">
-          <input aria-label="螢幕對角線,單位英寸" type="number" min={5} max={100} step={0.1} placeholder="例如 15.6" className="input w-28" value={diag} onChange={(e) => setDiag(e.target.value)} />
+          <input aria-label="螢幕對角線，單位英寸" type="number" min={5} max={100} step={0.1} placeholder="例如 15.6" className="input w-28" value={diag} onChange={(e) => setDiag(e.target.value)} />
           <span>英寸(原生 {nativeW}×{nativeH})</span>
           <button
             className="btn-outline text-xs"
             onClick={() => {
               const d = dpiFromSpec(nativeW, nativeH, Number(diag), window.devicePixelRatio)
-              if (!d) { setMsg('算不出合理的 dpi,請確認對角線英寸(5–100)。'); return }
+              if (!d) { setMsg('算不出合理的 dpi，請確認對角線英寸（5–100）。'); return }
               saveScreenDpi(store, d); setSaved(d); setMsg(null)
             }}
           >
@@ -77,7 +77,7 @@ export function ScreenSizeCard({ onNext, onResolved }: { onNext: () => void; onR
       )}
       <div className="flex items-center gap-2">
         <button className="btn-primary" onClick={onNext} disabled={edid === undefined}>下一步</button>
-        {edid && !showManual && <button className="btn-ghost text-xs" onClick={() => setManual(true)}>數值不對?手動修改</button>}
+        {edid && !showManual && <button className="btn-ghost text-xs" onClick={() => setManual(true)}>數值不對？手動修改</button>}
       </div>
     </div>
   )

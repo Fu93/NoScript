@@ -140,7 +140,7 @@ export function registerHotkeys(): void {
       taken.push(accel)
       console.warn(
         `熱鍵 ${accel} 註冊失敗 —— 已被其他程式佔用或無效。` +
-          `App 仍可操作,但這個快捷鍵不會有反應。`
+          `App 仍可操作，但這個快捷鍵不會有反應。`
       )
     }
   }
@@ -233,7 +233,7 @@ export function registerIpc(): void {
      */
     const result = mergeSettingsPatch(state.settings, patch)
     if (!result.ok) {
-      logMain('WARN', `設定寫入被拒絕(未套用任何變更):${result.reason}`)
+      logMain('WARN', `設定寫入被拒絕（未套用任何變更）：${result.reason}`)
       return state.settings
     }
     const hotkeysBefore = JSON.stringify(state.settings.hotkeys)
@@ -430,7 +430,7 @@ export function registerIpc(): void {
       await writeFile(filePath, Buffer.from(args.bytes))
     } catch (err) {
       // 磁碟滿/唯讀/路徑無效:讓使用者知道是「存不下」而不是「app 壞了」
-      throw new Error(`影片存檔失敗(${err instanceof Error ? err.message : String(err)})`)
+      throw new Error(`影片存檔失敗（${err instanceof Error ? err.message : String(err)}）`)
     }
     return { ok: true, filePath }
   })
@@ -751,7 +751,7 @@ export function registerIpc(): void {
       // 先把是哪一項、為什麼寫進日誌再回報。訊息給使用者看的是人話名字
       // (shared/localData 的 label),日誌留原始字串(EBUSY/EPERM 那些)。
       const detail = outcome.failed.map((f) => `${f.id}(${f.detail})`).join('、')
-      logMain('WARN', `刪除本機資料未完成:${detail}`)
+      logMain('WARN', `刪除本機資料未完成：${detail}`)
       return { ok: false, failed: outcome.failed }
     }
     // 成功才重啟。這一行之後進程就結束了,所以 IPC 回覆不會送出 ——
@@ -787,7 +787,7 @@ export function registerIpc(): void {
     try {
       await writeFile(filePath, args.content, 'utf-8')
     } catch (err) {
-      throw new Error(`匯出失敗,檔案沒有寫入(${err instanceof Error ? err.message : String(err)})`)
+      throw new Error(`匯出失敗，檔案沒有寫入（${err instanceof Error ? err.message : String(err)}）`)
     }
     return { ok: true, filePath }
   })

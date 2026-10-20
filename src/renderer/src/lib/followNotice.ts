@@ -17,7 +17,7 @@ export function transcribeFailureMessage(err: unknown): string {
   }
   if (!detail) detail = '未知錯誤'
   if (detail.length > 60) detail = detail.slice(0, 60) + '…'
-  return `語音辨識失敗:${detail}(已略過這一段,仍在聆聽)`
+  return `語音辨識失敗：${detail}（已略過這一段，仍在聆聽）`
 }
 
 /** 跟讀用的靜音切段門檻(ms)。預設 750ms 會讓每句話多等近 1 秒才送辨識;450ms 仍不會切在句中停頓上 */

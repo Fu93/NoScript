@@ -330,7 +330,7 @@ describe('settingsSummary', () => {
 
   it('未使用雲端時端點欄位寫「未使用」,不留空字串', () => {
     const s = settingsSummary(DEFAULT_SETTINGS)
-    expect(s.stt_endpoint).toBe('(未使用)')
+    expect(s.stt_endpoint).toBe('（未使用）')
     expect(s.stt_key_set).toBe(false)
   })
 })

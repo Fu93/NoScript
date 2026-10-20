@@ -327,7 +327,7 @@ export default function Scripts({
       .catch((err: unknown) => {
         void window.api.logFromRenderer(
           'WARN',
-          `浮層同步失敗:${err instanceof Error ? err.message : String(err)}`
+          `浮層同步失敗：${err instanceof Error ? err.message : String(err)}`
         )
       })
   }
@@ -354,7 +354,7 @@ export default function Scripts({
       })
     } catch (err) {
       void window.api
-        .logFromRenderer('WARN', `講稿自動儲存失敗:${err instanceof Error ? err.message : String(err)}`)
+        .logFromRenderer('WARN', `講稿自動儲存失敗：${err instanceof Error ? err.message : String(err)}`)
         .catch(() => undefined)
       return false
     }
@@ -453,7 +453,7 @@ export default function Scripts({
       const preview = await buildImportPreview(file.name, bytes)
       setImportPending({ name: file.name, preview })
     } catch (err) {
-      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案。檔案可能已損壞、正被其他程式開啟,或格式不完整 —— 關掉其他程式,或另存成 .txt / .docx 再試一次。(${(err as Error).message})`)
+      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案。檔案可能已損壞、正被其他程式開啟，或格式不完整 —— 關掉其他程式，或另存成 .txt / .docx 再試一次。（${(err as Error).message}）`)
     }
   }
 
@@ -509,7 +509,7 @@ export default function Scripts({
       title: DEMO_SCRIPT_TITLE,
       content: DEMO_SCRIPT_CONTENT
     })
-    toast.info('已建立範例講稿 —— 它是真的稿子,可以直接改成你自己的內容。')
+    toast.info('已建立範例講稿 —— 它是真的稿子，可以直接改成你自己的內容。')
   }
 
   // ── 錄影提詞:攝影機+麥克風 MediaRecorder,浮層對錄影隱形 ──
@@ -641,7 +641,7 @@ export default function Scripts({
    */
   useCloseGuard(
     'scripts-recording',
-    recording ? '正在錄影。請先按「停止錄影」再關閉,否則這段影片不會留下任何檔案。' : null
+    recording ? '正在錄影。請先按「停止錄影」再關閉，否則這段影片不會留下任何檔案。' : null
   )
 
   /**
@@ -736,7 +736,7 @@ export default function Scripts({
       const begun = await window.api.videoRecordingBegin()
       if (!begun.ok) {
         stream.getTracks().forEach((t) => t.stop())
-        throw new Error(`無法建立錄影暫存檔:${begun.error ?? '未知錯誤'}`)
+        throw new Error(`無法建立錄影暫存檔：${begun.error ?? '未知錯誤'}`)
       }
       if (attempt !== recordingAttemptRef.current) {
         void window.api.videoRecordingAbort()
@@ -791,13 +791,13 @@ export default function Scripts({
         try {
           if (chunkErrorRef.current) {
             if (activeRecorderAttempt === recordingAttemptRef.current) {
-              toast.error(`錄影沒有完整寫入,未建立檔案(${chunkErrorRef.current})`)
+              toast.error(`錄影沒有完整寫入，未建立檔案（${chunkErrorRef.current}）`)
             }
             return
           }
           if (!fin.ok) {
             if (activeRecorderAttempt === recordingAttemptRef.current) {
-              toast.info(fin.error === 'empty' ? '錄影沒有產生影像資料，未建立檔案' : `錄影未儲存(${fin.error ?? '未知錯誤'})`)
+              toast.info(fin.error === 'empty' ? '錄影沒有產生影像資料，未建立檔案' : `錄影未儲存（${fin.error ?? '未知錯誤'}）`)
             }
             return
           }
@@ -819,7 +819,7 @@ export default function Scripts({
           } else if (res.error === 'discarded') {
             toast.info('已放棄這段錄影。')
           } else {
-            toast.error(`錄影未儲存(${res.error ?? '未知錯誤'})`)
+            toast.error(`錄影未儲存（${res.error ?? '未知錯誤'}）`)
           }
         } catch (err) {
           toast.error(`錄影儲存失敗。${describeError(err)}`)
@@ -985,7 +985,7 @@ export default function Scripts({
             </button>
             <button
               className="btn-outline text-xs"
-              title="匯入講稿:.txt .md .docx .pptx .pdf .rtf .html .srt .vtt"
+              title="匯入講稿：.txt .md .docx .pptx .pdf .rtf .html .srt .vtt"
               onClick={() => fileInputRef.current?.click()}
             >
               <FolderOpen size={14} />
@@ -1093,7 +1093,7 @@ export default function Scripts({
             className="flex flex-wrap items-center gap-3 border-b border-warn-500/40 bg-warn-100 px-6 py-3 text-xs text-warn-600"
           >
             <span className="flex-1">
-              找到 {orphans.length} 段未完成的錄影（上次錄影中斷,已經寫到磁碟的部分）。
+              找到 {orphans.length} 段未完成的錄影（上次錄影中斷，已經寫到磁碟的部分）。
             </span>
             <button
               data-effect-id="rec-orphans-keep"
@@ -1184,7 +1184,7 @@ export default function Scripts({
                 // 擺一個永遠轉不出畫面的 player 比明說更糟 —— 使用者會以為
                 // 檔案壞了。降級成「它在哪、怎麼開」,那兩件事永遠成立。
                 <div className="rounded-lg border border-rule bg-ink-950 px-4 py-8 text-center text-xs text-ink-400">
-                  影片已存到這個位置,App 內不預覽;
+                  影片已存到這個位置，App 內不預覽；
                   <br />
                   按下方按鈕用系統播放器開啟。
                 </div>
@@ -1226,7 +1226,7 @@ export default function Scripts({
               </button>
             </div>
             <span className="max-w-[280px] text-center text-[11px] leading-relaxed text-ink-400">
-              範例稿是一份真的講稿,會存進你的清單,可以直接改成自己的內容。
+              範例稿是一份真的講稿，會存進你的清單，可以直接改成自己的內容。
             </span>
           </div>
         ) : (
@@ -1293,7 +1293,7 @@ export default function Scripts({
                     data-effect-id="rec-pause"
                     className="btn-outline shrink-0 text-xs"
                     onClick={toggleRecPause}
-                    title={recPaused ? '續錄' : '暫停(計時凍結)'}
+                    title={recPaused ? '續錄' : '暫停（計時凍結）'}
                   >
                     {recPaused ? <Play size={14} /> : <Pause size={14} />}
                   </button>
@@ -1305,7 +1305,7 @@ export default function Scripts({
               ) : (
                 <button
                   className="btn-outline shrink-0 text-xs"
-                  title="開啟攝影機錄下你的演出;浮層對錄影隱形,建議搭配浮層的貼鏡模式"
+                  title="開啟攝影機錄下你的演出；浮層對錄影隱形，建議搭配浮層的貼鏡模式"
                   onClick={() => void startRecLaunch()}
                   disabled={!draft.content.trim()}
                 >
@@ -1331,7 +1331,7 @@ export default function Scripts({
                 <Info size={13} className="mt-0.5 shrink-0 text-ink-500" />
                 <span>
                   還沒有內容 ——「開始提詞」與「錄影提詞」要有一份寫了內容的講稿才能按。
-                  在下方輸入,或按左上角的資料夾圖示匯入 .txt / .md。
+                  在下方輸入，或按左上角的資料夾圖示匯入 .txt / .md。
                 </span>
               </div>
             )}
@@ -1358,7 +1358,7 @@ export default function Scripts({
             {settings && (
               <div className="flex items-center gap-3 border-t border-rule px-6 py-2.5 text-[11px] text-ink-400">
                 <span>
-                  浮層將以 {settings.overlay.fontSize}px、每分鐘 {settings.overlay.paceCpm} 字滾動,
+                  浮層將以 {settings.overlay.fontSize}px、每分鐘 {settings.overlay.paceCpm} 字滾動，
                   於「設定」頁調整
                 </span>
               </div>

@@ -80,13 +80,13 @@ export function decidePermission(opts: {
   isAppUrl: (url: string) => boolean
 }): { grant: boolean; reason: string } {
   if (!ALLOWED_PERMISSIONS.has(opts.permission)) {
-    return { grant: false, reason: `不在白名單:${opts.permission}` }
+    return { grant: false, reason: `不在白名單：${opts.permission}` }
   }
   if (!opts.pageUrl) {
     return { grant: false, reason: '不知道請求來自哪個頁面' }
   }
   if (!opts.isAppUrl(opts.pageUrl)) {
-    return { grant: false, reason: `不是本 app 的頁面:${opts.pageUrl}` }
+    return { grant: false, reason: `不是本 app 的頁面：${opts.pageUrl}` }
   }
   return { grant: true, reason: '白名單內且來自本 app 頁面' }
 }
@@ -108,7 +108,7 @@ function noteDenial(permission: string, reason: string): void {
   // 症狀會是「麥克風打不開」而畫面上只有一句瀏覽器錯誤 —— 那時唯一的線索
   // 就是這裡。沒有這一行的話,「我們自己把功能關掉了」與「使用者權限被拒」
   // 在日誌裡長得一模一樣。
-  logMain('WARN', `權限請求被拒絕(${permission}):${reason}`)
+  logMain('WARN', `權限請求被拒絕（${permission}）：${reason}`)
 }
 
 /** 供測試用:清空去重狀態。 */
@@ -160,7 +160,7 @@ async function requestMacMediaAccess(mediaTypes: readonly string[] | undefined):
     if (status === 'granted') continue
     const ok = status === 'not-determined' ? await systemPreferences.askForMediaAccess(kind) : false
     if (!ok) {
-      logMain('WARN', `macOS 未授權${kind}(狀態 ${status})—— 請到「系統設定 → 隱私權與安全性」開啟`)
+      logMain('WARN', `macOS 未授權${kind}（狀態 ${status}）—— 請到「系統設定 → 隱私權與安全性」開啟`)
       return false
     }
   }

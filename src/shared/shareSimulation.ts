@@ -55,7 +55,7 @@ export function planShareShots(sources: SimSource[], displays: SimDisplay[], ove
     const d = di >= 0 ? displays[di] : undefined
     const hasOverlay = !!d && d.id === overlayDisplayId
     const primary = !!d?.primary
-    const name = d ? `螢幕 ${di + 1}` : `螢幕(未對應 ${i + 1})`
+    const name = d ? `螢幕 ${di + 1}` : `螢幕（未對應 ${i + 1}）`
     const tags = [primary ? '主螢幕' : '', hasOverlay ? '浮層所在' : ''].filter(Boolean)
     return { label: tags.length ? `${name}(${tags.join('、')})` : name, dataUrl: s.dataUrl, primary, hasOverlay, order: i }
   })

@@ -56,7 +56,7 @@ export async function runBootstrap(
   try {
     info = await fetchInfo()
   } catch (err) {
-    warn(`[bootstrap] 讀取 appInfo 失敗,以乾淨環境啟動:${err instanceof Error ? err.message : String(err)}`)
+    warn(`[bootstrap] 讀取 appInfo 失敗，以乾淨環境啟動：${err instanceof Error ? err.message : String(err)}`)
   }
 
   let toastBridge = false
@@ -69,7 +69,7 @@ export async function runBootstrap(
   const applied = installE2EFaults(info?.e2eEnv ?? CLEAN_ENV)
   if (applied.length > 0) {
     // 印出來:一個跑在假世界裡的測試,失敗訊息裡有這行字才知道不是產品缺陷。
-    warn(`[e2e] 已注入環境故障:${applied.join(', ')}`)
+    warn(`[e2e] 已注入環境故障：${applied.join(', ')}`)
     // 同時掛成一個可查詢的旗標。理由:console.warn 要靠監聽 console 事件才拿得到,
     // 而 e2e 需要的是「注入確實發生了」這個**可輪詢的事實** —— 它取代了
     // mic-denied.spec.ts 原本的 waitForTimeout(1200)。

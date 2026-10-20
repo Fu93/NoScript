@@ -47,7 +47,7 @@ export function crossCheckDistance(i: {
     meanCm: mean,
     spread,
     confidence,
-    advice: confidence === 'low' ? '兩種推導差距很大:請正面對鏡頭、坐穩後重量;若仍很大,表示瞳距或視角假設不準。' : null
+    advice: confidence === 'low' ? '兩種推導差距很大：請正面對鏡頭、坐穩後重量；若仍很大，表示瞳距或視角假設不準。' : null
   }
 }
 
@@ -92,7 +92,7 @@ export function crossCheckMulti(i: { focalPx: number; routes: Route[] }): MultiC
     errCm: Math.max(range / 2, mean * 0.05),
     spread,
     confidence,
-    advice: confidence === 'low' ? '各路徑推出的距離差很多:請正面對鏡頭、頭不要歪或仰、坐穩後重量。' : null
+    advice: confidence === 'low' ? '各路徑推出的距離差很多：請正面對鏡頭、頭不要歪或仰、坐穩後重量。' : null
   }
 }
 
@@ -135,7 +135,7 @@ export function plainConfidence(c: MultiCheck): string {
   const pct = Math.round(c.spread * 100)
   const n = c.routes.length
   const head = `${n === 3 ? '三' : '兩'}種方法相差 ${pct}%`
-  if (c.confidence === 'high') return `${head},可信`
-  if (c.confidence === 'medium') return `${head},大致可信(建議坐穩再量一次更準)`
-  return `${head},差距偏大,建議重新量測`
+  if (c.confidence === 'high') return `${head}，可信`
+  if (c.confidence === 'medium') return `${head}，大致可信（建議坐穩再量一次更準）`
+  return `${head}，差距偏大，建議重新量測`
 }

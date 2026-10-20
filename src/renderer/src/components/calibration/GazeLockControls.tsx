@@ -11,7 +11,7 @@ export function GazeLockControls({ anchored, onChanged }: { anchored: boolean; o
     setMsg(null)
     void fn()
       .then(setMsg)
-      .catch(() => setMsg('操作失敗,請再試一次。'))
+      .catch(() => setMsg('操作失敗，請再試一次。'))
       .finally(() => { setBusy(null); onChanged() })
   }
   return (
@@ -21,7 +21,7 @@ export function GazeLockControls({ anchored, onChanged }: { anchored: boolean; o
           className="btn-outline text-xs"
           disabled={busy !== null}
           data-gaze-open
-          onClick={() => run('open', async () => { await openLensOverlay(); return '浮層已開成貼鏡細條:請把它拖到攝影機正下方,再按「鎖定目前浮層位置」。' })}
+          onClick={() => run('open', async () => { await openLensOverlay(); return '浮層已開成貼鏡細條：請把它拖到攝影機正下方，再按「鎖定目前浮層位置」。' })}
         >
           {busy === 'open' ? '開啟中…' : '開啟貼鏡浮層'}
         </button>
@@ -29,7 +29,7 @@ export function GazeLockControls({ anchored, onChanged }: { anchored: boolean; o
           className="btn-primary text-xs"
           disabled={busy !== null}
           data-gaze-lock
-          onClick={() => run('lock', async () => ((await lockCurrentOverlayPosition()) ? '已鎖定目前浮層位置 ✓ 之後進貼鏡會自動停靠到這裡。' : '鎖定失敗:浮層視窗不存在,請先按「開啟貼鏡浮層」。'))}
+          onClick={() => run('lock', async () => ((await lockCurrentOverlayPosition()) ? '已鎖定目前浮層位置 ✓ 之後進貼鏡會自動停靠到這裡。' : '鎖定失敗：浮層視窗不存在，請先按「開啟貼鏡浮層」。'))}
         >
           {busy === 'lock' ? '鎖定中…' : anchored ? '重新鎖定目前浮層位置' : '鎖定目前浮層位置'}
         </button>

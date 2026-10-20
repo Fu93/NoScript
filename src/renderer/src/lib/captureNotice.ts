@@ -67,13 +67,13 @@ const STOP_RESTART = '請按「停止」再按「開始」重新連線。'
 function audioMessage(cause: CaptureInterruptionCause): string {
   switch (cause) {
     case 'device-mute':
-      return `麥克風沒有聲音了(裝置被系統靜音、拔除,或睡醒後失效)。逐字稿不會再增加,${STOP_RESTART}`
+      return `麥克風沒有聲音了（裝置被系統靜音、拔除，或睡醒後失效）。逐字稿不會再增加，${STOP_RESTART}`
     case 'source-ended':
-      return `麥克風已經中斷(裝置被移除或關閉)。逐字稿不會再增加,${STOP_RESTART}`
+      return `麥克風已經中斷（裝置被移除或關閉）。逐字稿不會再增加，${STOP_RESTART}`
     case 'system-resume':
-      return `系統剛從睡眠回來,麥克風已經沒有聲音。逐字稿不會再增加,${STOP_RESTART}`
+      return `系統剛從睡眠回來，麥克風已經沒有聲音。逐字稿不會再增加，${STOP_RESTART}`
     case 'device-removed':
-      return `你正在用的麥克風已經從這台電腦上消失(藍牙斷線、USB 被拔掉,或裝置被關閉)。逐字稿不會再增加,${STOP_RESTART}`
+      return `你正在用的麥克風已經從這台電腦上消失（藍牙斷線、USB 被拔掉，或裝置被關閉）。逐字稿不會再增加，${STOP_RESTART}`
   }
 }
 
@@ -82,9 +82,9 @@ function videoMessage(cause: CaptureInterruptionCause): string {
     case 'device-mute':
       return '畫面來源被系統靜音或中斷了。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
     case 'source-ended':
-      return '畫面分享已經結束(你按了「停止分享」,或分享的視窗被關掉)。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '畫面分享已經結束（你按了「停止分享」，或分享的視窗被關掉）。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
     case 'system-resume':
-      return '系統剛從睡眠回來,畫面來源已經中斷。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '系統剛從睡眠回來，畫面來源已經中斷。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
     case 'device-removed':
       // 接線目前**不會**對視訊發出這個成因,但這一分支仍然要寫:型別上它是可能的,
       // 而一個空分支就是一句會變成 `undefined` 的訊息。
@@ -155,7 +155,7 @@ export function captureNotice(
   if (event === 'recovered') {
     return {
       toastKind: 'success',
-      message: capture === 'audio' ? '麥克風恢復正常了,可以繼續講。' : '畫面來源恢復正常了。',
+      message: capture === 'audio' ? '麥克風恢復正常了，可以繼續講。' : '畫面來源恢復正常了。',
       log: true,
       fields: { capture, cause: 'recovered' }
     }
@@ -164,7 +164,7 @@ export function captureNotice(
   if (event === 'resume-unverified') {
     return {
       toastKind: 'info',
-      message: `系統剛從睡眠回來。若逐字稿沒有再增加,${STOP_RESTART}`,
+      message: `系統剛從睡眠回來。若逐字稿沒有再增加，${STOP_RESTART}`,
       log: false,
       fields: { capture, cause: 'system-resume' }
     }

@@ -85,12 +85,12 @@ export function clickThroughTitle(k: ClickThroughKeys): string {
     // 沒有可用的熱鍵時,主視窗那兩條路都要寫出來:總覽頁的「提詞」(overlayShow
     // 一樣會經 setOverlayVisible → 解除)與設定頁的開關。只寫一條會讓看得懂的人
     // 白繞一圈 —— 而這一刻他正在找的是「怎麼把滑鼠拿回來」。
-    return '滑鼠穿透中:浮層收不到點擊。到主視窗設定頁關掉「滑鼠穿透」,或按主視窗的「提詞」重新顯示浮層即取回滑鼠'
+    return '滑鼠穿透中：浮層收不到點擊。到主視窗設定頁關掉「滑鼠穿透」，或按主視窗的「提詞」重新顯示浮層即取回滑鼠'
   }
-  const head = `滑鼠穿透中:浮層收不到點擊。按 ${key} 收起浮層即取回滑鼠`
+  const head = `滑鼠穿透中：浮層收不到點擊。按 ${key} 收起浮層即取回滑鼠`
   // 只有「第二條路真的不同」時才補:同一顆熱鍵講兩次只會稀釋第一句
   return toggle && toggle !== key
-    ? `${head};或按 ${toggle} 兩次(收起→顯示)後浮層恢復可點`
+    ? `${head}；或按 ${toggle} 兩次（收起→顯示）後浮層恢復可點`
     : head
 }
 
@@ -109,12 +109,12 @@ export function clickThroughToggleTitle(k: ClickThroughKeys, latched: boolean): 
   const key = escapeKeyOf(k)
   if (latched) {
     return key
-      ? `滑鼠穿透:開(浮層已收不到點擊;按 ${key} 收起浮層即取回滑鼠)`
-      : '滑鼠穿透:開(浮層已收不到點擊;到主視窗關掉它、或按主視窗的「提詞」即取回滑鼠)'
+      ? `滑鼠穿透：開（浮層已收不到點擊；按 ${key} 收起浮層即取回滑鼠）`
+      : '滑鼠穿透：開（浮層已收不到點擊；到主視窗關掉它、或按主視窗的「提詞」即取回滑鼠）'
   }
   return key
-    ? `滑鼠穿透:關(開啟後浮層收不到點擊;按 ${key} 收起浮層即取回滑鼠)`
-    : '滑鼠穿透:關(開啟後浮層收不到點擊,而且目前沒有可用的熱鍵 —— 要從主視窗取回滑鼠)'
+    ? `滑鼠穿透：關（開啟後浮層收不到點擊；按 ${key} 收起浮層即取回滑鼠）`
+    : '滑鼠穿透：關（開啟後浮層收不到點擊，而且目前沒有可用的熱鍵 —— 要從主視窗取回滑鼠）'
 }
 
 /**
@@ -125,8 +125,8 @@ export function clickThroughToggleTitle(k: ClickThroughKeys, latched: boolean): 
  */
 export function clickThroughSwitchHint(k: ClickThroughKeys): string {
   const key = escapeKeyOf(k)
-  const base = '滑鼠點擊直接穿過浮層,操作底下的視窗'
+  const base = '滑鼠點擊直接穿過浮層，操作底下的視窗'
   return key
-    ? `${base};按 ${key} 收起浮層即取回滑鼠`
-    : `${base}。⚠ 目前沒有可用的逃生熱鍵 —— 開了之後要從主視窗的「提詞」或這一頁的開關取回滑鼠,建議先到「快速鍵」設定一顆`
+    ? `${base}；按 ${key} 收起浮層即取回滑鼠`
+    : `${base}。⚠ 目前沒有可用的逃生熱鍵 —— 開了之後要從主視窗的「提詞」或這一頁的開關取回滑鼠，建議先到「快速鍵」設定一顆`
 }

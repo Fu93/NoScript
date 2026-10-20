@@ -187,7 +187,7 @@ export function loadSettingsFrom(read: () => string): SettingsLoad {
 export function loadSettings(): AppSettings {
   const r = loadSettingsFrom(() => readFileSync(settingsFile(), 'utf-8'))
   if (r.fallback !== null) {
-    loadFallback = `settings.json 讀取失敗,已回退預設值:${r.fallback}`
+    loadFallback = `settings.json 讀取失敗，已回退預設值：${r.fallback}`
     // 檔案在、只是壞了(半截 JSON、非 UTF-8、被手改壞):先留一份原檔再說。
     // 2026-10-20 審計:回退後第一次存設定就會用預設值蓋掉它 —— 使用者連手動救回
     // 舊設定的機會都沒有。檔案不存在(首次啟動)不備份。
@@ -196,10 +196,10 @@ export function loadSettings(): AppSettings {
       const backup = join(dirname(file), `settings.corrupt-${Date.now()}.json`)
       try {
         copyFileSync(file, backup)
-        loadFallback += `(原檔已備份為 ${backup})`
-        startupNotice = `設定檔損毀,已改用預設設定。原檔已備份為 ${backup}。`
+        loadFallback += `（原檔已備份為 ${backup}）`
+        startupNotice = `設定檔損毀，已改用預設設定。原檔已備份為 ${backup}。`
       } catch (err) {
-        loadFallback += `(原檔備份失敗:${err instanceof Error ? err.message : String(err)})`
+        loadFallback += `（原檔備份失敗：${err instanceof Error ? err.message : String(err)}）`
       }
     }
   }
@@ -325,10 +325,10 @@ function persistCaught(settings: AppSettings): void {
     persistFailing = false
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)
-    logMain('WARN', `設定落盤失敗:${detail}`)
+    logMain('WARN', `設定落盤失敗：${detail}`)
     if (!persistFailing) {
       persistFailing = true
-      persistFailureNotifier?.(`設定無法存檔(${detail})。這次的變更在關閉 App 後會遺失 —— 請確認磁碟空間與資料夾權限。`)
+      persistFailureNotifier?.(`設定無法存檔（${detail}）。這次的變更在關閉 App 後會遺失 —— 請確認磁碟空間與資料夾權限。`)
     }
   }
 }

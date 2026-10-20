@@ -59,7 +59,7 @@ export function ImportPreviewDialog({
               checked={mode === 'blank-lines'}
               onChange={(e) => setMode(e.target.checked ? 'blank-lines' : 'none')}
             />
-            依空行自動切章(每一段成為一章,浮層可跳章)
+            依空行自動切章（每一段成為一章，浮層可跳章）
           </label>
         )}
         {chapters.length > 0 && (
@@ -72,7 +72,7 @@ export function ImportPreviewDialog({
         )}
         <pre data-import-text className="mt-3 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg border border-rule bg-ink-950 p-3 text-xs leading-relaxed text-ink-200">
           {text.slice(0, 1200)}
-          {text.length > 1200 ? '\n…(預覽只顯示前 1200 字)' : ''}
+          {text.length > 1200 ? '\n…（預覽只顯示前 1200 字）' : ''}
         </pre>
         <div className="mt-4 flex justify-end gap-2">
           <button className="btn-outline text-xs" onClick={onCancel}>取消</button>

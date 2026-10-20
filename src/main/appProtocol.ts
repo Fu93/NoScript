@@ -151,7 +151,7 @@ export async function handleAppRequest(request: Request, rendererDir: string): P
       headers: { 'Content-Type': type, 'Access-Control-Allow-Origin': '*' }
     })
   } catch (err) {
-    logMain('WARN', `app:// 資源載入失敗:${request.url}(${err instanceof Error ? err.message : String(err)})`)
+    logMain('WARN', `app:// 資源載入失敗：${request.url}(${err instanceof Error ? err.message : String(err)})`)
     return new Response('not found', { status: 404 })
   }
 }

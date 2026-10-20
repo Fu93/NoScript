@@ -127,7 +127,7 @@ self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
      * 只加在 `load` 上:轉錄失敗的訊息由呼叫端自己組(它們有段落與重試的語意),
      * 加上這個前綴會把「這一段沒聽清楚」說成「模型下載失敗」。
      */
-    const message = msg.type === 'load' ? `模型下載失敗:${detail}` : detail
+    const message = msg.type === 'load' ? `模型下載失敗：${detail}` : detail
     self.postMessage({
       type: 'error',
       id: 'id' in msg ? msg.id : null,

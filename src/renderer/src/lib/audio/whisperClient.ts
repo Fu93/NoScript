@@ -158,7 +158,7 @@ export class WhisperClient {
     // 那一行** —— 按鈕停住、沒有錯誤訊息,與 dispose 那條已修的缺陷同一個形狀,
     // 但成因不同,所以 dispose 的測試抓不到它。
     this.abandonActiveLoad(
-      new Error(`語音模型切換中:${this.loadedKey || '(尚未載入)'} → ${key},先前的載入已中止`)
+      new Error(`語音模型切換中：${this.loadedKey || '（尚未載入）'} → ${key}，先前的載入已中止`)
     )
 
     const generation = ++this.loadGeneration
@@ -238,9 +238,9 @@ export class WhisperClient {
         // 先講清楚狀態再 reject。reject 會讓呼叫端的失敗橫幅亮起來(那是「我
         // 講的話有沒有被存到」的答案),但「為什麼」只有 status 訊息說得出來。
         this.onStatus?.(
-          `語音辨識沒有回應(${Math.round(timeoutMs / 1000)} 秒):這一段被跳過。若持續發生,請停止後重新開始聆聽以重載模型。`
+          `語音辨識沒有回應（${Math.round(timeoutMs / 1000)} 秒）：這一段被跳過。若持續發生，請停止後重新開始聆聽以重載模型。`
         )
-        p.reject(new Error(`語音辨識逾時:${Math.round(timeoutMs / 1000)} 秒沒有回應`))
+        p.reject(new Error(`語音辨識逾時：${Math.round(timeoutMs / 1000)} 秒沒有回應`))
       }, timeoutMs)
       // resolve/reject 都包一層,確保計時器一定被清掉 —— 否則每個成功辨識的
       // 段落都會留下一個 90 秒後才觸發的無害逾時,而在長時間會議裡那是幾百個。
@@ -267,7 +267,7 @@ export class WhisperClient {
   dispose(): void {
     // 先 reject 所有等待中的轉錄(離頁時 transcribe() 呼叫端還在 await;
     // 只 clear 不 reject 會讓那些 Promise 永遠懸掛,catch 不會跑到)
-    const err = new Error('Whisper 已釋放(頁面離開或模型切換)')
+    const err = new Error('Whisper 已釋放（頁面離開或模型切換）')
     for (const p of this.pending.values()) p.reject(err)
     this.pending.clear()
     // 在飛的 load() 同樣要落地:await client.load() 的呼叫端(開始聆聽/跟讀/校準)

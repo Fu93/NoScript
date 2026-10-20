@@ -15,7 +15,7 @@ export function overlayStateOf(i: { clickThrough: boolean; following: boolean; s
 }
 
 export const OVERLAY_STATE_TEXT: Record<Exclude<OverlayState, 'clickThrough'>, string> = {
-  following: '跟讀中:麥克風正在聽,捲動跟著你念',
+  following: '跟讀中：麥克風正在聽，捲動跟著你念',
   playing: '播放中',
   paused: '已暫停',
   completed: '已播畢',
@@ -24,8 +24,8 @@ export const OVERLAY_STATE_TEXT: Record<Exclude<OverlayState, 'clickThrough'>, s
 
 /** 播放鈕(toggle)的文字與說明:倒數中 → 取消倒數;播放中 → 暫停;播畢 → 重播;其餘 → 播放 */
 export function playButtonText(i: { countdown: boolean; playing: boolean; finished: boolean; key: string }): { label: string; title: string } {
-  if (i.countdown) return { label: '取消倒數', title: `取消倒數(${i.key})` }
-  if (i.playing) return { label: '暫停', title: `暫停(${i.key};浮層有焦點時可用空白鍵)` }
-  if (i.finished) return { label: '重播', title: `播放(從頭重播;${i.key})` }
-  return { label: '播放', title: `播放(${i.key};浮層有焦點時可用空白鍵)` }
+  if (i.countdown) return { label: '取消倒數', title: `取消倒數（${i.key}）` }
+  if (i.playing) return { label: '暫停', title: `暫停（${i.key}；浮層有焦點時可用空白鍵）` }
+  if (i.finished) return { label: '重播', title: `播放（從頭重播；${i.key}）` }
+  return { label: '播放', title: `播放（${i.key}；浮層有焦點時可用空白鍵）` }
 }

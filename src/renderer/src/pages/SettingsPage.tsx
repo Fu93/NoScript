@@ -75,8 +75,8 @@ const HOTKEY_LABELS: Record<string, string> = {
 function wipeFailureSentence(failed: Array<{ id: LocalDataItemId; detail: string }>): string {
   const parts = failed.map((f) => `${localDataLabel(f.id)}(${f.detail})`)
   return (
-    `${parts.join('、')} 刪不掉,可能還留在這台電腦上。` +
-    '檔案被別的程式鎖住時會這樣 —— 請關閉 App 後再按一次,或用上面的「開啟記錄資料夾」' +
+    `${parts.join('、')} 刪不掉，可能還留在這台電腦上。` +
+    '檔案被別的程式鎖住時會這樣 —— 請關閉 App 後再按一次，或用上面的「開啟記錄資料夾」' +
     '往上層找到 App 的資料夾手動刪除。'
   )
 }
@@ -137,7 +137,7 @@ function KeyStatus({ loading, note }: { loading: boolean; note: string | null })
   if (loading) {
     return (
       <div data-key-status="loading" className="mt-1.5 text-[11px] text-ink-400">
-        正在讀取已儲存的金鑰…(載入完成前先不開放編輯,避免空值把已存的金鑰蓋掉)
+        正在讀取已儲存的金鑰…（載入完成前先不開放編輯，避免空值把已存的金鑰蓋掉）
       </div>
     )
   }
@@ -560,7 +560,7 @@ export default function SettingsPage({
   useEffect(() => {
     if (secureKeysLoaded) return
     const t = setTimeout(() => {
-      setSecureKeysNote('讀不到已儲存的金鑰(安全儲存沒有回應)—— 直接輸入新的即可,會以你輸入的為準。')
+      setSecureKeysNote('讀不到已儲存的金鑰（安全儲存沒有回應）—— 直接輸入新的即可，會以你輸入的為準。')
       setSecureKeysLoaded(true)
     }, 4000)
     return () => clearTimeout(t)
@@ -720,7 +720,7 @@ export default function SettingsPage({
       // 複製失敗仍然要說人話:clipboard 在某些環境不可用,而使用者
       // 此刻正要回報問題 —— 讓他自己開記錄資料夾是可行的退路。
       reportError('複製診斷報告失敗', err, { event: 'diagnostics_report_failed' })
-      toast.info('可以改用「開啟記錄資料夾」,把 main.log 附在回報裡。')
+      toast.info('可以改用「開啟記錄資料夾」，把 main.log 附在回報裡。')
     }
   }
 
@@ -751,10 +751,10 @@ export default function SettingsPage({
         reportError('複製診斷報告到剪貼簿失敗', err, { event: 'clipboard_failed', quiet: true })
       }
       await window.api.openExternal(buildIssueUrl(report))
-      toast.success('已開啟回報頁面;完整診斷報告也複製到剪貼簿了 —— 貼在指示的那一行下面即可。')
+      toast.success('已開啟回報頁面；完整診斷報告也複製到剪貼簿了 —— 貼在指示的那一行下面即可。')
     } catch (err) {
       reportError('開啟問題回報頁面失敗', err, { event: 'issue_report_failed' })
-      toast.info('可以改用「複製診斷報告」,自己開 GitHub issue 貼上。')
+      toast.info('可以改用「複製診斷報告」，自己開 GitHub issue 貼上。')
     }
   }
 
@@ -791,21 +791,21 @@ export default function SettingsPage({
     }
     const held = counts
       ? `這台電腦目前有 ${counts.scripts} 份講稿。`
-      : '目前讀不到筆數(資料庫可能有問題),但有的話一樣會被刪掉。'
+      : '目前讀不到筆數（資料庫可能有問題），但有的話一樣會被刪掉。'
 
     const first = await confirmDialog({
       title: '刪除所有本機資料',
       body: [
         held,
         '',
-        '會永久刪除:',
+        '會永久刪除：',
         ...LOCAL_DATA_ITEMS.map((i) => `・${i.label} —— ${i.consequence}`),
         '',
-        '不會被刪除:你已經匯出的備份檔,以及存到硬碟的錄影檔。',
-        '刪除之後無法復原,App 會立刻重新啟動。',
-        '不確定的話,先按上面的「匯出備份」存一份。'
+        '不會被刪除：你已經匯出的備份檔，以及存到硬碟的錄影檔。',
+        '刪除之後無法復原，App 會立刻重新啟動。',
+        '不確定的話，先按上面的「匯出備份」存一份。'
       ].join('\n'),
-      confirmLabel: '我了解,繼續',
+      confirmLabel: '我了解，繼續',
       cancelLabel: '取消',
       variant: 'danger'
     })
@@ -814,9 +814,9 @@ export default function SettingsPage({
     const second = await confirmDialog({
       title: '最後一次確認',
       body: [
-        '真的要刪除這台電腦上的全部資料嗎?',
+        '真的要刪除這台電腦上的全部資料嗎？',
         '',
-        '按下去就沒有回頭路了 —— 講稿、校準結果與設定都不會回來,',
+        '按下去就沒有回頭路了 —— 講稿、校準結果與設定都不會回來，',
         'App 接下來會自己重新啟動。'
       ].join('\n'),
       confirmLabel: '永久刪除',
@@ -852,7 +852,7 @@ export default function SettingsPage({
       // 走到這裡 = main 沒能把結果回報(IPC 斷了、main 掛了)。訊息必須說清楚
       // 現況:renderer 那一側**已經**清掉了,所以這不是「什麼都沒發生」。
       reportError('刪除本機資料失敗', err, { event: 'local_data_wipe_failed' })
-      toast.info('瀏覽器儲存裡的資料已經清掉了,但 App 檔案可能還在。請重開 App 後再試一次。')
+      toast.info('瀏覽器儲存裡的資料已經清掉了，但 App 檔案可能還在。請重開 App 後再試一次。')
     } finally {
       setWiping(false)
     }
@@ -1095,13 +1095,13 @@ export default function SettingsPage({
           />
           <div className="mt-1.5 text-[11px] text-ink-400">
             {settings.personal.profile
-              ? `逐句/逐詞以你的個人語速 ${settings.personal.profile.charsPerMin} 字/分為基準推進（倍率 1×＝你自己的語速）;重點要點自動切出 Markdown 大綱或段落,手動(← →)翻頁。`
-              : '逐句/逐詞以 120 WPM 為基準推進（完成個人化校準後改以你的語速為基準）;重點要點自動切出 Markdown 大綱或段落,手動(← →)翻頁。'}
+              ? `逐句/逐詞以你的個人語速 ${settings.personal.profile.charsPerMin} 字/分為基準推進（倍率 1×＝你自己的語速）；重點要點自動切出 Markdown 大綱或段落，手動（← →）翻頁。`
+              : '逐句/逐詞以 120 WPM 為基準推進（完成個人化校準後改以你的語速為基準）；重點要點自動切出 Markdown 大綱或段落，手動（← →）翻頁。'}
           </div>
           {/* 密度建議:出現在「做決定的地方」——使用者正在看這四顆模式鈕。 */}
           {densityAdvice && (
             <div className="mt-1.5 text-[11px] text-ink-400" data-density-advice="1">
-              建議:{DENSITY_MODE_LABEL[densityAdvice.mode]}模式 — {densityAdvice.reason}
+              建議：{DENSITY_MODE_LABEL[densityAdvice.mode]}模式 — {densityAdvice.reason}
             </div>
           )}
         </div>
@@ -1123,7 +1123,7 @@ export default function SettingsPage({
               所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
               順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
           <div className="mt-1.5 text-[11px] text-ink-400">
-            收合成藥丸時的尺寸:{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（不會再更大或更小）;
+            收合成藥丸時的尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（不會再更大或更小）；
             只縮放膠囊本體，字級與 28px 的按鈕（觸控目標）不變。
             「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
           </div>
@@ -1158,7 +1158,7 @@ export default function SettingsPage({
               填入你螢幕銘牌/規格上的對角線英寸（例如 15.6、24、27）。程式用原生解析度 {Math.round(window.screen.width * window.devicePixelRatio)}×{Math.round(window.screen.height * window.devicePixelRatio)}（縮放 {window.devicePixelRatio}）算出實體 dpi，視線偏角會改用它。
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input aria-label="螢幕對角線,單位英寸" type="number" min={5} max={100} step={0.1} className="input w-24" value={diagInch} onChange={(e) => setDiagInch(e.target.value)} />
+              <input aria-label="螢幕對角線，單位英寸" type="number" min={5} max={100} step={0.1} className="input w-24" value={diagInch} onChange={(e) => setDiagInch(e.target.value)} />
               <span>英寸</span>
               <button
                 className="btn-outline text-xs"
@@ -1219,7 +1219,7 @@ export default function SettingsPage({
           max={MAX_PACE_CPM}
           step={PACE_STEP_CPM}
           unit=" 字/分"
-          hint={`只在「連續捲動」有效;每格 ${PACE_STEP_CPM} 字/分;240 字/分 ≈ 一般朗讀速度。逐句短語 / 逐詞高亮看的是「語速倍率」,重點要點靠 ← → 翻頁;貼鏡模式也是逐句推進,所以那時這一欄同樣不作用。`}
+          hint={`只在「連續捲動」有效；每格 ${PACE_STEP_CPM} 字/分；240 字/分 ≈ 一般朗讀速度。逐句短語 / 逐詞高亮看的是「語速倍率」，重點要點靠 ← → 翻頁；貼鏡模式也是逐句推進，所以那時這一欄同樣不作用。`}
           band={{ upto: READABLE_PACE_CPM, label: `實證可讀帶 ≤ ${READABLE_PACE_CPM}` }}
           marker={
             measuredCpm !== null && measuredCpm !== o.paceCpm
@@ -1257,7 +1257,7 @@ export default function SettingsPage({
             onChange={(v) => patchO({ lineHeight: Math.round(v * 10) / 10 })}
           />
           <Slider
-            label="欄寬(每行最多幾個字)"
+            label="欄寬（每行最多幾個字）"
             value={o.columnChars || COLUMN_CHARS_MAX + 1}
             min={COLUMN_CHARS_MIN}
             max={COLUMN_CHARS_MAX + 1}
@@ -1266,13 +1266,13 @@ export default function SettingsPage({
             onChange={(v) => patchO({ columnChars: v > COLUMN_CHARS_MAX ? 0 : clampColumnChars(v) })}
           />
           <div className="text-[11px] text-ink-400" data-settings="chars-per-line">
-            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字(估計,依浮層寬度與字級換算)。
-            欄寬只作用在「連續捲動」;窄一點可以減少視線左右掃動,英文資料常建議每行 5–8 個詞,中文沒有現成的標準,請自己試。
+            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字（估計，依浮層寬度與字級換算）。
+            欄寬只作用在「連續捲動」；窄一點可以減少視線左右掃動，英文資料常建議每行 5–8 個詞，中文沒有現成的標準，請自己試。
           </div>
-          <Switch label="閱讀線" hint="只在「連續捲動」顯示一條細線,幫你定位正在唸的那一行;其他三個模式的焦點本來就在畫面中央" checked={o.guideLine} onChange={(v) => patchO({ guideLine: v })} />
+          <Switch label="閱讀線" hint="只在「連續捲動」顯示一條細線，幫你定位正在唸的那一行；其他三個模式的焦點本來就在畫面中央" checked={o.guideLine} onChange={(v) => patchO({ guideLine: v })} />
           {o.guideLine && (
             <>
-              <Slider label="閱讀線位置(距文字區頂端)" value={o.guideLinePos} min={0.15} max={0.6} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patchO({ guideLinePos: clampGuidePos(v) })} />
+              <Slider label="閱讀線位置（距文字區頂端）" value={o.guideLinePos} min={0.15} max={0.6} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patchO({ guideLinePos: clampGuidePos(v) })} />
               <Slider label="閱讀線粗細" value={o.guideLineWidth} min={1} max={6} step={1} format={(v) => `${v}px`} onChange={(v) => patchO({ guideLineWidth: clampGuideWidth(v) })} />
             </>
           )}
@@ -1286,7 +1286,7 @@ export default function SettingsPage({
             onChange={(v) => patchO({ playCountdown: clampPlayCountdown(v) })}
           />
           <div className="text-[11px] text-ink-400">
-            在浮層按「播放」(從頭開始時)先倒數再開始;暫停後繼續不倒數。錄影前的 3-2-1 剛數完就不會再數一次。
+            在浮層按「播放」（從頭開始時）先倒數再開始；暫停後繼續不倒數。錄影前的 3-2-1 剛數完就不會再數一次。
           </div>
         </div>
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
@@ -1303,26 +1303,26 @@ export default function SettingsPage({
               onChange={async (v) => {
                 if (v) {
                   const ok = await confirmDialog({
-                    title: '開啟 Beta 實驗功能?',
+                    title: '開啟 Beta 實驗功能？',
                     body:
-                      '這會呼叫 macOS 私有(未公開)API,把浮層排除在系統擷取之外。' +
-                      '它尚未在真的 Mac 上驗證,可能在系統更新後失效,也不保證所有錄製軟體都看不到浮層;' +
-                      '它與「螢幕擷取隱形」並存,不取代它。開啟後請務必用你的錄影/分享軟體預錄測試。' +
-                      '呼叫失敗時會自動停用並在此顯示原因,不影響其他功能。',
-                    confirmLabel: '我了解,開啟 Beta'
+                      '這會呼叫 macOS 私有（未公開）API，把浮層排除在系統擷取之外。' +
+                      '它尚未在真的 Mac 上驗證，可能在系統更新後失效，也不保證所有錄製軟體都看不到浮層；' +
+                      '它與「螢幕擷取隱形」並存，不取代它。開啟後請務必用你的錄影/分享軟體預錄測試。' +
+                      '呼叫失敗時會自動停用並在此顯示原因，不影響其他功能。',
+                    confirmLabel: '我了解，開啟 Beta'
                   })
                   if (!ok) return
                 }
                 try {
                   setMacStatus(await window.api.macCaptureSetBeta(v))
                 } catch (e) {
-                  toast.error(`Mac Beta 擷取排除設定失敗:${describeError(e)}`)
+                  toast.error(`Mac Beta 擷取排除設定失敗：${describeError(e)}`)
                 }
               }}
             />
             {macStatus && (
               <p data-mac-capture-status={macStatus.state} className="mt-1 text-xs opacity-80">
-                狀態:{describeMacCapture(macStatus)}
+                狀態：{describeMacCapture(macStatus)}
               </p>
             )}
           </div>
@@ -1352,7 +1352,7 @@ export default function SettingsPage({
           </div>
           {rendererPlatform() === 'darwin' && macStatus && macStatus.state !== 'off' && macStatus.state !== 'unsupported' && (
             <div data-mac-capture-share-note="1" className="mt-1 text-[11px] text-ink-400">
-              Beta 進階擷取排除(未實機驗證):{describeMacCapture(macStatus)}
+              Beta 進階擷取排除（未實機驗證）：{describeMacCapture(macStatus)}
             </div>
           )}
           {simShots && (
@@ -1375,7 +1375,7 @@ export default function SettingsPage({
                 </div>
               ))}
               <div className="flex items-center justify-between px-3 py-1.5">
-                <span className="text-[11px] text-ink-400">縮圖只在記憶體裡,不寫入磁碟、不上傳;關閉即丟棄。</span>
+                <span className="text-[11px] text-ink-400">縮圖只在記憶體裡，不寫入磁碟、不上傳；關閉即丟棄。</span>
                 <button className="btn-outline text-xs" onClick={() => setSimShots(null)}>關閉並刪除</button>
               </div>
               <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
@@ -1383,7 +1383,7 @@ export default function SettingsPage({
               </div>
               {simShots.length > 1 && (
                 <div className="px-3 py-1.5 text-[11px] text-ink-400">
-                  已拍下全部 {simShots.length} 個螢幕,浮層所在的螢幕排第一;請逐張確認浮層沒有出現。
+                  已拍下全部 {simShots.length} 個螢幕，浮層所在的螢幕排第一；請逐張確認浮層沒有出現。
                 </div>
               )}
             </div>
@@ -1646,7 +1646,7 @@ export default function SettingsPage({
           if (dupes.length === 0) return null
           return (
             <div className="mt-2 rounded-lg border border-warn-500/40 bg-warn-100 px-3 py-2 text-xs text-warn-600">
-              熱鍵衝突：{dupes.join('、')}。衝突時只有一顆會生效,請把其中一顆改成其他組合。
+              熱鍵衝突：{dupes.join('、')}。衝突時只有一顆會生效，請把其中一顆改成其他組合。
             </div>
           )
         })()}
@@ -1672,7 +1672,7 @@ export default function SettingsPage({
               })}
             </ul>
             <div className="mt-1 text-bad-600">
-              這些組合已被其他程式佔用（常見於常駐軟體或視窗管理器）。請把對應的下拉改成**其他**組合 —— 上面列的這幾顆已經按了不會有反應,選它們沒有用。
+              這些組合已被其他程式佔用（常見於常駐軟體或視窗管理器）。請把對應的下拉改成**其他**組合 —— 上面列的這幾顆已經按了不會有反應，選它們沒有用。
             </div>
           </div>
         )}
@@ -1684,10 +1684,10 @@ export default function SettingsPage({
             使用者照著這一句去按,得到的是「按了沒反應」,而選項就在他眼前。 */}
         <div className="mt-1.5 space-y-0.5 text-[11px] text-ink-400">
           <div>
-            語速 +/− 跟著浮層目前的模式走:連續捲動是 ±{PACE_STEP_CPM} 字/分（{MIN_PACE_CPM}–{MAX_PACE_CPM}）、逐句短語與逐詞高亮是 ±0.1×（0.5–3×）、重點要點是上一個 / 下一個重點;貼鏡模式下連續捲動改成逐句推進,按 ±0.1×。
+            語速 +/− 跟著浮層目前的模式走：連續捲動是 ±{PACE_STEP_CPM} 字/分（{MIN_PACE_CPM}–{MAX_PACE_CPM}）、逐句短語與逐詞高亮是 ±0.1×（0.5–3×）、重點要點是上一個 / 下一個重點；貼鏡模式下連續捲動改成逐句推進，按 ±0.1×。
           </div>
           <div>
-            浮層隱藏時只有「顯示 / 隱藏浮層」「隱藏浮層」仍有效;播放 / 暫停與語速 +/− 需要浮層正在顯示。滑鼠穿透不影響任何一顆。
+            浮層隱藏時只有「顯示 / 隱藏浮層」「隱藏浮層」仍有效；播放 / 暫停與語速 +/− 需要浮層正在顯示。滑鼠穿透不影響任何一顆。
           </div>
         </div>
       </Section>
@@ -1719,7 +1719,7 @@ export default function SettingsPage({
             className="btn-outline text-xs"
             onClick={() => {
               replayTour()
-              toast.info('新手引導已重新開始(右下角)。')
+              toast.info('新手引導已重新開始（右下角）。')
             }}
           >
             重播新手引導
@@ -1731,7 +1731,7 @@ export default function SettingsPage({
             data-effect-id="copy-diagnostics"
             className="btn-outline text-xs"
             onClick={() => void copyDiagnostics()}
-            title="把版本、平台、設定摘要與最近的錯誤碼複製成一段文字,貼到回報問題的地方"
+            title="把版本、平台、設定摘要與最近的錯誤碼複製成一段文字，貼到回報問題的地方"
           >
             複製診斷報告
           </button>
@@ -1739,7 +1739,7 @@ export default function SettingsPage({
             data-effect-id="report-issue"
             className="btn-outline text-xs"
             onClick={() => void reportIssue()}
-            title="開啟一個預填好的問題回報頁面(版本、平台、錯誤碼),完整診斷報告會一起複製到剪貼簿"
+            title="開啟一個預填好的問題回報頁面（版本、平台、錯誤碼），完整診斷報告會一起複製到剪貼簿"
           >
             回報問題
           </button>
@@ -1748,7 +1748,7 @@ export default function SettingsPage({
           main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。
           <span className="mt-0.5 block text-ink-500">
             診斷報告只含版本、平台、設定旗標與錯誤碼 —— <strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。
-            這是刻意的:報告唯一的傳遞方式是貼到公開的問題回報裡,寫進去的東西必須假設它會離開這台電腦。
+            這是刻意的：報告唯一的傳遞方式是貼到公開的問題回報裡，寫進去的東西必須假設它會離開這台電腦。
           </span>
         </div>
         {/*
@@ -1771,7 +1771,7 @@ export default function SettingsPage({
           <div className="text-xs font-semibold text-ink-300">刪除所有本機資料</div>
           <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
             把這台電腦上的講稿、校準結果、設定與 API 金鑰全部刪除。
-            資料只存在這台電腦上,所以刪掉之後沒有地方可以救回來 —— 需要留的話,請先用上面的「匯出備份」存一份。
+            資料只存在這台電腦上，所以刪掉之後沒有地方可以救回來 —— 需要留的話，請先用上面的「匯出備份」存一份。
             <span className="mt-0.5 block text-ink-500">
               刪完 App 會自動重新啟動。已經匯出的備份檔、你存到硬碟的錄影檔不受影響。
             </span>

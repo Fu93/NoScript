@@ -243,8 +243,8 @@ export async function saveVideoRecording(defaultName: string): Promise<VideoReco
       defaultId: 0,
       cancelId: 1,
       title: '這段錄影要保留嗎？',
-      message: '你取消了另存,這段錄影還沒有寫進任何地方。',
-      detail: '選「存到預設資料夾」會把它放到「影片/ScriptZen」;選「放棄」才會真的刪掉。'
+      message: '你取消了另存，這段錄影還沒有寫進任何地方。',
+      detail: '選「存到預設資料夾」會把它放到「影片/ScriptZen」；選「放棄」才會真的刪掉。'
     }
     const pick = win ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box)
     if (pick.response === 0) {
@@ -257,7 +257,7 @@ export async function saveVideoRecording(defaultName: string): Promise<VideoReco
         // 保留失敗:檔還在暫存區,啟動時還找得回來 —— 說清楚而不是刪掉
         lastFinished = tempPath
         const msg = err instanceof Error ? err.message : String(err)
-        logMain('ERROR', `錄影存到預設資料夾失敗:${msg}`)
+        logMain('ERROR', `錄影存到預設資料夾失敗：${msg}`)
         return { ok: false, error: msg }
       }
     }
@@ -336,7 +336,7 @@ export async function resolveOrphanRecordings(
     return { ok: true, moved }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    logMain('ERROR', `未完成錄影存回失敗:${msg}`)
+    logMain('ERROR', `未完成錄影存回失敗：${msg}`)
     return { ok: false, error: msg }
   }
 }

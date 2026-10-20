@@ -92,7 +92,7 @@ function SidebarHotkeyHint({
           ? toggleBroken
             ? `${toggleKey.replaceAll('Control', 'Ctrl')} 註冊失敗 —— 按了沒反應`
             : `${toggleKey.replaceAll('Control', 'Ctrl')} 顯示 / 隱藏浮層`
-          : '熱鍵未設定:到設定頁設定'}
+          : '熱鍵未設定：到設定頁設定'}
       </div>
       {playKey && (
         <div className="text-ink-500">
@@ -126,7 +126,7 @@ function SidebarHotkeyHint({
           data-effect-scope="update"
           className="w-full cursor-pointer rounded-md border border-ok-500/40 bg-ok-100 px-2 py-1 text-left text-[10px] text-ok-600 transition-colors hover:bg-ok-500/15"
           onClick={() => void window.api.relaunchApp()}
-          title={`已下載更新 v${info.version},重新啟動後安裝(你在橫幅上按過「稍後」)`}
+          title={`已下載更新 v${info.version}，重新啟動後安裝（你在橫幅上按過「稍後」）`}
         >
           已下載更新 v{info.version} —— 重新啟動以安裝
         </button>
@@ -173,7 +173,7 @@ function UpdateBanner(): JSX.Element | null {
       data-effect-scope="update"
       className="flex items-center gap-3 border-b border-ok-500/30 bg-ok-100 px-5 py-2.5 text-sm text-ok-600"
     >
-      <span className="flex-1">已下載更新 v{info.version},重新啟動後安裝。</span>
+      <span className="flex-1">已下載更新 v{info.version}，重新啟動後安裝。</span>
       <button
         data-effect-id="update-banner"
         className="btn-primary text-xs"

@@ -95,7 +95,7 @@ export function BackupSection(): JSX.Element {
             `備份裡有 ${backup.counts.scripts} 份講稿。`,
             `這台電腦目前有 ${existing.scripts} 份講稿。`,
             '',
-            '還原是「取代」不是「合併」：還原完之後,這台電腦上不在備份裡的內容會全部消失。',
+            '還原是「取代」不是「合併」：還原完之後，這台電腦上不在備份裡的內容會全部消失。',
             '',
             `備份時間：${new Date(backup.exportedAt).toLocaleString('zh-TW')}`,
             '不確定的話先按上面「匯出備份」存一份現在的。'
@@ -113,7 +113,7 @@ export function BackupSection(): JSX.Element {
 
       if (total === 0) {
         // 靜悄悄地還原 0 筆資料,看起來跟成功一樣。使用者會以為資料回來了。
-        toast.info('提醒：這份備份裡沒有任何資料,可能是匯出當下就是空的。')
+        toast.info('提醒：這份備份裡沒有任何資料，可能是匯出當下就是空的。')
       }
     } catch (err) {
       // 還原失敗是最嚴重的一條:使用者已經是「拿著備份準備重灌」的狀態,
@@ -149,13 +149,13 @@ export function BackupSection(): JSX.Element {
             這台電腦目前有 {counts.scripts} 份講稿。
           </div>
         )}
-        <div>           備份是一個 JSON 檔,包含全部講稿,以及個人化校準與浮層設定。
+        <div>           備份是一個 JSON 檔，包含全部講稿，以及個人化校準與浮層設定。
           <span className="mt-0.5 block text-warn-600">
             <AlertTriangle size={10} className="mr-1 inline align-[-1px] text-warn-500" />
-            API Key 不會寫進備份。備份可以安心寄給自己或放進雲端,金鑰不會跟著走。
+            API Key 不會寫進備份。備份可以安心寄給自己或放進雲端，金鑰不會跟著走。
           </span>
         </div>
-        <div>還原是「取代」而不是「合併」,按下去之前會先問你。</div>
+        <div>還原是「取代」而不是「合併」，按下去之前會先問你。</div>
       </div>
     </div>
   )

@@ -64,7 +64,7 @@ export async function applyMacPrivateCapture(win: BrowserWindow | null, enabled:
     }
     return await ctl().apply(targetOf(win), enabled)
   } catch (e) {
-    logMain('WARN', `[macCapture] host 例外:${e instanceof Error ? e.message : String(e)}`)
+    logMain('WARN', `[macCapture] host 例外：${e instanceof Error ? e.message : String(e)}`)
     return { state: 'failed', reason: 'exception', detail: e instanceof Error ? e.message : String(e) }
   }
 }

@@ -140,11 +140,11 @@ export function normalizeCloudEndpointUrl(raw: unknown, suffix: string): Outboun
 
 /** 對應 OutboundDenyReason 的人話。放在這裡是為了讓每個拒絕理由都有解釋。 */
 export const OUTBOUND_DENY_MESSAGE: Record<OutboundDenyReason, string> = {
-  'invalid-url': 'API 位址格式不正確,請填完整的網址(例如 https://api.example.com/v1)',
+  'invalid-url': 'API 位址格式不正確，請填完整的網址（例如 https://api.example.com/v1）',
   scheme: '只支援 http:// 與 https:// 的 API 位址',
-  'insecure-scheme': '公網位址必須使用 https://(只有本機與區網位址可以用 http://),否則 API Key 與錄音會以明文傳送',
-  credentials: 'API 位址裡不可以包含帳號密碼,請把驗證放在 API Key 欄位',
-  'blocked-host': '這個位址看起來是雲端 metadata 或保留網段,不能當作 API 位址'
+  'insecure-scheme': '公網位址必須使用 https://（只有本機與區網位址可以用 http://），否則 API Key 與錄音會以明文傳送',
+  credentials: 'API 位址裡不可以包含帳號密碼，請把驗證放在 API Key 欄位',
+  'blocked-host': '這個位址看起來是雲端 metadata 或保留網段，不能當作 API 位址'
 }
 
 /** 把拒絕結果轉成使用者看得懂的訊息。呼叫端只需要這一個函式。 */

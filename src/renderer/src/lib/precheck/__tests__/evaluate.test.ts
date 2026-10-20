@@ -123,7 +123,7 @@ describe('錄影前自檢:每一項的每個狀態', () => {
     const r = evaluatePrecheck({ ...GOOD, mic: 'denied', clickThrough: true })
     expect(overallOf(r)).toBe('fail')
     const t = formatPrecheckReport(r, new Date('2026-10-18T10:00:00Z'), '0.2.0')
-    expect(t).toMatch(/結論:有失敗項目/)
+    expect(t).toMatch(/結論：有失敗項目/)
     expect(t).toMatch(/\[失敗\] 麥克風/)
     expect(t).toMatch(/\[警告\] 滑鼠穿透/)
     expect(t).toMatch(/→ 到系統/)

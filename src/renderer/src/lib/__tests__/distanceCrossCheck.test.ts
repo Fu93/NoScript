@@ -69,7 +69,7 @@ describe('plainConfidence', () => {
   it('用人話描述差距與信心', () => {
     const rt = (name: 'ipd' | 'outerEye' | 'eyeMouth', mm: number) => ({ name, label: name, realMm: mm, px: px(mm, 60) })
     const hi = crossCheckMulti({ focalPx: f, routes: [rt('ipd', 63), rt('outerEye', 90), rt('eyeMouth', 67)] })!
-    expect(plainConfidence(hi)).toBe('三種方法相差 0%,可信')
+    expect(plainConfidence(hi)).toBe('三種方法相差 0%，可信')
     const lo = crossCheckMulti({ focalPx: f, routes: [rt('ipd', 63), { ...rt('outerEye', 90), realMm: 130 }] })!
     expect(plainConfidence(lo)).toContain('重新量測')
   })

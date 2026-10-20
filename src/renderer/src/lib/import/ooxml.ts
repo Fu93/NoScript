@@ -59,12 +59,12 @@ export function safeUnzip(data: Uint8Array, wanted: (name: string) => boolean): 
   try {
     out = unzipSync(data, { filter })
   } catch (e) {
-    if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常(解壓後大得不合理),已拒絕匯入。')
-    throw new ImportError('corrupt', `無法讀取檔案內容(可能已損毀或不是正確的格式):${(e as Error).message}`)
+    if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常（解壓後大得不合理），已拒絕匯入。')
+    throw new ImportError('corrupt', `無法讀取檔案內容（可能已損毀或不是正確的格式）：${(e as Error).message}`)
   }
-  if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常(解壓後大得不合理),已拒絕匯入。')
+  if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常（解壓後大得不合理），已拒絕匯入。')
   for (const [k, v] of Object.entries(out)) {
-    if (v.length > MAX_ZIP_ENTRY_BYTES) throw new ImportError('zip-bomb', `內部項目 ${k} 解壓後過大,已拒絕匯入。`)
+    if (v.length > MAX_ZIP_ENTRY_BYTES) throw new ImportError('zip-bomb', `內部項目 ${k} 解壓後過大，已拒絕匯入。`)
   }
   return out
 }
@@ -87,7 +87,7 @@ function paragraphText(p: string, tag: 't', ns: 'w' | 'a'): string {
 export function docxToText(data: Uint8Array): string {
   const files = safeUnzip(data, (n) => n === 'word/document.xml')
   const doc = files['word/document.xml']
-  if (!doc) throw new ImportError('corrupt', '這不是有效的 .docx(找不到 word/document.xml)。')
+  if (!doc) throw new ImportError('corrupt', '這不是有效的 .docx（找不到 word/document.xml）。')
   const xml = td.decode(doc)
   const paras = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []
   const lines: string[] = []
@@ -118,7 +118,7 @@ export function pptxToText(data: Uint8Array): PptxResult {
   const slideNames = Object.keys(files)
     .filter((n) => n.startsWith('ppt/slides/'))
     .sort((a, b) => num(a) - num(b))
-  if (slideNames.length === 0) throw new ImportError('corrupt', '這不是有效的 .pptx(找不到任何投影片)。')
+  if (slideNames.length === 0) throw new ImportError('corrupt', '這不是有效的 .pptx（找不到任何投影片）。')
   const paraLines = (xml: string, dropPlaceholders: boolean): string[] => {
     let x = xml.replace(/<a:fld\b[\s\S]*?<\/a:fld>/g, '') // 頁碼/日期欄位
     if (dropPlaceholders) x = x.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<p:ph\s+type="(?:sldNum|hdr|ftr|dt|sldImg)"[\s\S]*?<\/p:sp>/g, '')

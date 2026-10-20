@@ -312,7 +312,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const [noFaceHint, setNoFaceHint] = useState(false)
   const startCamera = useCallback(async (): Promise<void> => {
     // 嘗試要有痕跡:「他按了但相機沒開起來」與「他從沒按過」在報告裡必須不同。
-    reportEvent('calibration_started', { message: '眼距校準:開啟攝影機偵測', fields: { step: 'camera' } })
+    reportEvent('calibration_started', { message: '眼距校準：開啟攝影機偵測', fields: { step: 'camera' } })
     clearTimerRef(firstFrameTimerRef)
     setCameraError(null)
     setPoseOffAxis(false)
@@ -371,13 +371,13 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
         const v = videoRef.current
         if (v && isCameraDeliveringFrames(v)) return // 影來了,只是慢
         stopCamera()
-        setCameraError('攝影機開啟了,但完全沒有畫面。可能被其他程式占用。')
+        setCameraError('攝影機開啟了，但完全沒有畫面。可能被其他程式占用。')
         // 這一類失敗抓不到 Error 物件(getUserMedia 是成功的,只是不送影),
         // 所以不套錯誤碼。碼表的分類是「我們知道這是哪一種失敗」,而這裡只
         // 知道「沒有畫面」—— 塞進相機族的任一個都是把猜測寫成權威。
         // step/reason 進 fields、人話進 message(純文字報告只印 message)。
         reportEvent('calibration_failed', {
-          message: '眼距校準失敗: 攝影機開啟了,但完全沒有畫面',
+          message: '眼距校準失敗：攝影機開啟了，但完全沒有畫面',
           fields: { step: 'camera', reason: 'no-frame' }
         })
       }, CAMERA_FIRST_FRAME_TIMEOUT_MS)
@@ -815,7 +815,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     // (原本只在「本地模型需要載入」分支才置位,雲端/已載入路徑整段 await 期間可再按)
     const attempt = ++readingAttemptRef.current
     setTranscribing(true)
-    reportEvent('calibration_started', { message: '語速量測:開始朗讀', fields: { step: 'reading' } })
+    reportEvent('calibration_started', { message: '語速量測：開始朗讀', fields: { step: 'reading' } })
     try {
       // 先探測麥克風,再碰模型:沒有麥克風/權限被拒的人原本要等 ~145MB 模型下載完才被告知
       // (旅程體驗 2026-10-18)。探測的 stream 立刻放掉,真正錄音在模型就緒後才開。
@@ -1036,7 +1036,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       reportError('個人化設定儲存失敗', err, { event: 'calibration_failed', fields: { step: 'save' } })
       return
     }
-    reportEvent('calibration_succeeded', { message: '校準完成,已套用個人化設定', fields: { step: 'apply' } })
+    reportEvent('calibration_succeeded', { message: '校準完成，已套用個人化設定', fields: { step: 'apply' } })
     onDone()
   }
 
@@ -1044,19 +1044,19 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   const summaryRows: SummaryRow[] = [
     {
       key: 'distance',
-      label: '視距(臉到螢幕)',
+      label: '視距（臉到螢幕）',
       value: `${baseDistance.toFixed(0)} cm`,
       tag: manualDistance != null ? '手動' : effectiveDistance != null || confirmedDistanceRef.current != null ? '量測' : '預設',
-      note: crossCheck && manualDistance == null ? plainConfidence(crossCheck) + `(來源:${distTag})` : `來源:${distTag}`,
+      note: crossCheck && manualDistance == null ? plainConfidence(crossCheck) + `（來源：${distTag}）` : `來源：${distTag}`,
       onRedo: () => goToStep(0),
       redoLabel: '重新量測 / 手動修改'
     },
     {
       key: 'ipd',
-      label: '瞳距(IPD)',
+      label: '瞳距（IPD）',
       value: `${ipdMm.toFixed(0)} mm`,
       tag: ipdSource === 'measured' ? '量測' : ipdSource === 'manual' ? '手動' : '預設',
-      note: ipdSource === 'measured' ? `虹膜尺度估計${ipdErrorMm != null ? `,誤差約 ±${ipdErrorMm.toFixed(1)} mm` : ''}` : ipdSource === 'manual' ? '你手動輸入' : '成人平均值,尚未量測',
+      note: ipdSource === 'measured' ? `虹膜尺度估計${ipdErrorMm != null ? `，誤差約 ±${ipdErrorMm.toFixed(1)} mm` : ''}` : ipdSource === 'manual' ? '你手動輸入' : '成人平均值，尚未量測',
       onRedo: () => goToStep(0),
       redoLabel: '重新量測 / 手動修改'
     },
@@ -1065,7 +1065,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       label: '語速',
       value: paceText(appliedPace),
       tag: cpmSource === 'measured' ? '量測' : cpmSource === 'previous' ? '沿用' : '預設',
-      note: cpmSource === 'assumed' ? '沒有量到語速,暫用程式預設值' : undefined,
+      note: cpmSource === 'assumed' ? '沒有量到語速，暫用程式預設值' : undefined,
       onRedo: () => goToStep(1)
     },
     {
@@ -1073,16 +1073,16 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       label: '螢幕實體尺寸',
       value: screenSummary?.text ?? '讀取中…',
       tag: screenSummary?.tag ?? '預設',
-      note: screenSummary && !screenSummary.ok ? '讀不到螢幕尺寸,視線偏角以 96 dpi 假設估算' : undefined,
+      note: screenSummary && !screenSummary.ok ? '讀不到螢幕尺寸，視線偏角以 96 dpi 假設估算' : undefined,
       onRedo: () => setFinalPhase(0),
       redoLabel: '修改'
     },
     {
       key: 'gaze',
-      label: '凝視錨點(貼鏡)',
+      label: '凝視錨點（貼鏡）',
       value: gazeSummary?.text ?? '讀取中…',
       tag: gazeSummary?.calibrated ? '手動' : '預設',
-      note: gazeSummary?.calibrated ? '依你鎖定的浮層位置' : '尚未校正,可之後在設定補做',
+      note: gazeSummary?.calibrated ? '依你鎖定的浮層位置' : '尚未校正，可之後在設定補做',
       onRedo: () => setFinalPhase(1),
       redoLabel: gazeSummary?.calibrated ? '重新校正' : '去校正'
     }
@@ -1118,7 +1118,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           <div className="flex items-center gap-3">
             <input
               type="number"
-              aria-label="瞳距(IPD),單位毫米"
+              aria-label="瞳距（IPD），單位毫米"
               min={MIN_IPD_MM}
               max={MAX_IPD_MM}
               value={ipdDraft ?? String(ipdMm)}
@@ -1255,7 +1255,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               data-testid="no-face-hint"
               className="rounded-lg border border-warn-600/40 px-3 py-2 text-xs text-warn-600"
             >
-              還是沒偵測到人臉。請正對鏡頭、讓臉部有足夠的光線(避免背光、不要只開螢幕光)。
+              還是沒偵測到人臉。請正對鏡頭、讓臉部有足夠的光線（避免背光、不要只開螢幕光）。
               不想等的話，可以直接在下方「手動輸入距離」。
             </div>
           )}
@@ -1298,11 +1298,11 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             </div>
             {cameraOn && crossCheck && manualDistance == null && (
               <div className="mb-2 text-[11px] text-ink-400" data-testid="distance-crosscheck">
-                多路徑交叉驗證(信心:{CONFIDENCE_LABEL[crossCheck.confidence]}):
+                多路徑交叉驗證(信心：{CONFIDENCE_LABEL[crossCheck.confidence]}):
                 {crossCheck.routes.map((r) => ` ${r.label} → ${r.cm.toFixed(0)} cm`).join('；')}。
-                綜合約 {crossCheck.meanCm.toFixed(0)} ± {crossCheck.errCm.toFixed(0)} cm(估計)。
+                綜合約 {crossCheck.meanCm.toFixed(0)} ± {crossCheck.errCm.toFixed(0)} cm（估計）。
                 視角 {hfovRef.current.toFixed(0)}°【{hfovSource === 'track' ? '相機回報' : '假設'}】
-                {hfovSource === 'assumed' ? '——視角錯誤會讓各路徑同比例偏移,交叉驗證抓不到。' : '。'}
+                {hfovSource === 'assumed' ? '——視角錯誤會讓各路徑同比例偏移，交叉驗證抓不到。' : '。'}
                 {crossCheck.advice && <span className="text-warn" data-testid="distance-crosscheck-advice"> {crossCheck.advice}</span>}
               </div>
             )}
@@ -1318,7 +1318,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             </div>
             <div className="flex items-center gap-2">
               <input
-                aria-label="觀看距離(手動輸入會覆蓋相機量測),單位公分" type="number"
+                aria-label="觀看距離（手動輸入會覆蓋相機量測），單位公分" type="number"
                 min={MIN_VIEWING_DISTANCE_CM}
                 max={MAX_VIEWING_DISTANCE_CM}
                 placeholder="例如 60"
@@ -1536,7 +1536,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               crossCheck && manualDistance == null
                 ? [
                     ...crossCheck.routes.map((r) => `${r.label} → ${r.cm.toFixed(0)} cm`),
-                    `綜合 ${crossCheck.meanCm.toFixed(0)} ± ${crossCheck.errCm.toFixed(0)} cm(估計);視角 ${hfovRef.current.toFixed(0)}°【${hfovSource === 'track' ? '相機回報' : '假設'}】`
+                    `綜合 ${crossCheck.meanCm.toFixed(0)} ± ${crossCheck.errCm.toFixed(0)} cm（估計）；視角 ${hfovRef.current.toFixed(0)}°【${hfovSource === 'track' ? '相機回報' : '假設'}】`
                   ]
                 : undefined
             }
@@ -1551,7 +1551,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-studio-rule px-4 py-2 text-[11px] text-studio-400">
               <span>浮層預覽</span>
               <span>視距 {baseDistance.toFixed(0)}cm</span>
-              <span title="文字高度在你眼睛處張開的角度 = 2·atan(字高 ÷ 2 ÷ 視距)。由視距與字級算出的設計值(目標約 0.9°),不是量測,也不是視線與鏡頭的夾角。">字高視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°（推導）</span>
+              <span title="文字高度在你眼睛處張開的角度 = 2·atan（字高 ÷ 2 ÷ 視距）。由視距與字級算出的設計值（目標約 0.9°），不是量測，也不是視線與鏡頭的夾角。">字高視角 {visualAngleDeg(baseDistance, baseFontSize).toFixed(2)}°（推導）</span>
               <span>{paceText(appliedPace)}</span>
             </div>
             <div className="px-5 py-4">

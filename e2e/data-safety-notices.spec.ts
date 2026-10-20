@@ -22,7 +22,7 @@ for (const [name, bytes] of [
     writeFileSync(join(dir, 'settings.json'), bytes)
     const { app, main } = await launchApp(env(dir))
     try {
-      await expect(main.locator('body')).toContainText('設定檔損毀,已改用預設設定', { timeout: 15_000 })
+      await expect(main.locator('body')).toContainText('設定檔損毀，已改用預設設定', { timeout: 15_000 })
       const backups = readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))
       expect(backups).toHaveLength(1)
       expect(readFileSync(join(dir, backups[0]!)).equals(bytes)).toBe(true)

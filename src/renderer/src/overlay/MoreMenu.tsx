@@ -101,7 +101,7 @@ export function MoreMenu({ items }: { items: MoreMenuItem[] }): JSX.Element {
       <button
         ref={triggerRef}
         type="button"
-        title="更多(字級、鏡像、貼鏡、擷取隱形、穿透…)"
+        title="更多（字級、鏡像、貼鏡、擷取隱形、穿透…）"
         aria-haspopup="menu"
         aria-expanded={open}
         data-tooltip-label="更多"

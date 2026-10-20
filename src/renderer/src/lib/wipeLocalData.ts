@@ -126,7 +126,7 @@ async function listDatabaseNames(): Promise<string[] | null> {
  * 後者會把這個檢查變成一個永遠說好的裝飾品,而它守的正是這個功能唯一不能出的錯。
  */
 export function judgeDatabaseDeleted(names: string[] | null, expected: string): string | null {
-  if (names === null) return '這個環境無法列出 IndexedDB,沒有辦法確認資料庫真的被刪掉'
+  if (names === null) return '這個環境無法列出 IndexedDB，沒有辦法確認資料庫真的被刪掉'
   return names.includes(expected) ? `資料庫「${expected}」在刪除之後仍然存在` : null
 }
 
@@ -161,7 +161,7 @@ function steps(): WipeStep[] {
       run: async () => {
         for (const k of localStorageKeys()) localStorage.removeItem(k)
         const left = localStorageKeys()
-        return left.length ? `還有 ${left.length} 個偏好鍵沒清掉(${left.slice(0, 3).join('、')})` : null
+        return left.length ? `還有 ${left.length} 個偏好鍵沒清掉（${left.slice(0, 3).join('、')}）` : null
       }
     },
     {
@@ -175,7 +175,7 @@ function steps(): WipeStep[] {
           if (!(await caches.delete(k))) refused.push(k)
         }
         const after = await caches.keys()
-        if (after.length) return `還有 ${after.length} 個快取沒清掉(${after.slice(0, 3).join('、')})`
+        if (after.length) return `還有 ${after.length} 個快取沒清掉（${after.slice(0, 3).join('、')}）`
         if (refused.length) return `快取 ${refused.slice(0, 3).join('、')} 回報刪除失敗`
         return null
       }
@@ -236,10 +236,10 @@ export function localWipeContextMessage(
 ): string {
   const parts: string[] = []
   if (outcome.removed.length > 0) {
-    parts.push(`已經刪掉的是:${outcome.removed.map((id) => localDataLabel(id)).join('、')}。`)
+    parts.push(`已經刪掉的是：${outcome.removed.map((id) => localDataLabel(id)).join('、')}。`)
   }
   if (outcome.dbReopenError) {
-    parts.push('資料庫的連線沒有接回來,現在存不了任何新內容 —— 請立刻重新啟動 App。')
+    parts.push('資料庫的連線沒有接回來，現在存不了任何新內容 —— 請立刻重新啟動 App。')
   }
   return parts.join(' ')
 }

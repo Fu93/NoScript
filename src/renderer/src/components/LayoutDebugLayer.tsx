@@ -148,8 +148,8 @@ function Picker(): JSX.Element {
 }
 
 const CSS = `
-/* 外框只改 outline,不動 background-color / box-shadow / 尺寸:
-   除錯層若改變了被觀察元素的繪製,量到的就不是原本的畫面。 */
+/* 外框只改 outline，不動 background-color / box-shadow / 尺寸：
+   除錯層若改變了被觀察元素的繪製，量到的就不是原本的畫面。 */
 html.dbg-outline * {
   outline: 1px solid rgba(110, 113, 124, 0.55) !important;
   outline-offset: -1px;
@@ -159,10 +159,10 @@ html.dbg-outline [data-dbg-clipped] { outline: 2px dashed #8a5a12 !important; ou
 html.dbg-hits [data-dbg-small] { outline: 2px solid #c0392b !important; outline-offset: 0 !important; }
 html.dbg-overflow [data-dbg-clipped] { outline: 2px dashed #8a5a12 !important; outline-offset: 0 !important; }
 
-/* 這一層也掛在浮層(攝影棚,黑底)上:紙面上讀得清楚的深墨色框到了黑底上
-   會直接消失,而黃土色更差。所以棚內換成亮一階的同一組語意色 ——
-   只換顏色,幾何、屬性名、規則完全同一份(否則兩個視窗的除錯層會給出
-   不同的答案,那正是這個檔案要避免的漂移)。 */
+/* 這一層也掛在浮層（攝影棚，黑底）上：紙面上讀得清楚的深墨色框到了黑底上
+   會直接消失，而黃土色更差。所以棚內換成亮一階的同一組語意色 ——
+   只換顏色，幾何、屬性名、規則完全同一份（否則兩個視窗的除錯層會給出
+   不同的答案，那正是這個檔案要避免的漂移）。 */
 html.studio.dbg-outline * { outline-color: rgba(255, 255, 255, 0.26) !important; }
 html.studio.dbg-outline [data-dbg-small],
 html.studio.dbg-hits [data-dbg-small] { outline-color: #e8594b !important; }
@@ -179,7 +179,7 @@ html.studio.dbg-overflow [data-dbg-clipped] { outline-color: #e0a44e !important;
   border: 1px solid rgba(18, 19, 26, 0.16); border-radius: 4px;
   padding: 2px 6px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
 }
-/* 檢視器同樣要在黑底上讀得到(見上方棚內那一組)。 */
+/* 檢視器同樣要在黑底上讀得到（見上方棚內那一組）。 */
 html.studio .dbg-picker-label {
   color: #f2f2f5; background: rgba(16, 16, 20, 0.94);
   border-color: rgba(255, 255, 255, 0.18);

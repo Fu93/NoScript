@@ -121,21 +121,21 @@ export function parseBackup(text: string): BackupFile {
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new BackupError('這不是一個 JSON 檔。請確認選到的是真詞 ScriptZen 匯出的備份檔(ScriptZen-backup-*.json;改名前的 ai-teleprompter-backup-*.json 也可以)。')
+    throw new BackupError('這不是一個 JSON 檔。請確認選到的是真詞 ScriptZen 匯出的備份檔（ScriptZen-backup-*.json；改名前的 ai-teleprompter-backup-*.json 也可以）。')
   }
-  if (!raw || typeof raw !== 'object') throw new BackupError('備份檔的內容不是一個物件,可能選錯檔案了。')
+  if (!raw || typeof raw !== 'object') throw new BackupError('備份檔的內容不是一個物件，可能選錯檔案了。')
   const b = raw as Partial<BackupFile>
   if (b.format !== BACKUP_FORMAT) {
-    throw new BackupError('這不是真詞 ScriptZen 的備份檔(缺少 format 標記)。')
+    throw new BackupError('這不是真詞 ScriptZen 的備份檔（缺少 format 標記）。')
   }
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) {
     throw new BackupError(
-      `備份檔的版本是 ${String(b.version)},比這個 App 能讀的 ${BACKUP_VERSION} 新。請先更新 App 再還原。`
+      `備份檔的版本是 ${String(b.version)}，比這個 App 能讀的 ${BACKUP_VERSION} 新。請先更新 App 再還原。`
     )
   }
   const d = b.data
   if (!d || !Array.isArray(d.scripts)) {
-    throw new BackupError('備份檔缺少資料內容(data.scripts)。檔案可能損毀。')
+    throw new BackupError('備份檔缺少資料內容（data.scripts）。檔案可能損毀。')
   }
   /*
    * 舊版備份裡還有 sessions / practiceRuns 兩個陣列(面試練習與會議紀錄)。

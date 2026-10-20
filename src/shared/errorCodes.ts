@@ -151,7 +151,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_MIC_PERMISSION_DENIED',
     title: '麥克風權限被拒',
     message:
-      '麥克風權限被拒絕。請到「設定 → 隱私權與安全性 → 麥克風」允許這個 App,再重新錄音。',
+      '麥克風權限被拒絕。請到「設定 → 隱私權與安全性 → 麥克風」允許這個 App，再重新錄音。',
     actions: [
       SETTINGS_PAGE,
       { kind: 'docs', label: '查看教學', url: DOCS_URL }
@@ -161,14 +161,14 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
   E_MIC_NOT_FOUND: {
     code: 'E_MIC_NOT_FOUND',
     title: '找不到麥克風',
-    message: '找不到可用的麥克風。請確認麥克風已接上,然後在設定頁重試。',
+    message: '找不到可用的麥克風。請確認麥克風已接上，然後在設定頁重試。',
     actions: [SETTINGS_PAGE],
     retryable: true
   },
   E_MIC_BUSY: {
     code: 'E_MIC_BUSY',
     title: '麥克風被其他程式占用',
-    message: '麥克風正被其他程式占用。請關閉其他使用麥克風的程式(例如視訊會議、錄音軟體)後再試。',
+    message: '麥克風正被其他程式占用。請關閉其他使用麥克風的程式（例如視訊會議、錄音軟體）後再試。',
     actions: [{ kind: 'docs', label: '查看教學', url: DOCS_URL }],
     retryable: true
   },
@@ -184,7 +184,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_CAMERA_PERMISSION_DENIED',
     title: '相機權限被拒',
     message:
-      '相機權限被拒絕。請到「設定 → 隱私權與安全性 → 相機」允許這個 App,再回本頁按「開啟攝影機偵測」；不想動權限的話,下方的「手動填觀看距離」一樣可以完成校準。',
+      '相機權限被拒絕。請到「設定 → 隱私權與安全性 → 相機」允許這個 App，再回本頁按「開啟攝影機偵測」；不想動權限的話，下方的「手動填觀看距離」一樣可以完成校準。',
     actions: [SETTINGS_PAGE, { kind: 'docs', label: '查看教學', url: DOCS_URL }],
     retryable: true
   },
@@ -200,7 +200,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_CAMERA_BUSY',
     title: '相機被其他程式占用',
     message:
-      '相機正被其他程式占用。請關閉其他開著鏡頭的程式(例如視訊會議、相機 App)後再試,或改用下方的手動觀看距離繼續。',
+      '相機正被其他程式占用。請關閉其他開著鏡頭的程式（例如視訊會議、相機 App）後再試，或改用下方的手動觀看距離繼續。',
     actions: [{ kind: 'docs', label: '查看教學', url: DOCS_URL }],
     retryable: true
   },
@@ -231,7 +231,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
   E_NETWORK_CLOUD_STT: {
     code: 'E_NETWORK_CLOUD_STT',
     title: '無法連線到雲端語音 API',
-    message: '無法連線到雲端語音 API。請確認網路可用,並檢查「設定 → 語音辨識」的 Base URL 是否正確。',
+    message: '無法連線到雲端語音 API。請確認網路可用，並檢查「設定 → 語音辨識」的 Base URL 是否正確。',
     actions: [SETTINGS_STT],
     retryable: true
   },
@@ -261,7 +261,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_MODEL_DOWNLOAD_FAILED',
     title: '語音模型下載失敗',
     message:
-      '無法下載語音辨識模型(第一次使用要從 huggingface.co 下載一次，約 145MB；下載完之後就能離線使用)。請確認這台電腦連得上外網 —— 公司網路或代理常會擋住它 —— 然後再按一次「開始」。想先避開下載的話，可以到「設定 → 語音辨識」換成 tiny（約 75MB），或改用雲端辨識。',
+      '無法下載語音辨識模型（第一次使用要從 huggingface.co 下載一次，約 145MB；下載完之後就能離線使用）。請確認這台電腦連得上外網 —— 公司網路或代理常會擋住它 —— 然後再按一次「開始」。想先避開下載的話，可以到「設定 → 語音辨識」換成 tiny（約 75MB），或改用雲端辨識。',
     // 訊息指名了語音辨識那一區，所以帶到那一區（訊息與目的地一致，
     // 這條一致性由 lib/__tests__/errorActionSections.test.ts 看著）。
     actions: [SETTINGS_STT],
@@ -284,7 +284,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_MODEL_DISK_FULL',
     title: '磁碟空間不足',
     message:
-      '這台電腦的磁碟空間不足,語音模型下載失敗。請清出空間後再按一次「開始」,或到「設定 → 語音辨識」改用 tiny（約 75MB）或改用雲端辨識。',
+      '這台電腦的磁碟空間不足，語音模型下載失敗。請清出空間後再按一次「開始」，或到「設定 → 語音辨識」改用 tiny（約 75MB）或改用雲端辨識。',
     actions: [SETTINGS_STT],
     retryable: true
   },

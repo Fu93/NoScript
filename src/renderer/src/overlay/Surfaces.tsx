@@ -429,7 +429,7 @@ export function PhraseSurface({
           className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
           style={{ fontSize: fitPx(Math.max(14, fontSize * 0.55)) }}
         >
-          下一句:{stripHeadingMark(nextSentence)}
+          下一句：{stripHeadingMark(nextSentence)}
         </div>
       )}
     </FitColumn>
@@ -513,7 +513,7 @@ export function LensSurface({
         )}
         {!suppressBottom && (
           <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
-            下一點:{next?.title ?? '(結束)'}
+            下一點：{next?.title ?? '（結束）'}
           </div>
         )}
       </div>
@@ -548,7 +548,7 @@ export function LensSurface({
         </div>
         {!suppressBottom && (
           <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
-            下一詞組:{nextChunk ?? '(結束)'}
+            下一詞組：{nextChunk ?? '（結束）'}
           </div>
         )}
       </div>
@@ -605,7 +605,7 @@ export function LensSurface({
           className="truncate pb-1.5 leading-snug text-studio-300 reading-shadow"
           style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.62 }}
         >
-          下一句:{nextSentence ?? '—'}
+          下一句：{nextSentence ?? '—'}
         </div>
       )}
     </div>

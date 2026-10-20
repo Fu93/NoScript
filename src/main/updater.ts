@@ -40,7 +40,7 @@ export function initUpdater(): void {
       // default(= module.exports)上;兩種形狀都相容,取不到就報錯落日誌
       const ns = (mod as unknown as { default?: UpdaterModule }).default ?? mod
       const autoUpdater = (ns as Partial<UpdaterModule>).autoUpdater
-      if (!autoUpdater) throw new Error('electron-updater 未導出 autoUpdater(ESM interop 失敗)')
+      if (!autoUpdater) throw new Error('electron-updater 未導出 autoUpdater（ESM interop 失敗）')
 
       autoUpdater.autoDownload = true
       autoUpdater.autoInstallOnAppQuit = true
@@ -64,7 +64,7 @@ export function initUpdater(): void {
 
       autoUpdater.on('error', (err) => {
         // 更新失敗(斷網/404)對使用者無意義,靜默;下次啟動再試
-        log('WARN', `checkForUpdates 失敗: ${err instanceof Error ? err.message : String(err)}`)
+        log('WARN', `checkForUpdates 失敗： ${err instanceof Error ? err.message : String(err)}`)
       })
 
       setTimeout(() => {
@@ -73,6 +73,6 @@ export function initUpdater(): void {
     })
     .catch((err) => {
       // 載入/初始化失敗:只損失自動更新,不擋啟動;落日誌供診斷
-      log('ERROR', `electron-updater 初始化失敗: ${err instanceof Error ? err.stack : String(err)}`)
+      log('ERROR', `electron-updater 初始化失敗： ${err instanceof Error ? err.stack : String(err)}`)
     })
 }

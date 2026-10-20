@@ -59,16 +59,16 @@ export function captureProtectionNote(platform: PlatformId): CaptureNote {
   if (platform === 'win32') {
     return {
       level: 'ok',
-      text: 'Windows 10 2004 以上以系統層「排除擷取」隱藏浮層,螢幕分享與錄影軟體通常看不到它;更舊的 Windows 會變成黑色方塊。實體相機拍螢幕、部分遠端桌面與硬體擷取不在保證內。各軟體的已知情況見 docs/CAPTURE_COMPATIBILITY.md。'
+      text: 'Windows 10 2004 以上以系統層「排除擷取」隱藏浮層，螢幕分享與錄影軟體通常看不到它；更舊的 Windows 會變成黑色方塊。實體相機拍螢幕、部分遠端桌面與硬體擷取不在保證內。各軟體的已知情況見 docs/CAPTURE_COMPATIBILITY.md。'
     }
   }
   if (platform === 'darwin') {
     return {
       level: 'limited',
-      text: 'macOS 只能盡力隱藏:舊式擷取(CoreGraphics)看不到浮層,但 macOS 15 之後使用 ScreenCaptureKit 的軟體可能仍會錄到它(Apple 表示沒有公開 API 能阻止畫面擷取)。此行為未實機驗證(我們還沒在 Mac 上實測過)——重要場合請先用「分享前模擬測試」與你的會議軟體小窗實測,或改把提詞放在第二螢幕。'
+      text: 'macOS 只能盡力隱藏：舊式擷取（CoreGraphics）看不到浮層，但 macOS 15 之後使用 ScreenCaptureKit 的軟體可能仍會錄到它（Apple 表示沒有公開 API 能阻止畫面擷取）。此行為未實機驗證（我們還沒在 Mac 上實測過）——重要場合請先用「分享前模擬測試」與你的會議軟體小窗實測，或改把提詞放在第二螢幕。'
     }
   }
-  return { level: 'unsupported', text: '此平台不支援擷取隱形;浮層可能出現在螢幕分享與錄影中。' }
+  return { level: 'unsupported', text: '此平台不支援擷取隱形；浮層可能出現在螢幕分享與錄影中。' }
 }
 
 /** 「分享前模擬測試」的說明與通過後的措辭(與 captureProtectionNote 同一套結論)。 */
@@ -76,13 +76,13 @@ export function shareTestNote(platform: PlatformId): { intro: string; pass: stri
   if (platform === 'darwin') {
     return {
       intro:
-        '用本機的螢幕擷取抓一張主螢幕縮圖給你看。macOS 上不同軟體走的擷取路徑不同(ScreenCaptureKit 或舊式),這張圖只代表這一條路徑;浮層有出現,代表至少有一條路徑看得到它。',
-      pass: '這條擷取路徑沒有看到浮層。不代表 Zoom、Teams、QuickTime 等也看不到,請再用實際要用的軟體小窗確認。'
+        '用本機的螢幕擷取抓一張主螢幕縮圖給你看。macOS 上不同軟體走的擷取路徑不同（ScreenCaptureKit 或舊式），這張圖只代表這一條路徑；浮層有出現，代表至少有一條路徑看得到它。',
+      pass: '這條擷取路徑沒有看到浮層。不代表 Zoom、Teams、QuickTime 等也看不到，請再用實際要用的軟體小窗確認。'
     }
   }
   return {
-    intro: '用本機的螢幕擷取抓一張主螢幕縮圖給你看。浮層不該出現;有出現代表擷取保護沒有生效。',
-    pass: '這條擷取路徑沒有看到浮層。不同軟體的擷取方式可能不同,重要場合請用實際要用的軟體小窗確認一次。'
+    intro: '用本機的螢幕擷取抓一張主螢幕縮圖給你看。浮層不該出現；有出現代表擷取保護沒有生效。',
+    pass: '這條擷取路徑沒有看到浮層。不同軟體的擷取方式可能不同，重要場合請用實際要用的軟體小窗確認一次。'
   }
 }
 

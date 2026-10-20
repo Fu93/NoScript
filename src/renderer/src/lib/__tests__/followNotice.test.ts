@@ -11,7 +11,7 @@ describe('transcribeFailureMessage', () => {
   it('非 Error 值(字串/undefined/物件)也不會丟例外、不會是空訊息', () => {
     for (const v of ['boom', undefined, null, {}, 42]) {
       const m = transcribeFailureMessage(v)
-      expect(m.startsWith('語音辨識失敗:')).toBe(true)
+      expect(m.startsWith('語音辨識失敗：')).toBe(true)
       expect(m.length).toBeGreaterThan(12)
     }
   })

@@ -54,10 +54,10 @@ describe('文案一致性(字串掃描)', () => {
     expect(offenders, `這些檔案用了「部份」:${offenders.join(', ')}`).toEqual([])
   })
 
-  it('浮層工具列的語速 title 不混用全形括號(與「速度 -(...)」同一種)', () => {
+  it('浮層工具列的語速 title 一律用全形括號(與「速度 -（…）」同一種)', () => {
     const s = read('overlay/OverlayApp.tsx')
-    expect(s).not.toContain('語速 -（')
-    expect(s).not.toContain('語速 +（')
+    expect(s).not.toContain('語速 -(')
+    expect(s).not.toContain('語速 +(')
   })
 
   it('浮層時間列有「這一頁就放得下」這個狀態(短稿不再秒播畢)', () => {

@@ -91,7 +91,7 @@ export function createMacCaptureController(deps: MacCaptureDeps): MacCaptureCont
       const m = msg(e)
       const sym = /^symbol-missing:(.*)$/.exec(m)
       loadError = sym ? st('unavailable', 'symbol-missing', sym[1]) : st('unavailable', 'ffi-load-failed', m)
-      deps.log(`[macCapture] 降級:${loadError.reason} ${loadError.detail ?? ''}`)
+      deps.log(`[macCapture] 降級：${loadError.reason} ${loadError.detail ?? ''}`)
       return null
     }
   }
@@ -112,7 +112,7 @@ export function createMacCaptureController(deps: MacCaptureDeps): MacCaptureCont
             return (current = st('failed', 'cg-error', `清除時 CGError ${err}`))
           }
         } catch (e) {
-          deps.log(`[macCapture] 清除失敗:${msg(e)}`)
+          deps.log(`[macCapture] 清除失敗：${msg(e)}`)
           return (current = st('failed', 'exception', msg(e)))
         }
         return (current = st('off', 'user-off'))
@@ -140,12 +140,12 @@ export function createMacCaptureController(deps: MacCaptureDeps): MacCaptureCont
           try {
             f.releaseRegion(region)
           } catch (e) {
-            deps.log(`[macCapture] 釋放區域失敗:${msg(e)}`)
+            deps.log(`[macCapture] 釋放區域失敗：${msg(e)}`)
           }
         }
       }
     } catch (e) {
-      deps.log(`[macCapture] 例外:${msg(e)}`)
+      deps.log(`[macCapture] 例外：${msg(e)}`)
       return (current = st('failed', 'exception', msg(e)))
     }
   }

@@ -61,14 +61,14 @@ export function suggestDisplayMode(
     if (current === 'bullet') return null
     return {
       mode: 'bullet',
-      reason: `你量到的語速是 ${Math.round(cpm)} 字/分（偏快）:重點要點模式只留結構,不必逐字追著捲動跑。`
+      reason: `你量到的語速是 ${Math.round(cpm)} 字/分（偏快）：重點要點模式只留結構，不必逐字追著捲動跑。`
     }
   }
   if (cpm <= DENSITY_SLOW_CPM) {
     if (current === 'scroll') return null
     return {
       mode: 'scroll',
-      reason: `你量到的語速是 ${Math.round(cpm)} 字/分（偏慢）:逐字捲動讓你按自己的節奏推進,不會被分段跳轉打斷。`
+      reason: `你量到的語速是 ${Math.round(cpm)} 字/分（偏慢）：逐字捲動讓你按自己的節奏推進，不會被分段跳轉打斷。`
     }
   }
   return null

@@ -31,6 +31,6 @@ export function shouldTeachLensAnchor(anchor: GazeAnchor | null): boolean {
  */
 export function gazeFallbackMessage(stale: boolean): string {
   return stale
-    ? '錨點所在的螢幕已拔除 — 先吸到上中,請重新鎖定'
-    : '還沒鎖定錨點 — 先吸到上中;拖到鏡頭正下方後按「◎ 鎖定」'
+    ? '錨點所在的螢幕已拔除 — 先吸到上中，請重新鎖定'
+    : '還沒鎖定錨點 — 先吸到上中；拖到鏡頭正下方後按「◎ 鎖定」'
 }

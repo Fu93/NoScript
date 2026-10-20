@@ -40,7 +40,7 @@ export function settingsSummary(settings: AppSettings): Record<string, string | 
     stt_model: settings.stt.localModel,
     stt_language: settings.stt.language,
     // 雲端 STT 的端點:只到主機名。完整 URL 可能含路徑與專案識別。
-    stt_endpoint: settings.stt.engine === 'cloud' ? endpointHost(settings.stt.cloud.baseUrl) : '(未使用)',
+    stt_endpoint: settings.stt.engine === 'cloud' ? endpointHost(settings.stt.cloud.baseUrl) : '（未使用）',
     // 布林而不是字串 'true'/'false':這個欄位名含 key(會被遮蔽規則視為敏感),
     // 而「敏感命名的欄位只准放布林或數字」是 observability.test.ts 釘住的契約 ——
     // 用字串的話契約會被自己的欄位破掉,那道閘門就等於沒有。

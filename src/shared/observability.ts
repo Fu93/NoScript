@@ -195,7 +195,7 @@ export function isSensitiveField(key: string): boolean {
 /** 遮蔽後的固定字串。刻意讓它看起來像真的值 ——
  *  否則「'[redacted]'」在報告裡一眼就被看出是遮蔽,反而成了「這裡有東西」
  *  的提示;而對同一份報告做兩次遮蔽應該產生同樣的檔案大小量級。 */
-export const REDACTED = '(已隱藏)'
+export const REDACTED = '（已隱藏）'
 
 /**
  * 把欄位表遮蔽掉敏感鍵。
@@ -310,27 +310,27 @@ export function redactMessageSecrets(message: string): string {
 export function formatDiagnosticsReport(r: DiagnosticsReport): string {
   const lines: string[] = [
     '=== 真詞 ScriptZen 診斷報告 ===',
-    `版本:${r.appVersion}`,
-    `平台:${r.platform}`,
-    `產生時間:${r.generatedAt}`,
+    `版本：${r.appVersion}`,
+    `平台：${r.platform}`,
+    `產生時間：${r.generatedAt}`,
     '',
-    '--- 設定摘要(已遮蔽)---'
+    '--- 設定摘要（已遮蔽）---'
   ]
   for (const [k, v] of Object.entries(r.settings)) {
-    lines.push(`  ${k} = ${v === null ? '(無)' : v}`)
+    lines.push(`  ${k} = ${v === null ? '（無）' : v}`)
   }
   lines.push('', '--- 錯誤統計 ---')
-  if (r.errorCounts.length === 0) lines.push('  (無)')
+  if (r.errorCounts.length === 0) lines.push('  （無）')
   for (const c of r.errorCounts) {
     lines.push(`  ${c.code} × ${c.count}  最後一次 ${c.lastAt}`)
   }
   lines.push('', '--- 近期事件 ---')
-  if (r.recentEvents.length === 0) lines.push('  (無)')
+  if (r.recentEvents.length === 0) lines.push('  （無）')
   for (const e of r.recentEvents) {
     const m = e.metrics ? ' ' + Object.entries(e.metrics).map(([k, v]) => `${k}=${v}`).join(' ') : ''
     lines.push(`  ${e.at} ${e.name}${e.code ? ` ${e.code}` : ''}${e.message ? ` — ${e.message}` : ''}${m}`)
   }
-  lines.push('', '（本報告只含設定旗標與錯誤碼,不含講稿內容與 API 金鑰。）')
+  lines.push('', '（本報告只含設定旗標與錯誤碼，不含講稿內容與 API 金鑰。）')
   return lines.join('\n')
 }
 
@@ -375,10 +375,10 @@ export function buildIssueUrl(report: DiagnosticsReport): string {
     '',
     '## 自動帶入的摘要',
     '',
-    `版本:${report.appVersion}`,
-    `平台:${report.platform}`
+    `版本：${report.appVersion}`,
+    `平台：${report.platform}`
   ]
-  const tail = ['', '<!-- 完整診斷報告已複製到剪貼簿,貼在這裡即可 -->']
+  const tail = ['', '<!-- 完整診斷報告已複製到剪貼簿，貼在這裡即可 -->']
   // 錯誤碼統計逐行加,加到超出預算就停 —— 這一圈保證輸出**不會**超過上限,
   // 而不是「應該不會」:拿掉最後那一行(它才是超出的那行)。
   const middle: string[] = []
@@ -388,7 +388,7 @@ export function buildIssueUrl(report: DiagnosticsReport): string {
   // 沒有錯誤碼時**不要**留一個空的「錯誤碼統計:」區塊。一份寫著標題卻沒有任何
   // 一行的報告,讀起來像「統計壞了」而不是「這次沒有錯誤」—— 與 diagnostics.ts
   // 記載的「永遠是 0 的欄位比沒有欄位更糟」同一個理由。
-  const sections = codeLines.length ? ['', '錯誤碼統計:', ...codeLines] : []
+  const sections = codeLines.length ? ['', '錯誤碼統計：', ...codeLines] : []
   for (const line of sections) {
     middle.push(line)
     if (render([...head, ...middle, ...tail].join('\n')).length > ISSUE_URL_BUDGET) {

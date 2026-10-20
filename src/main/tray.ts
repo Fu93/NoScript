@@ -113,8 +113,8 @@ export function trayMenuItems(s: TrayMenuState, a: TrayActions): MenuItemConstru
    * 「未開啟」則同時回答了「現在是什麼狀態」與「要按的話在哪裡」。
    */
   const clickThroughItem: MenuItemConstructorOptions = s.clickThrough
-    ? { label: '取回滑鼠(關閉滑鼠穿透)', click: a.releaseClickThrough }
-    : { label: '滑鼠穿透:未開啟', enabled: false }
+    ? { label: '取回滑鼠（關閉滑鼠穿透）', click: a.releaseClickThrough }
+    : { label: '滑鼠穿透：未開啟', enabled: false }
 
   /**
    * 順序不是排好看的:**穿透中時出口排第一**。
@@ -196,7 +196,7 @@ export function createTray(): Tray | null {
     // 「檔案不在」不是例外而是空圖:這一條比 catch 更常見(安裝版漏了 extraResources),
     // 所以它的訊息要能直接指出**是哪個路徑**。
     if (image.isEmpty()) {
-      logMain('WARN', `系統匣圖示載不到(${iconPath})—— 沒有匣出口,取回滑鼠只能靠熱鍵或主視窗`)
+      logMain('WARN', `系統匣圖示載不到（${iconPath}）—— 沒有匣出口，取回滑鼠只能靠熱鍵或主視窗`)
       return null
     }
     // 縮到 16×16:來源的 .ico 只有一個 256×256 的 frame(實測),交給 Windows
@@ -219,7 +219,7 @@ export function createTray(): Tray | null {
     )
     recordingImage = nativeImage.createFromPath(recordingPath)
     if (recordingImage.isEmpty()) {
-      logMain('WARN', `匣圖示的錄音樣式載不到(${recordingPath})—— 錄音期間圖示不會變,只剩 tooltip`)
+      logMain('WARN', `匣圖示的錄音樣式載不到（${recordingPath}）—— 錄音期間圖示不會變，只剩 tooltip`)
       recordingImage = null
     }
     tray.setToolTip(TRAY_IDLE_TOOLTIP)
@@ -235,10 +235,10 @@ export function createTray(): Tray | null {
     // 失敗後重試)才不會停在錯的圖示上。
     applied = null
     applyIndicator(tray)
-    logMain('INFO', '系統匣圖示已建立(取回滑鼠 / 顯示浮層 / 叫回主視窗)')
+    logMain('INFO', '系統匣圖示已建立（取回滑鼠 / 顯示浮層 / 叫回主視窗）')
     return tray
   } catch (err) {
-    logMain('WARN', `系統匣圖示建立失敗:${err instanceof Error ? err.message : String(err)}`)
+    logMain('WARN', `系統匣圖示建立失敗：${err instanceof Error ? err.message : String(err)}`)
     return null
   }
 }
@@ -264,12 +264,12 @@ function applyIndicator(tray: Tray): void {
     // 第一次套用且本來就是 idle 時不記:那一行會被讀成「匣圖示自己還原了一次」,
     // 而事實是什麼都沒發生(建立它的那一行就在上面)。
     if (first) {
-      if (indicator.active) logMain('INFO', `系統匣圖示:匣建立時已在錄 —— ${tooltip}`)
+      if (indicator.active) logMain('INFO', `系統匣圖示：匣建立時已在錄 —— ${tooltip}`)
     } else {
-      logMain('INFO', indicator.active ? `系統匣圖示:${tooltip}` : '系統匣圖示:還原(錄音/錄影結束)')
+      logMain('INFO', indicator.active ? `系統匣圖示：${tooltip}` : '系統匣圖示：還原（錄音/錄影結束）')
     }
   } catch (err) {
-    logMain('WARN', `系統匣圖示套用失敗:${err instanceof Error ? err.message : String(err)}`)
+    logMain('WARN', `系統匣圖示套用失敗：${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -310,6 +310,6 @@ export function destroyTray(): void {
     if (!tray.isDestroyed()) tray.destroy()
   } catch (err) {
     // 退出路徑不因為圖示收不掉而中斷,但也不靜默吞掉
-    logMain('WARN', `系統匣圖示收不掉:${err instanceof Error ? err.message : String(err)}`)
+    logMain('WARN', `系統匣圖示收不掉：${err instanceof Error ? err.message : String(err)}`)
   }
 }

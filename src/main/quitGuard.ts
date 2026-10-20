@@ -83,7 +83,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
     if (state === 'flushed') return
     state = 'flushed'
     deps.markQuitting()
-    deps.log(`退出前存檔完成(${how})`)
+    deps.log(`退出前存檔完成（${how}）`)
     deps.requestQuit()
   }
 
@@ -96,7 +96,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
       if (err !== undefined) {
         // 存檔失敗**不能**阻止退出 —— 使用者此刻正要關機,擋住他只會更糟。
         // 失敗要留下痕跡,否則下次看到「那一段錄影永遠沒有收尾」完全無從追查。
-        deps.log(`退出前存檔失敗:${err instanceof Error ? err.message : String(err)}`)
+        deps.log(`退出前存檔失敗：${err instanceof Error ? err.message : String(err)}`)
       }
       finish(how)
     }
@@ -128,7 +128,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
       // 第二次請求:多半是我們自己 flush 完呼叫 requestQuit 觸發的,
       // 也可能是 OS 又要求退出(使用者改了主意)。兩種情況都**不能擋** ——
       // 擋下去就是「關機被卡住」,那比少收尾一段錄影嚴重得多。
-      deps.log('退出請求重複:放行(不阻擋關機)')
+      deps.log('退出請求重複：放行（不阻擋關機）')
       deps.markQuitting()
       return
     }
@@ -145,7 +145,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
     e.preventDefault()
     state = 'flushing'
     deps.log(
-      deps.isRecording() ? '錄影中收到退出請求:先停再退' : '有未存變更:退出前先沖刷 pending 寫入'
+      deps.isRecording() ? '錄影中收到退出請求：先停再退' : '有未存變更：退出前先沖刷 pending 寫入'
     )
     runFlush()
   }

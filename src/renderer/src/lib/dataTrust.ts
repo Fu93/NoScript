@@ -77,7 +77,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     id: 'scripts',
     kind: 'local',
     what: '講稿與提詞內容',
-    where: '這台電腦的資料庫(IndexedDB),不離開本機',
+    where: '這台電腦的資料庫（IndexedDB），不離開本機',
     warn: false
   })
   // ---- 語音辨識:本地 Whisper vs 雲端 ----
@@ -88,7 +88,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
       what: `語音辨識（${settings.stt.localModel} 模型）`,
       where: `在你的電腦上執行。模型首次使用時下載約 ${
         settings.stt.localModel === 'tiny' ? '75' : settings.stt.localModel === 'base' ? '145' : '500'
-      }MB,之後離線也能用`,
+      }MB，之後離線也能用`,
       warn: false
     })
   } else {
@@ -99,7 +99,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
       what: '語音辨識（雲端 API）',
       // 沒有 host 時說「未設定」而不是留白:留白會看起來像「不會上傳」,
       // 而實際上他選了雲端引擎 —— 那是這個清單裡最不能含糊的一列。
-      where: host ? `音訊會送到 ${host}` : '尚未設定 Base URL,錄音會在開始前就被擋下',
+      where: host ? `音訊會送到 ${host}` : '尚未設定 Base URL，錄音會在開始前就被擋下',
       warn: true
     })
   }
@@ -112,7 +112,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     kind: 'credential',
     what: 'API 金鑰',
     where: anyKey
-      ? `存放在 Windows 加密儲存區${backupExcludesKeys() ? ',不會寫進備份檔' : ''}(雲端語音辨識用,本地 Whisper 不需要金鑰)`
+      ? `存放在 Windows 加密儲存區${backupExcludesKeys() ? '，不會寫進備份檔' : ''}（雲端語音辨識用，本地 Whisper 不需要金鑰）`
       : '還沒有填任何金鑰（使用本地引擎時不需要）',
     warn: false
   })
@@ -123,8 +123,8 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     kind: 'credential',
     what: '資料備份',
     where: backupExcludesKeys()
-      ? '匯出的是一個 JSON 檔,由你決定放哪裡（隨身碟、雲端、傳給自己）;金鑰不會跟著走'
-      : '匯出的檔案包含本機資料,請自行保管',
+      ? '匯出的是一個 JSON 檔，由你決定放哪裡（隨身碟、雲端、傳給自己）；金鑰不會跟著走'
+      : '匯出的檔案包含本機資料，請自行保管',
     warn: false
   })
 
@@ -133,7 +133,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     id: 'log',
     kind: 'log',
     what: '記錄檔（診斷用）',
-    where: '錯誤碼與設定摘要寫在 userData/logs/main.log,只留在本機;不含講稿內容與金鑰',
+    where: '錯誤碼與設定摘要寫在 userData/logs/main.log，只留在本機；不含講稿內容與金鑰',
     warn: false
   })
 
