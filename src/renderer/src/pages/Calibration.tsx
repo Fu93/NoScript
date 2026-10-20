@@ -60,7 +60,7 @@ import {
   rateDispersion,
   visualAngleDeg
 } from '../lib/calibration'
-import { Ema, detectIris, getFaceLandmarker, releaseFaceLandmarker } from '../lib/faceLandmarker'
+import { Ema, detectIris, getFaceLandmarker } from '../lib/faceLandmarker'
 import { shouldRunDetection } from '../lib/detectionCadence'
 import { FRONTAL_GATE } from '../lib/facePose'
 import { PHRASE_BASELINE_CHARS_PER_MIN } from '../lib/promptPace'
@@ -282,9 +282,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       // Whisper worker 帶著數百 MB 模型,離頁一併釋放(Cache API 快取仍在,重進免重新下載)
       whisperRef.current?.dispose()
       whisperRef.current = null
-      // 臉部模型(wasm + GPU 資源)同理:離頁釋放。Windows 實測離開校準頁後 renderer 仍多佔約 100 MB
-      // (2026-10-20 stress-resources after-camera-idle);重進時從本機重建,約 1 秒。
-      releaseFaceLandmarker()
+      // 臉部模型刻意**不**在離頁時釋放:試過 FaceLandmarker.close(),Windows 實測離頁後 renderer
+      // private 一樣多(約 +100 MB,wasm 線性記憶體不會縮),只換來重進時多等約 1 秒(2026-10-20 stress-resources)。
     }
     // (這裡原本有一行 eslint-disable-next-line react-hooks/exhaustive-deps。
     //  有了 lint 之後才發現它是多餘的:這個 effect 只讀 refs,而 refs 不進依賴列。
