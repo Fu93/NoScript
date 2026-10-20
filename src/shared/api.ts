@@ -71,6 +71,10 @@ export interface Api {
   getSettings(): Promise<AppSettings>
   setSettings(patch: Record<string, unknown>): Promise<AppSettings>
   onSettingsChanged(cb: (s: AppSettings) => void): Unsubscribe
+  /** 設定落盤失敗(2026-10-20):訊息為人看得懂的說明 */
+  onPersistFailed(cb: (message: string) => void): Unsubscribe
+  /** 啟動時設定檔損毀 → 已回退預設值並備份原檔的說明;單次取出 */
+  startupNotice(): Promise<string | null>
 
   // 浮層
   overlayShow(payload: OverlayShowPayload): Promise<void>

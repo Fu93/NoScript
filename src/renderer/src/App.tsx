@@ -10,6 +10,7 @@ import Calibration from './pages/Calibration'
 import OverlayApp from './overlay/OverlayApp'
 import { isOverlayWindow } from './lib/windowRole'
 import { ToastHost } from './components/ToastHost'
+import { toast } from './lib/toast'
 import { OverlayDiscoveryHint } from './components/OverlayDiscoveryHint'
 import { OnboardingTour } from './components/OnboardingTour'
 import { DebugRoot } from './components/DebugPanel'
@@ -400,6 +401,14 @@ export default function App(): JSX.Element {
     if (!isOverlay) {
       useSettings.getState().load()
     }
+  }, [isOverlay])
+
+  // 資料安全提示(2026-10-20 錯誤恢復審計):設定落盤失敗、啟動時設定檔損毀已回退。
+  // 只在主視窗顯示(浮層在台上,不能跳錯誤卡擋講稿)。
+  useEffect(() => {
+    if (isOverlay) return
+    void window.api.startupNotice().then((m) => m && toast.error(m)).catch(() => undefined)
+    return window.api.onPersistFailed((m) => toast.error(m))
   }, [isOverlay])
 
   return isOverlay ? <OverlayApp /> : <MainApp />

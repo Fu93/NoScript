@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_SETTINGS } from '@shared/types'
@@ -11,9 +11,11 @@ import {
   loadSettings,
   loadSettingsFrom,
   mergeLoadedSettings,
+  saveSettings,
   saveSettingsThrottled,
   writeSettingsFileAtomic
-} from '../settings'
+} from '../settings'
+
 // 第十輪的測試要走真的 saveSettings/loadSettings —— 它們經 electron 的
 // app.getPath('userData') 定位。vi.hoisted:factory 會被提升到 const 之前,
 // 共用的目錄必須在提升階段就存在(closePromptRace.test 是同一個解法)。
@@ -249,6 +251,27 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
       const msg = consumeSettingsLoadFallback()
       expect(msg, '這句話是 e2e 探針 P2 在 main.log 裡找的同一句').toContain('settings.json 讀取失敗')
       expect(consumeSettingsLoadFallback(), '單次取出:同一筆不能重複報導').toBeNull()
+    })
+
+    it('壞檔/非 UTF-8 → 回退前先備份原檔,之後存設定也不會蓋掉備份(2026-10-20)', () => {
+      for (const bad of [Buffer.from('{ "overlay": { "fontSize": 3', 'utf-8'), Buffer.from([0xff, 0xfe, 0x00, 0x7b, 0x80, 0x81])]) {
+        const dir = freshDir()
+        writeFileSync(join(dir, 'settings.json'), bad)
+        const loaded = loadSettings()
+        const msg = consumeSettingsLoadFallback() ?? ''
+        expect(msg).toContain('原檔已備份')
+        const backups = readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))
+        expect(backups).toHaveLength(1)
+        saveSettings(loaded)
+        expect(readFileSync(join(dir, backups[0]!)).equals(bad), '備份內容與原壞檔一字不差').toBe(true)
+      }
+    })
+
+    it('首次啟動(沒有 settings.json)不產生備份', () => {
+      const dir = freshDir()
+      loadSettings()
+      consumeSettingsLoadFallback()
+      expect(readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))).toHaveLength(0)
     })
   })
 })

@@ -342,6 +342,10 @@ export const IPC = {
    */
   SystemResumed: 'system:resumed',
   OverlaySettingsChanged: 'overlay:settings-changed',
+  /** main → 所有視窗:設定落盤失敗(userData 不可寫/磁碟滿);一連串失敗只報第一次 */
+  PersistFailed: 'app:persist-failed',
+  /** renderer → main:啟動時設定檔損毀已回退預設值的說明(單次取出;沒有則 null) */
+  StartupNotice: 'app:startup-notice',
   /** main → overlay:帶著講稿內容顯示浮層(與 OverlayShow 同 payload,見 preload 的 onOverlayLoadScript) */
   OverlayLoadScript: 'overlay:load-script',
   /** 全域熱鍵:浮層播放/暫停(main → overlay) */

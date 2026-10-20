@@ -6,7 +6,7 @@ import { AudioSegmenter } from '../lib/audio/segmenter'
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
 import { createModelProgressTracker } from '../lib/audio/modelProgress'
 import { debugLog } from '../lib/debug'
-import { canStartFollow, clampFollowOffset, evaluateFollowTranscript, nextToggleAction } from '../lib/followSession'
+import { canStartFollow, carryFollowPos, clampFollowOffset, evaluateFollowTranscript, nextToggleAction } from '../lib/followSession'
 import { FOLLOW_MIN_SILENCE_MS, transcribeFailureMessage } from '../lib/followNotice'
 import type { TeleprompterControls } from './useTeleprompterEngine'
 
@@ -41,7 +41,7 @@ export interface UseFollowModeResult {
   /** 跟隨中滾輪微調:調整偏移而非直接捲動,下次自動對位仍尊重使用者的視線位置 */
   adjustFollowOffset: (deltaY: number) => void
   /** content effect:重建跟讀索引(維持原 effect 順序與其餘副作用) */
-  rebuildIndex: (content: string) => void
+  rebuildIndex: (content: string, opts?: { carry?: boolean }) => void
   clearActiveChunk: () => void
   /** 換稿(onOverlayLoadScript):高亮與進度一起歸零 */
   resetProgress: () => void
@@ -127,9 +127,13 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
     setFollowProgress(0)
   }, [])
 
-  const rebuildIndex = useCallback((text: string): void => {
+  const rebuildIndex = useCallback((text: string, opts?: { carry?: boolean }): void => {
     const next = buildChunks(text)
-    followRef.current = { chunks: next, norm: normalizeForMatch(blankHeadingLines(text)), pos: 0 }
+    const norm = normalizeForMatch(blankHeadingLines(text))
+    const prev = followRef.current
+    // 同稿改版(OverlaySync):對位游標接手,不歸零(carryFollowPos 的說明)
+    const pos = opts?.carry && prev ? carryFollowPos(prev.norm, prev.pos, norm) : 0
+    followRef.current = { chunks: next, norm, pos }
     // ref 給對位演算法(同步讀),state 給畫面(re-render 才會換掉 highlight 清單)
     setChunks(next)
   }, [])

@@ -1,4 +1,4 @@
-import { app, desktopCapturer, dialog, globalShortcut, ipcMain, powerSaveBlocker, screen, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, powerSaveBlocker, screen, shell } from 'electron'
 import { writeFile, stat } from 'fs/promises'
 import {
   AppInfo,
@@ -10,7 +10,7 @@ import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
-import { mergeSettingsPatch, saveSettings, saveSettingsThrottled } from './settings'
+import { consumeStartupNotice, mergeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
@@ -209,6 +209,11 @@ export function registerHotkeys(): void {
 }
 
 export function registerIpc(): void {
+  // 落盤失敗 → 所有視窗(主視窗顯示 toast;浮層目前不顯示)
+  setPersistFailureNotifier((message) => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.PersistFailed, message)
+  })
+  ipcMain.handle(IPC.StartupNotice, () => consumeStartupNotice())
   const settings = (): AppSettings => state.settings
 
   ipcMain.handle(IPC.SettingsGet, () => settings())

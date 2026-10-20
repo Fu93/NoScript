@@ -46,6 +46,7 @@ import { chapterTargets, stepChapter } from '../lib/teleprompter/chapterNav'
 import { CHAPTER_JUMP_OFFSET_PX, locateChapter } from '../lib/teleprompter/chapterPosition'
 import { overlayHotkeyLabels } from '../lib/overlayHotkeyLabels'
 import { topForCharOffset } from '../lib/teleprompter/domOffsets'
+import { OVERLAY_STATE_TEXT, overlayStateOf, playButtonText, type OverlayState } from '../lib/overlayStatus'
 import { flushWarmBlocks } from './lazyBlocks'
 import type { MoreMenuItem } from './MoreMenu'
 import { LENS_SIZE, useMorph } from './useMorph'
@@ -272,6 +273,8 @@ export default function OverlayApp(): JSX.Element {
     if (!state) return
     const b = document.body.dataset
     b.engineStatus = state.status
+    b.engineElapsed = String(Math.round(state.elapsedMs))
+    b.engineRemaining = remainingMs === null ? '' : String(Math.round(remainingMs))
     b.engineIndex = String(
       engineMode === 'phrase' ? state.sentenceIndex * 100 + state.phraseIndex
         : engineMode === 'karaoke' ? state.karaokeChunkIndex * 1000 + state.karaokeWordIndex
@@ -513,9 +516,10 @@ export default function OverlayApp(): JSX.Element {
   // 講稿內容變化 → 重建跟讀索引,並把捲動位置歸零
   // (引擎內部 scrollPos 會重置,但 scroll 模式每幀直寫 DOM,暫停時不會再推,殘影會留在畫面上)
   useEffect(() => {
-    rebuildIndex(content)
     const carried = carriedContentRef.current
     carriedContentRef.current = false
+    // 跟讀聆聽中存檔:對位游標接手,不從全稿開頭重新比對(2026-10-20)
+    rebuildIndex(content, { carry: carried })
     if (scrollRef.current && !carried) scrollRef.current.scrollTop = 0
     // 自動播放:引擎此刻已隨 content 重建,play 才會落在正確的實例上。
     // 語音跟讀進行中則不播:兩套捲動來源(定時引擎 vs STT 對位)會互相拉扯。
@@ -954,25 +958,20 @@ export default function OverlayApp(): JSX.Element {
    * (2) 穿透狀態必須有文字(島上放「穿透」兩字,見 pill 分支),
    * (3) 狀態值要能被離線稽核讀到(`data-overlay-state`)。
    */
-  const overlayState: 'clickThrough' | 'following' | 'playing' | 'completed' | 'idle' = o.clickThrough
-    ? 'clickThrough'
-    : followStatus === 'listening'
-      ? 'following'
-      : playing
-        ? 'playing'
-        : state.status === 'completed'
-          ? 'completed'
-          : 'idle'
-  /** 小点的說明文字。四處(藥丸/展開 × 狀態)共用一份,不各自寫一次。 */
-  const OVERLAY_STATE_TITLE: Record<typeof overlayState, string> = {
+  const overlayState: OverlayState = overlayStateOf({
+    clickThrough: !!o.clickThrough,
+    following: followStatus === 'listening',
+    status: playing ? 'playing' : state.status
+  })
+  /** 小点的說明文字。四處(藥丸/展開 × 狀態)共用一份(lib/overlayStatus.ts)。 */
+  const OVERLAY_STATE_TITLE: Record<OverlayState, string> = {
     // 這句話在穿透狀態下**永遠顯示不出來**(浮層收不到滑鼠,title 無從觸發),
     // 它服務的是「還沒開穿透、想知道這顆點是什麼」的人;真正的出口是底欄那一行。
     clickThrough: clickThroughTitle(clickThroughKeys),
-    following: '跟讀中:麥克風正在聽,捲動跟著你念',
-    playing: '播放中',
-    completed: '已播畢',
-    idle: '待機',
+    ...OVERLAY_STATE_TEXT
   }
+
+  const playBtn = playButtonText({ countdown: playCd !== null, playing, finished, key: playKey })
 
   if (o.compact) {
     // 漸進揭露:pill 顯示「下一個關鍵詞」(各模式游標的下一單元開頭);
@@ -1103,7 +1102,7 @@ export default function OverlayApp(): JSX.Element {
                   overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
                   overlayState === 'playing' && 'rounded-full bg-studio-100',
                   overlayState === 'completed' && 'rounded-[2px] bg-studio-400',
-                  overlayState === 'idle' && 'rounded-full border border-studio-rule',
+                  (overlayState === 'idle' || overlayState === 'paused') && 'rounded-full border border-studio-rule',
                 )}
                 title={OVERLAY_STATE_TITLE[overlayState]}
               >
@@ -1219,7 +1218,7 @@ export default function OverlayApp(): JSX.Element {
               overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
               overlayState === 'playing' && 'rounded-full bg-studio-100',
               overlayState === 'completed' && 'rounded-[1px] bg-studio-400',
-              overlayState === 'idle' && 'rounded-full border border-studio-rule',
+              (overlayState === 'idle' || overlayState === 'paused') && 'rounded-full border border-studio-rule',
             )}
           >
             {overlayState === 'clickThrough' && <MousePointerClick size={8} className="text-studio-300" />}
@@ -1275,7 +1274,7 @@ export default function OverlayApp(): JSX.Element {
             <ToolBtn title="退出貼鏡模式" active onClick={exitLens}>
               <ScanFace size={13} />
             </ToolBtn>
-            <ToolBtn title={playing ? '暫停' : '播放'} active={playing} onClick={controls.toggle}>
+            <ToolBtn title={playBtn.title} active={playing} onClick={controls.toggle}>
               {playing ? <Pause size={13} /> : <Play size={13} />}
             </ToolBtn>
             <ToolBtn title={`隱藏(${toggleHint})`} onClick={() => void window.api.overlayHide()}>
@@ -1559,7 +1558,7 @@ export default function OverlayApp(): JSX.Element {
               overlayState === 'following' && 'animate-pulse rounded-full bg-tally-500',
               overlayState === 'playing' && 'rounded-full bg-studio-100',
               overlayState === 'completed' && 'rounded-[1px] bg-studio-400',
-              overlayState === 'idle' && 'rounded-full border border-studio-rule',
+              (overlayState === 'idle' || overlayState === 'paused') && 'rounded-full border border-studio-rule',
             )}
           >
             {/* 穿透狀態在這個形態同樣收不到滑鼠事件,title 不可達:與藥丸同一套
@@ -1693,16 +1692,8 @@ export default function OverlayApp(): JSX.Element {
             ) : (
               <>
                 <ToolBtn
-                  label={playCd !== null ? '取消倒數' : playing ? '暫停' : finished ? '重播' : '播放'}
-                  title={
-                    playCd !== null
-                      ? `取消倒數(${playKey})`
-                      : playing
-                        ? `暫停(${playKey};浮層有焦點時可用空白鍵)`
-                        : finished
-                          ? `播放(從頭重播;${playKey})`
-                          : `播放(${playKey};浮層有焦點時可用空白鍵)`
-                  }
+                  label={playBtn.label}
+                  title={playBtn.title}
                   active={playing}
                   onClick={controls.toggle}
                 >

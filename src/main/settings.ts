@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
 import { snapPace } from '@shared/scrollPace'
@@ -152,6 +152,15 @@ export function mergeLoadedSettings(raw: string): AppSettings {
  * 由 index.ts 在 initLogging 之後送進主日誌(這時日誌目錄還沒建立)。
  */
 let loadFallback: string | null = null
+/** 給使用者看的啟動提示(只有「檔案在但壞了」才有;首次啟動沒有) */
+let startupNotice: string | null = null
+
+/** 單次取出啟動提示(renderer 掛載後經 IPC.StartupNotice 拿) */
+export function consumeStartupNotice(): string | null {
+  const v = startupNotice
+  startupNotice = null
+  return v
+}
 
 export interface SettingsLoad {
   settings: AppSettings
@@ -179,6 +188,20 @@ export function loadSettings(): AppSettings {
   const r = loadSettingsFrom(() => readFileSync(settingsFile(), 'utf-8'))
   if (r.fallback !== null) {
     loadFallback = `settings.json 讀取失敗,已回退預設值:${r.fallback}`
+    // 檔案在、只是壞了(半截 JSON、非 UTF-8、被手改壞):先留一份原檔再說。
+    // 2026-10-20 審計:回退後第一次存設定就會用預設值蓋掉它 —— 使用者連手動救回
+    // 舊設定的機會都沒有。檔案不存在(首次啟動)不備份。
+    const file = settingsFile()
+    if (existsSync(file)) {
+      const backup = join(dirname(file), `settings.corrupt-${Date.now()}.json`)
+      try {
+        copyFileSync(file, backup)
+        loadFallback += `(原檔已備份為 ${backup})`
+        startupNotice = `設定檔損毀,已改用預設設定。原檔已備份為 ${backup}。`
+      } catch (err) {
+        loadFallback += `(原檔備份失敗:${err instanceof Error ? err.message : String(err)})`
+      }
+    }
   }
   // macOS 首次啟動(尚無 settings.json):Windows 的 Alt+字母/方向在 Mac 是 Option+…,
   // 全域註冊會吃掉打字與游標詞跳,改用 Control+Option 組合。已有檔案者一律尊重其內容。
@@ -286,11 +309,27 @@ export function createSettingsThrottle(
  * 等於沒有記錄)。**不能**讓 timer callback 同步 throw:那會走 uncaughtException →
  * 「無法復原的錯誤」對話框 + 整個 app 退出(原本 windows.ts 的拖曳 timer 就是這樣)。
  */
+let persistFailureNotifier: ((message: string) => void) | null = null
+let persistFailing = false
+/**
+ * 落盤失敗要讓使用者知道(2026-10-20 審計:userData 不可寫時只寫日誌,畫面上一切正常,
+ * 重開之後設定全沒了)。一連串失敗只通知第一次,成功一次就重置。
+ */
+export function setPersistFailureNotifier(fn: ((message: string) => void) | null): void {
+  persistFailureNotifier = fn
+}
+
 function persistCaught(settings: AppSettings): void {
   try {
     saveSettings(settings)
+    persistFailing = false
   } catch (err) {
-    logMain('WARN', `設定落盤失敗:${err instanceof Error ? err.message : String(err)}`)
+    const detail = err instanceof Error ? err.message : String(err)
+    logMain('WARN', `設定落盤失敗:${detail}`)
+    if (!persistFailing) {
+      persistFailing = true
+      persistFailureNotifier?.(`設定無法存檔(${detail})。這次的變更在關閉 App 後會遺失 —— 請確認磁碟空間與資料夾權限。`)
+    }
   }
 }
 

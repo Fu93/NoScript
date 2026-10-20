@@ -77,6 +77,32 @@ describe('30 分鐘模擬播放:無漂移', () => {
   })
 })
 
+describe('60 分鐘模擬播放(2026-10-20):中英 × phrase/karaoke/scroll,bullet 不自動推進', () => {
+  const SIXTY_MIN = 60 * 60 * 1000
+  for (const [lang, content] of [['zh', longZh(100_000)], ['en', longEn(20_000)]] as const) {
+    for (const mode of ['phrase', 'karaoke'] as const) {
+      it(`${mode}(${lang}):60 分鐘剩餘時間誤差 < 1 幀、仍在播放`, () => {
+        const { drift, e } = simulate(mode, content, SIXTY_MIN, 23)
+        console.log(`[sim60] ${mode}/${lang} drift=${drift.toFixed(3)}ms elapsed=${Math.round(e.getState().elapsedMs)}`)
+        expect(e.getState().status).toBe('playing')
+        expect(Math.abs(drift)).toBeLessThan(50)
+      })
+    }
+    it(`scroll(${lang}):60 分鐘位置 = 速度 × 時間`, () => {
+      const { e } = simulate('scroll', content, SIXTY_MIN, 29)
+      const st = e.getState()
+      expect(Math.abs(st.scrollPos - (40 * st.elapsedMs) / 1000)).toBeLessThan(0.02)
+    })
+  }
+  it('bullet:60 分鐘 tick 不推進、不播放', () => {
+    const e = new TeleprompterEngine(buildScriptModel(longZh(5000)), { rate: 1, scrollSpeed: 40 }, 'bullet')
+    e.play()
+    for (let t = 0; t < SIXTY_MIN; t += 1000) e.tick(t)
+    expect(e.getState().status).not.toBe('playing')
+    expect(e.getState().bulletIndex).toBe(0)
+  })
+})
+
 describe('長稿效能基準', () => {
   it('10 萬字中文:建模 < 1.5s、建引擎 < 0.5s、getRemainingMs < 5ms', () => {
     const src = longZh(100_000)

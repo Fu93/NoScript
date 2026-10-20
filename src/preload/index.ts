@@ -38,9 +38,12 @@ const api: Api = {
   overlaySetSizeLive: (w, h) => ipcRenderer.invoke(IPC.OverlaySetSizeLive, w, h),
   onOverlayVisibility: (cb) => on<boolean>(IPC.OverlayVisibilityChanged, cb),
   onOverlayLoadScript: (cb) => on<OverlayShowPayload>(IPC.OverlayLoadScript, cb),
+  onPersistFailed: (cb) => on<string>(IPC.PersistFailed, cb),
+  startupNotice: () => ipcRenderer.invoke(IPC.StartupNotice),
 
 
-  cloudTranscribe: (args: CloudTranscribeArgs) => ipcRenderer.invoke(IPC.CloudTranscribe, args),  keysGet: () => ipcRenderer.invoke(IPC.KeysGet),
+  cloudTranscribe: (args: CloudTranscribeArgs) => ipcRenderer.invoke(IPC.CloudTranscribe, args),
+  keysGet: () => ipcRenderer.invoke(IPC.KeysGet),
   keysSet: (keys) => ipcRenderer.invoke(IPC.KeysSet, keys),
   onOverlayPlayPause: (cb: () => void) => on<void>(IPC.OverlayPlayPause, cb),
   onOverlaySpeedStep: (cb: (dir: 1 | -1) => void) => on<1 | -1>(IPC.OverlaySpeedStep, cb),
@@ -74,7 +77,8 @@ const api: Api = {
   overlayGazeInfo: () => ipcRenderer.invoke(IPC.OverlayGazeInfo),
 
   // 開發者除錯(見 src/main/debug.ts;未啟用時 main 端一律回 null/false)
-  debugOpenDevTools: (target: 'main' | 'overlay') => ipcRenderer.invoke(IPC.DebugOpenDevTools, target),  debugOverlaySnapshot: () => ipcRenderer.invoke(IPC.DebugOverlaySnapshot),
+  debugOpenDevTools: (target: 'main' | 'overlay') => ipcRenderer.invoke(IPC.DebugOpenDevTools, target),
+  debugOverlaySnapshot: () => ipcRenderer.invoke(IPC.DebugOverlaySnapshot),
   debugOverlayCall: (action: DebugOverlayAction) => ipcRenderer.invoke(IPC.DebugOverlayCall, action),
   debugOverlayInfo: () => ipcRenderer.invoke(IPC.DebugOverlayInfo),
   debugOverlayAudit: () => ipcRenderer.invoke(IPC.DebugOverlayAudit),
