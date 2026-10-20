@@ -7,6 +7,7 @@ import { EXPANDED_MIN, overlayShapeDesignSize, overlayShapeMin, overlayShapeOf }
 import { saveSettings, saveSettingsThrottled } from './settings'
 import { pickTestDisplay, placeOnDisplay } from './testDisplay'
 import { logMain } from './logging'
+import { trayIconPath } from './tray'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
 
@@ -273,6 +274,9 @@ export function createMainWindow(): BrowserWindow {
     backgroundColor: '#0b0d12',
     show: false,
     autoHideMenuBar: true,
+    // 視窗/工作列圖示:打包版的 Windows 本來就用 exe 內嵌圖示;這一行讓 dev 與 Linux 也顯示品牌圖示
+    // (否則 dev 的工作列是 Electron 原子圖示)。macOS 由 .icns 決定,忽略此欄位。
+    ...(process.platform === 'darwin' ? {} : { icon: trayIconPath({ isPackaged: app.isPackaged, dirname: __dirname, resourcesPath: process.resourcesPath }, process.platform === 'win32' ? 'icon.ico' : 'tray-icon@2x.png') }),
     title: '真詞 ScriptZen',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

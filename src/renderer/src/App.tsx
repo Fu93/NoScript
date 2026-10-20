@@ -1,6 +1,7 @@
 import type { JSX } from "react"
 import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Ruler, ScrollText, Settings as SettingsIcon } from 'lucide-react'
+import appIcon from './assets/brand/app-icon.svg'
 import { cn } from './lib/utils'
 import { useSettings } from './lib/store'
 import Dashboard from './pages/Dashboard'
@@ -344,11 +345,8 @@ function MainApp(): JSX.Element {
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="flex items-center gap-3 px-5 py-6">
-          <div
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-100 text-ink-950"
-          >
-            <ScrollText size={18} />
-          </div>
+          {/* 品牌圖示(筆刷 Z,與安裝檔/工作列同一份;48px 調校稿,36px 顯示在 2× 螢幕仍清楚) */}
+          <img data-brand="app-icon" src={appIcon} alt="" aria-hidden="true" width={36} height={36} className="h-9 w-9 shrink-0" />
           <div>
             <div className="text-sm font-semibold tracking-tight">真詞 ScriptZen</div>
             <div className="text-[11px] text-ink-500">提詞、跟讀與錄影</div>

@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useSettings } from '../lib/store'
+import wordmark from '../assets/brand/wordmark-primary.png'
 import {
   TOUR_EVENT,
   TOUR_STEPS,
@@ -112,6 +113,7 @@ export function OnboardingTour({ goto }: { goto: (page: 'dashboard' | 'scripts' 
         aria-label="新手引導"
         className="fixed bottom-5 right-5 z-50 w-80 rounded-xl border border-rule bg-ink-850 p-4 text-sm text-ink-200"
       >
+        {step === 0 && <img data-brand="wordmark" src={wordmark} alt="真詞 ScriptZen" width={124} height={52} className="-ml-1 mb-2 h-[52px] w-auto" />}
         <div className="flex items-start justify-between gap-2">
           <div className="font-medium text-ink-100">{cur.title}</div>
         </div>

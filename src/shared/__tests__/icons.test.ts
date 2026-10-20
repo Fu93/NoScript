@@ -75,9 +75,21 @@ describe('PNG 與匣圖示', () => {
     expect(pngInfo(buf('resources/tray-icon.png'))).toMatchObject({ w: 32, h: 32 })
     expect(pngInfo(buf('resources/tray-icon@2x.png'))).toMatchObject({ w: 64, h: 64 })
   })
-  it('母稿 SVG 存在(可重新產生)', () => {
-    for (const p of ['resources/icon.svg', 'resources/icon-mac.svg', 'resources/trayTemplate.svg']) {
+  it('品牌母稿 SVG 存在(可重新產生):筆刷 Z 深金色', () => {
+    for (const p of ['resources/brand/icon.svg', 'resources/brand/icon-16px.svg', 'resources/brand/icon-24px.svg', 'resources/brand/icon-32px.svg', 'resources/brand/icon-48px.svg', 'resources/brand/icon-macos.svg', 'resources/trayTemplate.svg']) {
       expect(buf(p).toString('utf8')).toContain('<svg')
+    }
+    expect(buf('resources/brand/icon.svg').toString('utf8')).toContain('brush-Z')
+  })
+  it('舊圖示(lucide scroll-text 母稿)已移除,產生器不再引用', () => {
+    const gen = buf('scripts/make-icons.mjs').toString('utf8')
+    expect(gen).not.toContain('scroll-text')
+    expect(gen).toContain('resources/brand/')
+    expect(() => buf('resources/icon-mac.svg')).toThrow()
+  })
+  it('renderer 用的品牌圖檔存在', () => {
+    for (const p of ['src/renderer/src/assets/brand/app-icon.svg', 'src/renderer/src/assets/brand/wordmark-primary.png', 'src/renderer/src/assets/brand/wordmark-reverse.png']) {
+      expect(buf(p).length).toBeGreaterThan(1000)
     }
   })
 })
