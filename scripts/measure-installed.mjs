@@ -3,7 +3,7 @@
  *  - 視窗在建立時就放在外接螢幕(AI_TP_E2E_DISPLAY,打包版同樣生效;沒設的一般使用者不受影響),
  *    並回報每個可見視窗是否完全落在非主螢幕上(onExternal)
  *  - 量:啟動到主視窗有側欄的時間、閒置 3 秒後各行程 working set / private bytes、標題、版本、「關於」字樣
- *  用法:node scripts/measure-installed.mjs <exe> [--runs=3] [--out=FILE] */
+ *  用法:node scripts/measure-installed.mjs <exe> [--runs=3] [--out=FILE] [--shot=DIR] */
 import { _electron as electron } from 'playwright-core'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,6 +43,16 @@ for (let i = 0; i < runs; i++) {
     })
     await main.evaluate(() => { const b = [...document.querySelectorAll('aside button')].find((x) => x.textContent?.includes('設定')); b?.click() })
     const about = await main.locator('[data-testid="about-version"]').textContent({ timeout: 10000 }).catch(() => null)
+    const shot = arg('shot', '')
+    if (shot && i === 0) {
+      // 證據截圖(只截本 App 的視窗內容,不截桌面):設定頁「關於」+ 側欄品牌圖示
+      await main.locator('[data-testid="about-version"]').scrollIntoViewIfNeeded().catch(() => {})
+      await sleep(400)
+      await main.screenshot({ path: join(shot, 'installed-about.png') })
+      await main.evaluate(() => document.querySelector('main, [data-scroll-root]')?.scrollTo?.(0, 0))
+      const brandOk = await main.evaluate(() => [...document.querySelectorAll('img[data-brand]')].map((im) => `${im.getAttribute('data-brand')}:${im.naturalWidth}x${im.naturalHeight}`))
+      results.brand = brandOk
+    }
     results.push({ run: i + 1, startupMs, onExternal, ...mem, version: info.version, ...meta, about, userDataIsolated: meta.userData === ud })
     console.log(JSON.stringify(results.at(-1)))
   } finally {
@@ -52,4 +62,4 @@ for (let i = 0; i < runs; i++) {
   }
 }
 const out = arg('out', '')
-if (out) writeFileSync(out, JSON.stringify(results, null, 2))
+if (out) writeFileSync(out, JSON.stringify({ runs: results, brand: results.brand ?? null }, null, 2))
