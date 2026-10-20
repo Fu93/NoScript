@@ -1,4 +1,4 @@
-<#
+﻿<#
  safe-run.ps1 — 在使用者的 Windows 上跑測試/壓測的安全外殼(使用者同時在用別的程式)。
 
    powershell -NoProfile -ExecutionPolicy Bypass -File winscripts\safe-run.ps1 -Name e2e -Cmd "npx playwright test ..."
@@ -119,6 +119,7 @@ while ($true) {
   if ($abort) { [NsSafe.Job]::TerminateJobObject($job, 0xDEAD) | Out-Null; break }
 }
 [NsSafe.Job]::WaitForSingleObject($pi.hProcess, 5000) | Out-Null
+if ($samples -eq 0) { $minFree = [NsSafe.Job]::FreeBytes() / 1MB }
 $code = [uint32]0; [NsSafe.Job]::GetExitCodeProcess($pi.hProcess, [ref]$code) | Out-Null
 $left = [NsSafe.Job]::Acct($job).ActiveProcesses
 $peak = [NsSafe.Job]::PeakJob($job) / 1MB
