@@ -138,7 +138,7 @@ const TIERS: TierCase[] = [
     menu: MENU_ONLY,
     absent: [],
     transport: true,
-    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉', '模式:逐句短語'],
+    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉', '模式：逐句短語'],
   }
 ]
 
