@@ -537,6 +537,11 @@ test('孤兒橫幅：保留真的把檔案搬進隔離的影片夾、清除真�
     await expect(banner).toBeVisible({ timeout: 15_000 })
     await expect(banner).toContainText('找到 1 段')
     await main.locator('[data-effect-id="rec-orphans-discard"]').click()
+    await expect(main.getByRole('dialog')).toContainText('永久刪除')
+    await main.locator('[data-confirm="cancel"]').click()
+    expect(listRecFiles(recDir).length, '取消清除後暫存檔必須仍在').toBe(1)
+    await main.locator('[data-effect-id="rec-orphans-discard"]').click()
+    await main.locator('[data-confirm="ok"]').click()
     await expect.poll(() => listRecFiles(recDir).length, { timeout: 10_000 }).toBe(0)
     expect(listFiles(outDir).length, '清除不得把檔案搬到別的地方').toBe(2)
   } finally {

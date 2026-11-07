@@ -72,3 +72,39 @@ test('零講稿時匯入檔案：內容立即出現在編輯器，而且存得�
     await app.close().catch(() => undefined)
   }
 })
+
+test('建立匯入講稿失敗時保留預覽，排除寫入問題後可直接重試', async () => {
+  test.setTimeout(90_000)
+  const { app, main } = await launch()
+  try {
+    await navTo(main, '提詞講稿')
+    await expect(main.locator('text=選擇或建立一份講稿')).toBeVisible({ timeout: 10_000 })
+    await main.locator('input[type=file]').setInputFiles({
+      name: '可重試.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(TALK)
+    })
+    await expect(main.locator('[data-import-confirm]')).toBeVisible()
+
+    await main.evaluate(() => {
+      const holder = window as Window & { __restoreAdd?: typeof IDBObjectStore.prototype.add }
+      holder.__restoreAdd = IDBObjectStore.prototype.add
+      IDBObjectStore.prototype.add = (() => {
+        throw new DOMException('e2e 注入的寫入失敗', 'QuotaExceededError')
+      }) as typeof IDBObjectStore.prototype.add
+    })
+    await main.locator('[data-import-confirm]').click()
+    await expect(main.locator('[data-import-confirm]'), '寫入失敗不能丟掉已解析的匯入內容').toBeVisible()
+    await expect(main.getByText('無法建立匯入講稿', { exact: false })).toBeVisible()
+
+    await main.evaluate(() => {
+      const holder = window as Window & { __restoreAdd?: typeof IDBObjectStore.prototype.add }
+      if (holder.__restoreAdd) IDBObjectStore.prototype.add = holder.__restoreAdd
+      delete holder.__restoreAdd
+    })
+    await main.locator('[data-import-confirm]').click()
+    await expect(main.locator('textarea')).toHaveValue(TALK, { timeout: 5_000 })
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+})

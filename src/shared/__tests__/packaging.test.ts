@@ -65,6 +65,7 @@ describe('macOS entitlements', () => {
 
 describe('CI 工作流', () => {
   const wf = read('.github/workflows/build.yml')
+  const releaseWf = read('.github/workflows/release.yml')
   it('windows-latest 與 macos-latest 都建置並上傳 artifact', () => {
     expect(wf).toContain('windows-latest')
     expect(wf).toContain('macos-latest')
@@ -89,5 +90,19 @@ describe('CI 工作流', () => {
       expect(wf).toContain(s)
     }
     expect(wf).toMatch(/跳過/)
+  })
+
+  it('tag 安裝檔只從 release 品質閘門產出，Intel Mac 檢查仍在閘門內', () => {
+    expect(wf).not.toMatch(/^\s*tags:/m)
+    expect(releaseWf).toContain("tags:\n      - 'v*'")
+    expect(releaseWf).toContain('needs: [secrets-scan, quality-gate, unit-macos-intel]')
+    expect(releaseWf).toContain('run: npm run test:e2e')
+    expect(releaseWf).toContain('run: npm run audit')
+  })
+  it('Windows 安裝包在上傳前必須完成安裝版冒煙，檢查項目不含已移除的 packs', () => {
+    expect(releaseWf).toMatch(/name: Package \(Windows\)[\s\S]*?name: Smoke installed Windows package before upload[\s\S]*?run: npm run smoke:installer[\s\S]*?actions\/upload-artifact/)
+    const smoke = read('scripts/smoke-installer.mjs')
+    expect(smoke).not.toContain("'resources/packs'")
+    expect(smoke).toContain("log(existsSync(un), '安裝包包含解除安裝程式')")
   })
 })

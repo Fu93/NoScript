@@ -58,6 +58,21 @@ describe('useSettings.update — 樂觀更新與在途廣播', () => {
     expect(useSettings.getState().settings!.overlay.fontSize).toBe(40)
   })
 
+  it('IPC 回覆亂序時,較早請求的舊快照不覆蓋最後修改', async () => {
+    const { useSettings } = await import('../store')
+    await useSettings.getState().load()
+
+    const first = useSettings.getState().update({ overlay: { pillScale: 1.2 } })
+    const second = useSettings.getState().update({ overlay: { pillScale: 1.1 } })
+    expect(useSettings.getState().settings!.overlay.pillScale).toBe(1.1)
+
+    resolvers[1](null)
+    await second
+    resolvers[0](null)
+    await first
+    expect(useSettings.getState().settings!.overlay.pillScale).toBe(1.1)
+  })
+
   it('mergeSettingsPatch:巢狀物件遞迴合併,陣列整個取代', async () => {
     const { mergeSettingsPatch } = await import('../store')
     expect(mergeSettingsPatch({ a: { b: 1, c: 2 }, l: [1, 2] }, { a: { c: 3 }, l: [9] })).toEqual({ a: { b: 1, c: 3 }, l: [9] })

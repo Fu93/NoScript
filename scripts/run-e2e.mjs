@@ -27,22 +27,16 @@
  *   但失敗一定印得出來。
  */
 import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { blockingArgs, advisoryArgs } from '../e2e/manifest.mjs'
 import { DEFAULT_MAX_AGE_MS, reapE2ETempDirs } from './lib/reap-e2e-tmp.mjs'
 
 const isWin = process.platform === 'win32'
 const npx = isWin ? 'npx.cmd' : 'npx'
 const ROOT = process.cwd()
-
-const mode = process.argv[2] ?? 'blocking'
-if (!['blocking', 'advisory', 'all'].includes(mode)) {
-  console.error(`未知的模式:${mode}(可用:blocking / advisory / all)`)
-  process.exit(2)
-}
-const groups = mode === 'all' ? ['blocking', 'advisory'] : [mode]
 
 function run(args, env = {}) {
   return new Promise((resolve) => {
@@ -52,34 +46,60 @@ function run(args, env = {}) {
   })
 }
 
-mkdirSync(join(ROOT, 'test-results'), { recursive: true })
-
-// 回收上一次留下的隔離目錄(門檻 2 小時:不動別人正在跑的那一份)
-try {
-  const r = reapE2ETempDirs({ tempDir: tmpdir(), maxAgeMs: DEFAULT_MAX_AGE_MS })
-  if (r.removed.length > 0) {
-    console.log(`\n🧹 回收 ${r.removed.length} 個上一次的 e2e 隔離目錄(${(r.bytes / 1048576).toFixed(1)} MB)`)
-  }
-  if (r.failed.length > 0) console.log(`⚠️  ${r.failed.length} 個目錄刪不掉,留在 ${tmpdir()}`)
-} catch (err) {
-  // 回收失敗不該擋測試,但也不能靜默 —— 沒有這行,「垃圾一直長」就沒有痕跡
-  console.log(`\n⚠️  回收 e2e 隔離目錄失敗:${String(err?.message || err)}`)
-}
-
-let blockingFailed = false
-for (const g of groups) {
-  const files = g === 'blocking' ? blockingArgs() : advisoryArgs()
-  const jsonOut = join(ROOT, 'test-results', `e2e-${g}.json`)
+export async function runGroup(g, files, jsonOut, runCommand = run) {
   console.log(`\n▶ e2e ${g}(${files.length} 支)\n`)
-  const code = await run(['playwright', 'test', ...files, '--reporter=list,json'], {
+  if (files.length === 0) {
+    if (g === 'blocking') {
+      console.error('blocking 清單是空的；未執行任何端對端測試，不能判定通過。')
+      return 1
+    }
+    // Playwright 沒有檔案參數時會發現並重跑全部 spec；空 advisory 必須明確跳過。
+    writeFileSync(jsonOut, JSON.stringify({ group: g, status: 'no-specs', specs: [] }, null, 2) + '\n')
+    console.log(`e2e ${g} 沒有登記的測試；未啟動 Playwright。報告:${jsonOut}`)
+    return 0
+  }
+  const code = await runCommand(['playwright', 'test', ...files, '--reporter=list,json'], {
     PLAYWRIGHT_JSON_OUTPUT_NAME: jsonOut
   })
-  if (g === 'blocking' && code !== 0) blockingFailed = true
   if (g === 'advisory' && code !== 0) {
     // 明確說出「這是刻意的」:CI 畫面上看到 advisory 紅燈的人需要知道
     // 那是分類出來的結果,不是漏掉的綠燈。
     console.log(`\n⚠️  advisory 套件有失敗(不擋 merge,這是它的用途)。報告:${jsonOut}`)
   }
+  return code
 }
 
-process.exit(blockingFailed ? 1 : 0)
+async function main() {
+  const mode = process.argv[2] ?? 'blocking'
+  if (!['blocking', 'advisory', 'all'].includes(mode)) {
+    console.error(`未知的模式:${mode}(可用:blocking / advisory / all)`)
+    process.exit(2)
+  }
+  const groups = mode === 'all' ? ['blocking', 'advisory'] : [mode]
+  mkdirSync(join(ROOT, 'test-results'), { recursive: true })
+
+  // 回收上一次留下的隔離目錄(門檻 2 小時:不動別人正在跑的那一份)
+  try {
+    const r = reapE2ETempDirs({ tempDir: tmpdir(), maxAgeMs: DEFAULT_MAX_AGE_MS })
+    if (r.removed.length > 0) {
+      console.log(`\n🧹 回收 ${r.removed.length} 個上一次的 e2e 隔離目錄(${(r.bytes / 1048576).toFixed(1)} MB)`)
+    }
+    if (r.failed.length > 0) console.log(`⚠️  ${r.failed.length} 個目錄刪不掉,留在 ${tmpdir()}`)
+  } catch (err) {
+    // 回收失敗不該擋測試,但也不能靜默 —— 沒有這行,「垃圾一直長」就沒有痕跡
+    console.log(`\n⚠️  回收 e2e 隔離目錄失敗:${String(err?.message || err)}`)
+  }
+
+  let blockingFailed = false
+  for (const g of groups) {
+    const files = g === 'blocking' ? blockingArgs() : advisoryArgs()
+    const jsonOut = join(ROOT, 'test-results', `e2e-${g}.json`)
+    const code = await runGroup(g, files, jsonOut)
+    if (g === 'blocking' && code !== 0) blockingFailed = true
+  }
+  process.exit(blockingFailed ? 1 : 0)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  void main()
+}

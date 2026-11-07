@@ -168,13 +168,22 @@ describe('createQuitGuard — 絕對不能卡住退出', () => {
     }
   })
 
-  it('存檔中收到第二次退出請求(使用者改主意)不擋', async () => {
-    const { guard, calls, evt } = harness({
-      flush: () => new Promise<void>(() => {})
-    })
-    guard.handleBeforeQuit(evt)
-    const second = { preventDefault: () => void calls.preventDefault++ }
-    guard.handleBeforeQuit(second)
-    expect(calls.preventDefault).toBe(1) // 第二次沒有 preventDefault
+  it('存檔中連續收到第二次退出請求仍須擋住，直到原本的逾時放行', async () => {
+    vi.useFakeTimers()
+    try {
+      const { guard, calls, evt } = harness({
+        flush: () => new Promise<void>(() => {})
+      })
+      guard.handleBeforeQuit(evt)
+      const second = { preventDefault: () => void calls.preventDefault++ }
+      guard.handleBeforeQuit(second)
+      expect(calls.preventDefault).toBe(2)
+      expect(calls.markQuitting).toBe(0)
+      vi.advanceTimersByTime(QUIT_FLUSH_TIMEOUT_MS + 1)
+      expect(calls.requestQuit).toBe(1)
+      expect(guard.state()).toBe('flushed')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

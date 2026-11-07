@@ -210,3 +210,57 @@ test('Ctrl+S 立刻走完整儲存那一條路（不是安靜寫入）', async (
     rmSync(pinnedUserData, { recursive: true, force: true })
   }
 })
+
+test('自動儲存後切到別篇再切回，編輯器不得從舊清單快照載入舊內容', async () => {
+  test.setTimeout(120_000)
+  const pinnedUserData = join(tmpdir(), `ai-tp-autosave-switch-${Date.now()}`)
+  const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }
+  const launched = await launchApp(env)
+  try {
+    await openEditor(launched.main)
+    await launched.main.locator('input[placeholder="講稿標題"]').fill('甲稿')
+    await launched.main.locator('textarea').fill('甲稿已自動存下的新內容')
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+    await expect(launched.main.getByRole('button', { name: '已儲存', exact: true })).toBeVisible({ timeout: 10_000 })
+    expect((await readScripts(launched.main)).find((s) => s.title === '甲稿')?.content).toBe('甲稿已自動存下的新內容')
+
+    await launched.main.getByRole('button', { name: '新講稿', exact: true }).click()
+    await expect(launched.main.locator('textarea')).toHaveValue('')
+    await launched.main.locator('textarea').fill('乙稿內容')
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+    await expect(launched.main.getByRole('button', { name: '已儲存', exact: true })).toBeVisible({ timeout: 10_000 })
+
+    await launched.main.locator('[data-effect-id="script-row"]', { hasText: '甲稿' }).click()
+    await expect(launched.main.locator('textarea')).toHaveValue('甲稿已自動存下的新內容')
+  } finally {
+    await launched.app.close().catch(() => undefined)
+    rmSync(pinnedUserData, { recursive: true, force: true })
+  }
+})
+
+test('未存稿點選目前清單列：畫面與落盤內容都不能退回舊快照', async () => {
+  test.setTimeout(90_000)
+  const pinnedUserData = join(tmpdir(), `ai-tp-autosave-same-row-${Date.now()}`)
+  const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }
+  const launched = await launchApp(env)
+  try {
+    await openEditor(launched.main)
+    const editor = launched.main.locator('textarea')
+    const currentRow = launched.main.locator('[data-effect-id="script-row"]').first()
+    const latest = '剛輸入且尚未到自動存檔時間的新內容'
+    expect((await readScripts(launched.main))[0]?.content, '新稿開始時資料庫內容為空').toBe('')
+    await editor.fill(latest)
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+
+    await currentRow.click()
+    await expect(editor).toHaveValue(latest)
+    await expect.poll(async () => (await readScripts(launched.main))[0]?.content, { timeout: 10_000 }).toBe(latest)
+
+    // 點列後繼續編輯，確保後續自動存檔也不會從舊文字覆蓋新版本。
+    await editor.fill(`${latest}，接續的一句`)
+    await expect.poll(async () => (await readScripts(launched.main))[0]?.content, { timeout: 10_000 }).toBe(`${latest}，接續的一句`)
+  } finally {
+    await launched.app.close().catch(() => undefined)
+    rmSync(pinnedUserData, { recursive: true, force: true })
+  }
+})

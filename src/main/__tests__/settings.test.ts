@@ -2,10 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_SETTINGS } from '@shared/types'
+import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
 import {
   consumeSettingsLoadFallback,
   createSettingsThrottle,
+  SETTINGS_RETRY_DELAYS_MS,
   deepMerge,
   flushSettingsSave,
   loadSettings,
@@ -191,6 +192,52 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
       })
       expect(() => th.flush()).not.toThrow()
       expect(writes).toHaveLength(0)
+    })
+
+    it('暫時性失敗以退避重試，成功後不再寫，且一直使用最新設定', () => {
+      vi.useFakeTimers()
+      const first = structuredClone(DEFAULT_SETTINGS)
+      const latest = structuredClone(DEFAULT_SETTINGS)
+      latest.stt.language = 'ja'
+      const writes: AppSettings[] = []
+      const th = createSettingsThrottle((s) => {
+        writes.push(s)
+        return writes.length >= 3
+      })
+      th.schedule(first)
+      vi.advanceTimersByTime(500)
+      expect(writes).toEqual([first])
+      expect(th.pending()).toBe(true)
+
+      th.schedule(latest) // 更新中途的舊重試被取消；500ms trailing 後只寫最新值
+      vi.advanceTimersByTime(500)
+      expect(writes).toEqual([first, latest])
+      vi.advanceTimersByTime(SETTINGS_RETRY_DELAYS_MS[0])
+      expect(writes).toEqual([first, latest, latest])
+      expect(th.pending()).toBe(false)
+      vi.advanceTimersByTime(10_000)
+      expect(writes).toHaveLength(3)
+    })
+
+    it('重試有上限；退出 flush 對仍未落盤的最後設定再試一次但不拋', () => {
+      vi.useFakeTimers()
+      const writes: AppSettings[] = []
+      const th = createSettingsThrottle((s) => {
+        writes.push(s)
+        return false
+      })
+      const s = structuredClone(DEFAULT_SETTINGS)
+      th.schedule(s)
+      vi.advanceTimersByTime(500 + SETTINGS_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0))
+      expect(writes).toHaveLength(1 + SETTINGS_RETRY_DELAYS_MS.length)
+      expect(th.pending()).toBe(true)
+      vi.advanceTimersByTime(30_000)
+      expect(writes).toHaveLength(4)
+      expect(() => th.flush()).not.toThrow()
+      expect(writes).toHaveLength(5)
+      expect(th.pending()).toBe(true)
+      vi.advanceTimersByTime(30_000)
+      expect(writes).toHaveLength(5)
     })
   })
 

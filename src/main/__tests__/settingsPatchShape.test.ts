@@ -92,7 +92,14 @@ describe('SettingsSet:壞掉的子區塊必須在賦值之前被拒絕', () => {
     ['overlay 被換成字串', { overlay: 'compact' }],
     ['stt.cloud 被換成 null', { stt: { cloud: null } }],
     ['personal.profile 被換成字串', { personal: { profile: 'oops' } }],
-    ['overlay.gazeAnchor 被換成字串', { overlay: { gazeAnchor: 'x' } }]
+    ['overlay.gazeAnchor 被換成字串', { overlay: { gazeAnchor: 'x' } }],
+    ['overlay.paceCpm 被換成非數字', { overlay: { paceCpm: '很快' } }],
+    ['overlay.x 被換成非數字', { overlay: { x: '左邊' } }],
+    ['personal.profile 裡有非數字樣本', { personal: { profile: { rateSamples: [{ chars: '多', secs: 5 }] } } }],
+    ['personal.profile 缺少必要數值', { personal: { profile: { ipdMm: 63 } } }],
+    ['overlay.gazeAnchor 缺少座標', { overlay: { gazeAnchor: { cameraLabel: 'cam' } } }],
+    ['未知欄位不得改變設定原型', JSON.parse('{"overlay":{"__proto__":{"fontSize":99}}}')],
+    ['頂層原型鍵也不得進入狀態', JSON.parse('{"__proto__":{"overlay":null}}')]
   ]
 
   for (const [label, patch] of malformed) {
@@ -166,6 +173,14 @@ describe('validateSettingsPatch:載入與寫入共用同一個形狀判斷', () 
     expect(validateSettingsPatch({ overlay: null })).toContain('overlay')
     expect(validateSettingsPatch({ stt: { cloud: null } })).toContain('cloud')
     expect(validateSettingsPatch({ personal: { profile: [] } })).toContain('profile')
+  })
+
+  it('拒絕循環參照，但允許可序列化的共用物件', () => {
+    const shared = { note: '可寫入 JSON' }
+    expect(validateSettingsPatch({ first: shared, second: shared })).toBeNull()
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    expect(validateSettingsPatch({ extra: circular })).toContain('循環參照')
   })
 
   /**

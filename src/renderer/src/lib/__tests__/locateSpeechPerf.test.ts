@@ -47,14 +47,19 @@ describe('locateSpeech 最壞情況耗時', () => {
   }
   it('24000 字稿:rebuildIndex(normalize+buildChunks)< 50ms', () => {
     const text = gen(24000)
-    // 先熱身一次(冷啟動 JIT 不是我們要量的東西),再量第二次
+    // 先熱身，再取多次執行的中位數。單次量測容易把共享 runner 的排程
+    // 或 GC 暫停算成演算法退化；上面的 locateSpeech 測試也用中位數。
     normalizeForMatch(text)
     buildChunks(text)
-    const t0 = performance.now()
-    normalizeForMatch(text)
-    buildChunks(text)
-    const d = performance.now() - t0
-    console.log(`[perf] rebuildIndex 24000 = ${d.toFixed(2)}ms`)
-    expect(d).toBeLessThan(REBUILD_MS)
+    const times: number[] = []
+    for (let k = 0; k < 7; k++) {
+      const t0 = performance.now()
+      normalizeForMatch(text)
+      buildChunks(text)
+      times.push(performance.now() - t0)
+    }
+    const median = med(times)
+    console.log(`[perf] rebuildIndex 24000 median=${median.toFixed(2)}ms max=${Math.max(...times).toFixed(2)}ms`)
+    expect(median).toBeLessThan(REBUILD_MS)
   })
 })

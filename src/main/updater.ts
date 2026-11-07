@@ -1,4 +1,6 @@
 import { app, BrowserWindow } from 'electron'
+import { existsSync } from 'fs'
+import { join } from 'path'
 import { APP_UPDATE_DOWNLOADED } from '@shared/types'
 import { state } from './state'
 import { logMain } from './logging'
@@ -6,8 +8,8 @@ import { logMain } from './logging'
 /**
  * updater.ts — 公開發佈基礎:自動更新(electron-updater + GitHub Releases)
  *
- * 打 tag push 後 CI 產出安裝包 + latest.yml → 使用者端啟動 30 秒後靜默檢查,
- * 下載完成以浮層廣播提示重啟(不打斷使用中的提詞)。
+ * 有 app-update.yml 更新來源的安裝包會在啟動 30 秒後檢查，下載完成後提示重啟。
+ * 目前私有草稿的 publish:null 不會帶這個檔案，因此不啟動無效的更新請求。
  * dev 環境(isPackaged=false)自動跳過——electron-updater 在未打包環境會拋錯。
  *
  * electron-updater 以動態 import + try/catch 載入:若打包配置出錯(asar 內缺
@@ -16,6 +18,11 @@ import { logMain } from './logging'
  *  打包版零視窗、零日誌、零 userData 寫入,完全無法診斷)。
  */
 const CHECK_DELAY_MS = 30_000
+
+/** electron-builder 有設定 publish provider 時才會把此檔放進 resources。 */
+function hasUpdateSource(resourcesPath: string): boolean {
+  return existsSync(join(resourcesPath, 'app-update.yml'))
+}
 
 /** typeof import 的型別;實際 interop 形狀由 Node 對 CJS 包的動態 import 決定 */
 type UpdaterModule = typeof import('electron-updater')
@@ -32,6 +39,10 @@ const log = logMain
 
 export function initUpdater(): void {
   if (!app.isPackaged) return
+  if (!hasUpdateSource(process.resourcesPath)) {
+    log('INFO', '此安裝包未設定更新來源，略過自動更新檢查')
+    return
+  }
 
   void import('electron-updater')
     .then((mod) => {

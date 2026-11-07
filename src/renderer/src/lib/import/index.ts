@@ -28,6 +28,12 @@ export function formatFromName(name: string): ImportFormat | null {
   return EXT_FORMAT[m[0].toLowerCase()] ?? null
 }
 
+/** UI 的讀檔前檢查與解析入口共用同一份格式上限。 */
+export function maxImportBytesForName(name: string): number {
+  const format = formatFromName(name)
+  return format === 'docx' || format === 'pptx' || format === 'pdf' ? MAX_CONTAINER_BYTES : MAX_TEXT_BYTES
+}
+
 export interface ImportPreview {
   format: ImportFormat
   /** 文字類才有;docx/pptx/pdf 一律 UTF-8 內部編碼,不顯示 */
@@ -49,7 +55,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
   if (!format) throw new ImportError('unsupported', `不支援這種檔案：${name}`)
   const warnings: string[] = []
   const container = format === 'docx' || format === 'pptx' || format === 'pdf'
-  if (bytes.length > (container ? MAX_CONTAINER_BYTES : MAX_TEXT_BYTES))
+  if (bytes.length > maxImportBytesForName(name))
     throw new ImportError('too-large', `檔案過大（${(bytes.length / 1048576).toFixed(1)} MB），超過 ${format} 的匯入上限。`)
   let text = ''
   let encoding: DetectedEncoding | null = null

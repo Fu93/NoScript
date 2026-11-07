@@ -75,3 +75,9 @@ export function checkVersionConsistency(pkgVersion, changelog) {
   }
   return problems
 }
+
+/** tag 發布時，安裝檔內的版本必須與 Release 名稱完全一致。 */
+export function checkReleaseTag(tag, pkgVersion) {
+  if (!tag) return [] // 本地與手動建置沒有 tag
+  return tag === `v${pkgVersion}` ? [] : [`發布 tag ${tag} 與 package.json 版本 ${pkgVersion} 不一致`]
+}

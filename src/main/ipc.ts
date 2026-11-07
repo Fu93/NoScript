@@ -14,6 +14,7 @@ import { consumeStartupNotice, mergeSettingsPatch, saveSettings, saveSettingsThr
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
+import { writeTextFileAtomically } from './atomicExport'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
@@ -789,7 +790,7 @@ export function registerIpc(): void {
     })
     if (canceled || !filePath) return { ok: false, error: 'canceled' }
     try {
-      await writeFile(filePath, args.content, 'utf-8')
+      await writeTextFileAtomically(filePath, args.content)
     } catch (err) {
       throw new Error(`匯出失敗，檔案沒有寫入（${err instanceof Error ? err.message : String(err)}）`)
     }

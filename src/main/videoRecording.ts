@@ -22,9 +22,9 @@
  */
 import { app, dialog } from 'electron'
 import type { BrowserWindow } from 'electron'
-import { createWriteStream, type WriteStream } from 'fs'
-import { mkdir, readdir, rename, copyFile, unlink, stat } from 'fs/promises'
-import { dirname, join } from 'path'
+import { constants, createWriteStream, type WriteStream } from 'fs'
+import { mkdir, readdir, rename, copyFile, link, unlink, stat } from 'fs/promises'
+import { basename, dirname, join, relative } from 'path'
 import { state } from './state'
 import { logMain } from './logging'
 import { recordingRoots } from './appProtocol'
@@ -52,6 +52,8 @@ let current: Active | null = null
 /** 最近一次 finish 收掉的暫存檔。save 只認它 —— 從目錄裡「挑一個」會在
  *  上一次的檔沒清乾淨時存錯東西。 */
 let lastFinished: string | null = null
+/** 保留與清除是互斥決定；兩個 IPC 請求不能同時搬動同一批暫存檔。 */
+let resolvingOrphans = false
 
 function liveWindow(): BrowserWindow | null {
   const win = state.mainWindow
@@ -74,6 +76,20 @@ async function moveFile(src: string, dst: string): Promise<void> {
   }
 }
 
+/** 自動命名的目的地只准新建，避免檔名檢查後被另一個程序搶先建立時覆寫影片。 */
+async function moveFileExclusive(src: string, dst: string): Promise<void> {
+  try {
+    // 同卷用硬連結，避免複製長錄影；link 遇到既存目的地會原子地回 EEXIST。
+    await link(src, dst)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (!['EXDEV', 'EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS'].includes(code ?? '')) throw err
+    // 跨卷或不支援硬連結時仍用獨占複製，不退回會覆寫的 rename/copyFile。
+    await copyFile(src, dst, constants.COPYFILE_EXCL)
+  }
+  await unlink(src)
+}
+
 /** 目的地已存在就補 -1 / -2…:覆寫使用者的影片比多一個檔糟得多 */
 async function uniquePath(dir: string, name: string): Promise<string> {
   const dot = name.lastIndexOf('.')
@@ -86,6 +102,19 @@ async function uniquePath(dir: string, name: string): Promise<string> {
       candidate = join(dir, `${base}-${i}${ext}`)
     } catch {
       return candidate
+    }
+  }
+}
+
+async function moveIntoUniquePath(src: string, dir: string, name: string): Promise<string> {
+  for (;;) {
+    const dst = await uniquePath(dir, name)
+    try {
+      await moveFileExclusive(src, dst)
+      return dst
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      // 另一個程序剛好在 stat 與 link/copyFile 之間建立檔案，重新選名。
     }
   }
 }
@@ -113,8 +142,10 @@ export interface VideoRecordingResult {
  * previewable 說 true、handler 卻 404,player 永遠轉不出畫面。
  */
 function isPreviewable(p: string): boolean {
-  const norm = p.replace(/\\/g, '/')
-  return recordingRoots().some((r) => norm.startsWith(r.replace(/\\/g, '/')))
+  const name = basename(p)
+  if (!/\.(webm|mp4)$/i.test(name)) return false
+  // app://rec 只會在根目錄直接尋找 basename，子資料夾和同字首的相鄰目錄都無法服務。
+  return recordingRoots().some((root) => relative(root, p) === name)
 }
 
 function previewFields(p: string): Pick<VideoRecordingResult, 'previewName' | 'previewable'> {
@@ -123,8 +154,12 @@ function previewFields(p: string): Pick<VideoRecordingResult, 'previewName' | 'p
 }
 
 export async function beginVideoRecording(): Promise<VideoRecordingResult> {
-  // 上一段還沒收尾(理論上不會,但沒收的 handle 會讓暫存目錄一直長大)
-  if (current) await abortVideoRecording()
+  // renderer 崩潰或重載後，main 可能仍握著上一段 stream。新錄影不能把它刪掉；
+  // 關檔後留在暫存目錄，讓「未完成錄影」救援流程找回已寫入的部分。
+  if (current) {
+    const abandoned = await closeActive()
+    if (abandoned) logMain('WARN', `上一段錄影未收尾，已保留在暫存目錄：${abandoned.path}`)
+  }
   const dir = tempDir()
   await ensureDir(dir)
   lastFinished = null
@@ -197,7 +232,17 @@ async function closeActive(): Promise<{ path: string; bytes: number; failed: str
     active.stream.once('error', () => resolve())
     active.stream.end(() => resolve())
   })
+  // end() 期間仍可能收到最後一次寫入的錯誤；不能沿用關檔前擷取的狀態。
+  result.failed = active.failed
   return result
+}
+
+/** renderer 進程消失時關閉 main 仍握著的 stream，讓重載後的救援清單能看見檔案。 */
+export async function finalizeInterruptedVideoRecording(): Promise<boolean> {
+  const closed = await closeActive()
+  if (!closed) return false
+  logMain('WARN', `renderer 中斷，錄影已保留在暫存目錄：${closed.path}`)
+  return true
 }
 
 /** 收尾但**不刪檔**:檔案留在暫存區,等 save / abort 決定。 */
@@ -229,50 +274,48 @@ export async function saveVideoRecording(defaultName: string): Promise<VideoReco
   const tempPath = lastFinished
   lastFinished = null
 
-  const opts = {
-    defaultPath: join(await ensureVideosThenDir(), defaultName),
-    filters: [{ name: '影片', extensions: ['webm', 'mp4'] }]
-  }
-  const win = liveWindow()
-  const { canceled, filePath } = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-
-  if (canceled || !filePath) {
-    const box = {
-      type: 'warning' as const,
-      buttons: ['存到預設資料夾', '放棄這段錄影'],
-      defaultId: 0,
-      cancelId: 1,
-      title: '這段錄影要保留嗎？',
-      message: '你取消了另存，這段錄影還沒有寫進任何地方。',
-      detail: '選「存到預設資料夾」會把它放到「影片/ScriptZen」；選「放棄」才會真的刪掉。'
-    }
-    const pick = win ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box)
-    if (pick.response === 0) {
-      try {
-        const dir = await ensureVideosThenDir()
-        const dst = await uniquePath(dir, defaultName)
-        await moveFile(tempPath, dst)
-        return { ok: true, filePath: dst, autoSaved: true, ...previewFields(dst) }
-      } catch (err) {
-        // 保留失敗:檔還在暫存區,啟動時還找得回來 —— 說清楚而不是刪掉
-        lastFinished = tempPath
-        const msg = err instanceof Error ? err.message : String(err)
-        logMain('ERROR', `錄影存到預設資料夾失敗：${msg}`)
-        return { ok: false, error: msg }
-      }
-    }
-    await unlink(tempPath).catch(() => undefined)
-    return { ok: false, error: 'discarded' }
-  }
-
   try {
+    const opts = {
+      // 預設資料夾不可寫時，仍要讓使用者在另存對話框選別的磁碟或資料夾。
+      // 只有選擇「存到預設資料夾」時才需要先建立它。
+      defaultPath: join(videosDir(), defaultName),
+      filters: [{ name: '影片', extensions: ['webm', 'mp4'] }]
+    }
+    const win = liveWindow()
+    const { canceled, filePath } = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+
+    if (canceled || !filePath) {
+      const box = {
+        type: 'warning' as const,
+        buttons: ['存到預設資料夾', '放棄這段錄影'],
+        defaultId: 0,
+        // Esc / 關閉對話框只能走保留；刪檔必須明確點「放棄」。
+        cancelId: 0,
+        title: '這段錄影要保留嗎？',
+        message: '你取消了另存，這段錄影還沒有寫進任何地方。',
+        detail: '選「存到預設資料夾」會把它放到「影片/ScriptZen」；選「放棄」才會真的刪掉。'
+      }
+      const pick = win ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box)
+      if (pick.response !== 1) {
+        const dir = await ensureVideosThenDir()
+        const dst = await moveIntoUniquePath(tempPath, dir, defaultName)
+        return { ok: true, filePath: dst, autoSaved: true, ...previewFields(dst) }
+      }
+      // 放棄只有在真的刪掉檔案後才能回報；刪不掉要讓使用者重試。
+      await unlink(tempPath)
+      return { ok: false, error: 'discarded' }
+    }
+
     await ensureDir(dirname(filePath))
     // 對話框在覆寫前已經問過一次,所以直接寫
     await moveFile(tempPath, filePath)
     return { ok: true, filePath, ...previewFields(filePath) }
   } catch (err) {
+    // 建立目的地、原生對話框、搬移或刪檔失敗，暫存檔仍可由使用者重試。
     lastFinished = tempPath
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    const error = err instanceof Error ? err.message : String(err)
+    logMain('ERROR', `錄影存檔失敗：${error}`)
+    return { ok: false, error }
   }
 }
 
@@ -305,6 +348,8 @@ export async function listOrphanRecordings(): Promise<OrphanRecording[]> {
   for (const f of files) {
     if (!f.startsWith('rec-') || !f.endsWith('.webm')) continue
     const p = join(dir, f)
+    // 目前的 stream 還在寫這個檔；它不是 orphan，不能讓「保留/放棄」搬走或刪掉。
+    if (p === current?.path) continue
     try {
       const s = await stat(p)
       // 0 位元組 = 開了檔但一片都沒寫進去,那不是「未完成的錄影」
@@ -319,9 +364,33 @@ export async function listOrphanRecordings(): Promise<OrphanRecording[]> {
 export async function resolveOrphanRecordings(
   mode: 'keep' | 'discard'
 ): Promise<{ ok: boolean; moved?: number; error?: string }> {
+  if (resolvingOrphans) return { ok: false, error: '未完成錄影正在處理，請稍候再試。' }
+  resolvingOrphans = true
+  try {
+    return await resolveOrphanRecordingsOnce(mode)
+  } finally {
+    resolvingOrphans = false
+  }
+}
+
+async function resolveOrphanRecordingsOnce(
+  mode: 'keep' | 'discard'
+): Promise<{ ok: boolean; moved?: number; error?: string }> {
   const orphans = await listOrphanRecordings()
   if (mode === 'discard') {
-    for (const o of orphans) await unlink(o.path).catch(() => undefined)
+    const failures: string[] = []
+    for (const o of orphans) {
+      try {
+        await unlink(o.path)
+      } catch (err) {
+        failures.push(`${basename(o.path)}：${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    if (failures.length) {
+      const error = `${failures.length} 段未完成錄影無法刪除（${failures.join('；')}）`
+      logMain('ERROR', error)
+      return { ok: false, error }
+    }
     return { ok: true, moved: 0 }
   }
   try {
@@ -329,8 +398,7 @@ export async function resolveOrphanRecordings(
     let moved = 0
     for (const o of orphans) {
       const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')
-      const dst = await uniquePath(dir, `未完成錄影-${stamp}.webm`)
-      await moveFile(o.path, dst)
+      await moveIntoUniquePath(o.path, dir, `未完成錄影-${stamp}.webm`)
       moved += 1
     }
     return { ok: true, moved }

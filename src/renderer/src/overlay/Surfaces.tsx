@@ -394,6 +394,7 @@ export function PhraseSurface({
     <FitColumn fontSize={fontSize}>
       {/* 行寬鎖 30-35 字(W3C 中文排版甜蜜點),一眼掃完不動頭 */}
       <div
+        data-phrase-text="1"
         className="tp-text flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
@@ -458,6 +459,7 @@ export function BulletSurface({
   return (
     <FitColumn fontSize={fontSize * 1.05} className="select-none">
       <div
+        data-bullet-title="1"
         className="font-semibold text-white"
         style={{ fontSize: fitPx(fontSize * 1.05), lineHeight: 1.7, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
       >
@@ -473,7 +475,7 @@ export function BulletSurface({
           ))}
         </ul>
       )}
-      <div className="mt-3 text-[10px] tabular-nums text-studio-400">
+      <div data-bullet-page="1" className="mt-3 text-[10px] tabular-nums text-studio-400">
         {state.bulletIndex + 1} / {model.bullets.length} ・ ← → 切換
       </div>
     </FitColumn>
@@ -629,6 +631,7 @@ export function KaraokeSurface({
     <FitColumn fontSize={fontSize} className="select-none">
       {/* 同 LensSurface:詞距只留在原文有空白的邊界(見 karaokeTokenSpacing) */}
       <div
+        data-karaoke-text="1"
         className="tp-text flex flex-wrap gap-y-0.5 font-semibold"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >

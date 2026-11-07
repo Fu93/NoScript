@@ -28,7 +28,8 @@
  *    資料回來了,實際上什麼都沒發生,還要等下一次用到才發現。
  */
 import { db } from './db'
-import type { Script } from '@shared/types'
+import type { AppSettings, Script } from '@shared/types'
+import { validateSettingsPatch } from '@shared/settingsPatch'
 
 export const BACKUP_FORMAT = 'ai-teleprompter-backup'
 export const BACKUP_VERSION = 1
@@ -84,6 +85,19 @@ export function stripSecrets<T>(value: T): T {
   return value
 }
 
+/** 備份裡的空金鑰只是「沒有匯出」，還原時不能拿它清掉這台電腦現有的金鑰。 */
+function omitSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(omitSecrets)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value)) {
+      if (!SECRET_FIELD.test(key)) out[key] = omitSecrets(entry)
+    }
+    return out
+  }
+  return value
+}
+
 /** 統計各 store 筆數 —— 匯入前的確認對話框要靠它說清楚「會換掉幾筆」。 */
 export async function currentCounts(): Promise<BackupCounts> {
   return { scripts: await db.scripts.count() }
@@ -116,6 +130,26 @@ export function serializeBackup(b: BackupFile): string {
 /** 驗證並解析。每一種失敗都給人話 —— 呼叫端直接把訊息顯示出來,不吞。 */
 export class BackupError extends Error {}
 
+function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿格式不正確，未取代現有資料。`)
+    }
+    const s = row as Partial<Script>
+    if (
+      typeof s.title !== 'string' ||
+      typeof s.content !== 'string' ||
+      !Number.isFinite(s.createdAt) ||
+      !Number.isFinite(s.updatedAt) ||
+      (s.tags !== undefined && (!Array.isArray(s.tags) || !s.tags.every((tag) => typeof tag === 'string'))) ||
+      (s.lastUsedAt !== undefined && !Number.isFinite(s.lastUsedAt))
+    ) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿缺少必要欄位或欄位格式不正確，未取代現有資料。`)
+    }
+  }
+}
+
 export function parseBackup(text: string): BackupFile {
   let raw: unknown
   try {
@@ -133,10 +167,19 @@ export function parseBackup(text: string): BackupFile {
       `備份檔的版本是 ${String(b.version)}，比這個 App 能讀的 ${BACKUP_VERSION} 新。請先更新 App 再還原。`
     )
   }
+  if (b.version !== BACKUP_VERSION) throw new BackupError('備份檔的版本格式不正確。')
   const d = b.data
   if (!d || !Array.isArray(d.scripts)) {
     throw new BackupError('備份檔缺少資料內容（data.scripts）。檔案可能損毀。')
   }
+  assertValidScripts(d.scripts)
+  if (!b.counts || b.counts.scripts !== d.scripts.length) {
+    throw new BackupError('備份檔的講稿筆數與資料不符，未取代現有資料。')
+  }
+  // 舊版可能沒有 settings；此時只還原講稿。壞掉的設定容器則在取代前拒絕。
+  if (b.settings === undefined) b.settings = {}
+  const settingsError = validateSettingsPatch(b.settings)
+  if (settingsError) throw new BackupError(`備份檔的${settingsError}，未取代現有資料。`)
   /*
    * 舊版備份裡還有 sessions / practiceRuns 兩個陣列(面試練習與會議紀錄)。
    * 那些資料現在沒有地方可以還原 —— 但那不是拒收整份檔案的理由:檔案裡的
@@ -157,6 +200,8 @@ export interface ImportResult {
  * 帶著舊 id 寫回去會讓「下次新增」拿到一個已存在的鍵。改成讓 Dexie 重新發號。
  */
 export async function importBackup(b: BackupFile): Promise<ImportResult> {
+  // 也守住直接呼叫此函式的路徑；驗證必須先於 transaction.clear()。
+  assertValidScripts(b.data.scripts)
   const counts: BackupCounts = { scripts: b.data.scripts.length }
 
   // 一個 store 寫到一半失敗會留下「清空但沒寫回」的狀態。Dexie 的 transaction
@@ -180,5 +225,30 @@ export async function importBackup(b: BackupFile): Promise<ImportResult> {
   })
 
   return { counts }
+}
+
+/** 還原跨 main 設定檔與 IndexedDB；講稿寫入失敗時把設定回復到原值。 */
+export async function restoreBackup(
+  b: BackupFile,
+  readSettings: () => Promise<AppSettings>,
+  applySettings: (patch: Record<string, unknown>) => Promise<void>
+): Promise<ImportResult> {
+  const settingsError = validateSettingsPatch(b.settings)
+  if (settingsError) throw new BackupError(`備份檔的${settingsError}，未取代現有資料。`)
+  assertValidScripts(b.data.scripts)
+  const previous = await readSettings()
+  try {
+    await applySettings(omitSecrets(b.settings) as Record<string, unknown>)
+    return await importBackup(b)
+  } catch (err) {
+    try {
+      await applySettings(previous as unknown as Record<string, unknown>)
+    } catch (rollbackErr) {
+      throw new BackupError(
+        `備份還原失敗，且原設定無法回復：${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`
+      )
+    }
+    throw err
+  }
 }
 

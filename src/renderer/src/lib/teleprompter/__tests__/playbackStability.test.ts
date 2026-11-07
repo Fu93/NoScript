@@ -23,7 +23,7 @@ function simulate(
   content: string,
   durationMs: number,
   seed = 7
-): { drift: number; maxFrameCostMs: number; steps: number; e: TeleprompterEngine } {
+): { drift: number; wallElapsedMs: number; maxFrameCostMs: number; steps: number; e: TeleprompterEngine } {
   const model = buildScriptModel(content)
   const e = new TeleprompterEngine(
     model,
@@ -50,13 +50,14 @@ function simulate(
   }
   const played = e.getState().elapsedMs
   const drift = total0 - played - (e.getRemainingMs() ?? 0)
-  return { drift, maxFrameCostMs, steps, e }
+  return { drift, wallElapsedMs: t - 1000, maxFrameCostMs, steps, e }
 }
 
 describe('30 分鐘模擬播放:無漂移', () => {
   it('逐詞高亮(英文長稿):30 分鐘後剩餘時間誤差 < 1 幀', () => {
-    const { drift, steps } = simulate('karaoke', longEn(20_000), THIRTY_MIN)
+    const { drift, wallElapsedMs, steps, e } = simulate('karaoke', longEn(20_000), THIRTY_MIN)
     expect(steps).toBeGreaterThan(4000) // 確實走了數千步
+    expect(Math.abs(e.getState().elapsedMs - wallElapsedMs)).toBeLessThan(1)
     expect(Math.abs(drift)).toBeLessThan(50)
   })
   it('逐詞高亮(中文長稿)', () => {
@@ -69,9 +70,9 @@ describe('30 分鐘模擬播放:無漂移', () => {
     expect(Math.abs(drift)).toBeLessThan(50)
   })
   it('連續捲動:位置 = 速度 × 播放時間(次像素誤差)', () => {
-    const { e } = simulate('scroll', longEn(20_000), THIRTY_MIN, 17)
+    const { e, wallElapsedMs } = simulate('scroll', longEn(20_000), THIRTY_MIN, 17)
     const st = e.getState()
-    expect(Math.abs(st.scrollPos - (40 * st.elapsedMs) / 1000)).toBeLessThan(0.01)
+    expect(Math.abs(st.scrollPos - (40 * wallElapsedMs) / 1000)).toBeLessThan(0.01)
   })
   it('每幀 tick 成本(含長稿)遠低於一幀預算', () => {
     const { maxFrameCostMs } = simulate('phrase', longZh(100_000), 60_000, 19)
@@ -84,16 +85,17 @@ describe('60 分鐘模擬播放(2026-10-20):中英 × phrase/karaoke/scroll,bull
   for (const [lang, content] of [['zh', longZh(100_000)], ['en', longEn(20_000)]] as const) {
     for (const mode of ['phrase', 'karaoke'] as const) {
       it(`${mode}(${lang}):60 分鐘剩餘時間誤差 < 1 幀、仍在播放`, () => {
-        const { drift, e } = simulate(mode, content, SIXTY_MIN, 23)
+        const { drift, wallElapsedMs, e } = simulate(mode, content, SIXTY_MIN, 23)
         console.log(`[sim60] ${mode}/${lang} drift=${drift.toFixed(3)}ms elapsed=${Math.round(e.getState().elapsedMs)}`)
         expect(e.getState().status).toBe('playing')
+        expect(Math.abs(e.getState().elapsedMs - wallElapsedMs)).toBeLessThan(1)
         expect(Math.abs(drift)).toBeLessThan(50)
       })
     }
     it(`scroll(${lang}):60 分鐘位置 = 速度 × 時間`, () => {
-      const { e } = simulate('scroll', content, SIXTY_MIN, 29)
+      const { e, wallElapsedMs } = simulate('scroll', content, SIXTY_MIN, 29)
       const st = e.getState()
-      expect(Math.abs(st.scrollPos - (40 * st.elapsedMs) / 1000)).toBeLessThan(0.02)
+      expect(Math.abs(st.scrollPos - (40 * wallElapsedMs) / 1000)).toBeLessThan(0.02)
     })
   }
   it('bullet:60 分鐘 tick 不推進、不播放', () => {

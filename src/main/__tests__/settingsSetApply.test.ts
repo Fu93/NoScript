@@ -111,7 +111,7 @@ describe('SettingsSet 的原生視窗套用閘', () => {
     ]
     for (const k of windowKeys) {
       m.apply.mockClear()
-      callSettingsSet({ overlay: { [k]: true } })
+      callSettingsSet({ overlay: { [k]: ['pillScale', 'width', 'height'].includes(k) ? 1 : true } })
       expect(m.apply, `overlay.${k} 影響原生視窗,必須套用`).toHaveBeenCalledTimes(1)
     }
   })

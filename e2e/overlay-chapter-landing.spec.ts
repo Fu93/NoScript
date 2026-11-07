@@ -80,7 +80,8 @@ for (const mode of ['phrase', 'karaoke', 'bullet'] as const) {
           await expect(badge).toContainText(`第 ${ch} /`)
           // 浮層會在中英數字間補空白(「章節 2 開頭」),所以用 regex
           const marker = lang === 'zh' ? new RegExp(mode === 'bullet' ? `第\\s?${ch}\\s?章` : `章節\\s?${ch}\\s?開頭`) : new RegExp(mode === 'bullet' ? `Chapter ${ch}` : `section\\s?${ch}(?!\\d)`)
-          await expect(ov.locator('[data-overlay-surface], main, body').first(), `${mode} 跳到第 ${ch} 章後畫面應顯示該章開頭`).toContainText(marker)
+          const readingText = ov.locator(mode === 'phrase' ? '[data-phrase-text]' : mode === 'karaoke' ? '[data-karaoke-text]' : '[data-bullet-title]')
+          await expect(readingText, `${mode} 跳到第 ${ch} 章後正文應顯示該章開頭`).toContainText(marker)
         }
       } finally {
         await app.close()

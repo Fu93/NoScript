@@ -40,6 +40,7 @@ import { PhraseVisuals } from '../lib/teleprompter/constants'
 import { effectiveEngineRate } from '../lib/calibration'
 import { useTeleprompterEngine } from './useTeleprompterEngine'
 import { useFollowMode } from './useFollowMode'
+import { createInitialSnapshot } from '../lib/initialSnapshot'
 import { MoreMenu } from './MoreMenu'
 import { parseChapters } from '../lib/import/chapters'
 import { chapterTargets, stepChapter } from '../lib/teleprompter/chapterNav'
@@ -450,23 +451,28 @@ export default function OverlayApp(): JSX.Element {
   useEffect(() => {
     document.body.style.background = 'transparent'
     document.documentElement.style.background = 'transparent'
-    void window.api.getSettings().then(setSettings)
-    void window.api.overlayGetLastPayload().then(setPayload)
+    const settingsSnapshot = createInitialSnapshot(setSettings)
+    const payloadSnapshot = createInitialSnapshot(setPayload)
     const offScript = window.api.onOverlayLoadScript((p) => {
       // 同一份稿改版同步:接手位置與播放狀態,不歸零、不自動播放(2026-10-20 審計)
       carryOverRef.current = !!p.sync
       carriedContentRef.current = !!p.sync
       if (p.sync) {
-        setPayload(p)
+        payloadSnapshot.update(p)
         return
       }
-      setPayload(p)
+      payloadSnapshot.update(p)
       resetProgress()
       // 主視窗「開始提詞」= 打開就開始講;實際 play 在 content 變化後的 effect
       autoPlayRef.current = true
     })
-    const offSettings = window.api.onSettingsChanged(setSettings)
+    const offSettings = window.api.onSettingsChanged((s) => settingsSnapshot.update(s))
+    // 先訂閱再取初始快照；讀取期間若有推播，舊回覆不能蓋掉新狀態。
+    void settingsSnapshot.load(() => window.api.getSettings()).catch(() => undefined)
+    void payloadSnapshot.load(() => window.api.overlayGetLastPayload()).catch(() => undefined)
     return () => {
+      settingsSnapshot.dispose()
+      payloadSnapshot.dispose()
       offScript()
       offSettings()
     }

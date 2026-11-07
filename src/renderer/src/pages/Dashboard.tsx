@@ -48,18 +48,24 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
    * 開浮層的唯一入口:總覽頁的「開始提詞」與清單每列的「提詞」行為必須一致。
    * 空稿不開空浮層,引導回講稿頁先寫內容。
    */
-  const launchScript = async (s: Script): Promise<void> => {
+  const launchScript = async (s: Script): Promise<boolean> => {
     if (!s.content.trim()) {
       toast.info('這份講稿還是空的——先到「提詞講稿」寫點內容再開始提詞。')
       onNavigate('scripts')
-      return
+      return false
     }
-    await db.scripts.update(s.id!, { lastUsedAt: Date.now() })
+    try {
+      await db.scripts.update(s.id!, { lastUsedAt: Date.now() })
+    } catch (err) {
+      // 最近使用時間只是排序資訊；寫入失敗不能阻止已存在的講稿開啟浮層。
+      reportError('最近使用時間無法更新', err, { event: 'storage_write_failed', quiet: true })
+    }
     try {
       await window.api.overlayShow({ scriptId: s.id, title: s.title, content: s.content })
+      return true
     } catch (err) {
       reportError('無法開啟提詞浮層', err, { event: 'overlay_show_failed' })
-      return
+      return false
     }
   }
 
@@ -75,7 +81,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         createdAt: now,
         updatedAt: now
       })
-      await launchScript({
+      const opened = await launchScript({
         id,
         title: DEMO_SCRIPT_TITLE,
         content: DEMO_SCRIPT_CONTENT,
@@ -83,7 +89,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         updatedAt: now
       })
       onNavigate('scripts')
-      toast.info('已建立範例講稿，可以直接改成你自己的內容。')
+      if (opened) toast.info('已建立範例講稿，可以直接改成你自己的內容。')
     } catch (err) {
       reportError('無法建立範例講稿', err, { event: 'storage_write_failed' })
     } finally {

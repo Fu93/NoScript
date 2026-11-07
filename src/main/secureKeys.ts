@@ -20,7 +20,8 @@
  */
 
 import { app, safeStorage } from 'electron'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from 'fs'
+import { randomUUID } from 'crypto'
 import { dirname, join } from 'path'
 import type { AppSettings } from '@shared/types'
 
@@ -63,13 +64,27 @@ export function getUserKeys(): SecureKeys | null {
   return readSecureKeys()
 }
 
+type KeyWriteIo = Pick<typeof import('fs'), 'writeFileSync' | 'renameSync' | 'unlinkSync'>
+
+/** 寫入失敗時保留舊金鑰檔；暫存檔與目的檔放在同一個目錄。 */
+export function writeSecureKeysAtomic(filePath: string, encrypted: Buffer, io: KeyWriteIo = { writeFileSync, renameSync, unlinkSync }): void {
+  const tempPath = `${filePath}.tmp-${randomUUID()}`
+  try {
+    io.writeFileSync(tempPath, encrypted, { flag: 'wx' })
+    io.renameSync(tempPath, filePath)
+  } catch (err) {
+    try { io.unlinkSync(tempPath) } catch { /* 暫存檔不存在或刪不掉時仍須回報原錯誤 */ }
+    throw err
+  }
+}
+
 export function setUserKeys(keys: SecureKeys): boolean {
   try {
     if (!safeStorage.isEncryptionAvailable()) return false
     const enc = safeStorage.encryptString(JSON.stringify(keys))
     const p = KEYS_FILE()
     mkdirSync(dirname(p), { recursive: true })
-    writeFileSync(p, enc)
+    writeSecureKeysAtomic(p, enc)
     invalidateApiKeyCache()
     return true
   } catch {

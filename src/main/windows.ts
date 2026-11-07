@@ -10,6 +10,7 @@ import { logMain } from './logging'
 import { trayIconPath } from './tray'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
+import { finalizeInterruptedVideoRecording } from './videoRecording'
 
 const isDev = !app.isPackaged
 
@@ -94,7 +95,21 @@ function watchRendererHealth(win: BrowserWindow, label: string): void {
     // 浮層掛掉時主視窗還活著,重載是無感的;主視窗掛掉時使用者只會看到一片空白,
     // 而 state.closeBlocker 還留在記憶體裡 —— 重新載入後的錯誤邊界讀得到它,
     // 於是復原畫面能說出「你剛剛正在錄音」而不是一句通用話。
-    win.reload()
+    if (label !== 'main' || state.mainWindow !== win) {
+      win.reload()
+      return
+    }
+    // 錄影 stream 在 main 裡，renderer 死掉後不會再送 finish。先關檔再重載，
+    // 否則新頁面首次查詢 orphan 時會錯過這一段，使用者當次工作階段看不到救援入口。
+    void finalizeInterruptedVideoRecording()
+      .catch((err: unknown) => {
+        logMain('ERROR', `renderer 中斷後錄影關檔失敗：${err instanceof Error ? err.message : String(err)}`)
+      })
+      .finally(() => {
+        if (state.mainWindow !== win) return
+        state.isRecording = false
+        if (!win.isDestroyed()) win.reload()
+      })
   })
 }
 

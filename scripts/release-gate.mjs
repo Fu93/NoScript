@@ -316,15 +316,15 @@ export function extraSummary(name) {
  * 與其讓整個閘門跟著紅(然後人開始忽略紅燈),不如把 flake 與回歸分開。
  * 分不開的時候它就是回歸,閘門照樣紅。
  */
-async function runE2E() {
-  const jsonOut = join(ROOT, 'test-results', 'gate-full.json')
-  mkdirSync(join(ROOT, 'test-results'), { recursive: true })
+export async function runE2E(runCommand = run, root = ROOT) {
+  const jsonOut = join(root, 'test-results', 'gate-full.json')
+  mkdirSync(join(root, 'test-results'), { recursive: true })
   rmSync(jsonOut, { force: true })
 
   process.stdout.write(C.dim('  (第一次嘗試,收集失敗清單…)\n'))
   // 直接呼叫 playwright 而不是走 run-e2e.mjs:這裡需要拿到 JSON 報告來
   // 抽出失敗清單做「只重跑失敗的那幾支」。檔案清單仍然來自 manifest。
-  const first = await run(npx, ['playwright', 'test', ...blockingArgs(), '--reporter=list,json'], {
+  const first = await runCommand(npx, ['playwright', 'test', ...blockingArgs(), '--reporter=list,json'], {
     env: { PLAYWRIGHT_JSON_OUTPUT_NAME: jsonOut }
   })
   if (first === 0) return { code: 0, flaky: [] }
@@ -359,9 +359,8 @@ async function runE2E() {
       '\n'
   )
 
-  const second = await run(npx, ['playwright', 'test', ...files, '--grep', grep, '--retries=0'], {
-    env: AUDIT_ENV
-  })
+  // 與第一次使用相同環境；額外開 audit 橋會把真正的回歸誤判成 flake。
+  const second = await runCommand(npx, ['playwright', 'test', ...files, '--grep', grep, '--retries=0'])
   rmSync(jsonOut, { force: true })
 
   if (second === 0) {

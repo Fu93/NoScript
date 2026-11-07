@@ -77,6 +77,19 @@ export function localDataFileTargets(dirs: LocalDataDirs, io: Pick<WipeIo, 'read
     { id: 'settings', path: join(dirs.userData, 'settings.json') },
     { id: 'apiKeys', path: join(dirs.userData, 'keys.enc') }
   ]
+  // 啟動時為損毀設定留下的救援副本可能含舊版明文金鑰；「刪除所有」必須一併清理。
+  // 原子寫入中途當機也可能留下同目錄暫存檔。只匹配 App 自己產生的名稱。
+  try {
+    for (const name of io.readdirSync(dirs.userData)) {
+      if (/^settings\.corrupt-\d+\.json$/.test(name) || name === 'settings.json.tmp') {
+        targets.push({ id: 'settings', path: join(dirs.userData, name) })
+      } else if (/^keys\.enc\.tmp-[0-9a-f-]{36}$/i.test(name)) {
+        targets.push({ id: 'apiKeys', path: join(dirs.userData, name) })
+      }
+    }
+  } catch {
+    // 全新安裝尚無 userData 時，固定檔案也不會存在；交給 wipe 的 exists 判斷。
+  }
   try {
     for (const name of io.readdirSync(dirs.logDir)) {
       if (name.endsWith('.log')) targets.push({ id: 'logs', path: join(dirs.logDir, name) })
