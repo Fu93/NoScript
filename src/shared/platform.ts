@@ -72,17 +72,19 @@ export function captureProtectionNote(platform: PlatformId): CaptureNote {
 }
 
 /** 「分享前模擬測試」的說明與通過後的措辭(與 captureProtectionNote 同一套結論)。 */
-export function shareTestNote(platform: PlatformId): { intro: string; pass: string } {
+export function shareTestNote(platform: PlatformId): { intro: string; pass: string; fail: string } {
   if (platform === 'darwin') {
     return {
       intro:
         '用本機的螢幕擷取抓一張主螢幕縮圖給你看。macOS 上不同軟體走的擷取路徑不同（ScreenCaptureKit 或舊式），這張圖只代表這一條路徑；浮層有出現，代表至少有一條路徑看得到它。',
-      pass: '這條擷取路徑沒有看到浮層。不代表 Zoom、Teams、QuickTime 等也看不到，請再用實際要用的軟體小窗確認。'
+      pass: '這條擷取路徑沒有看到浮層。不代表 Zoom、Teams、QuickTime 等也看不到，請再用實際要用的軟體小窗確認。',
+    fail: '縮圖裡看得到浮層 —— 擷取保護目前沒有生效（保護被關閉，或 Windows 版本早於 2004）。把「螢幕擷取隱形」打開後再測一次；仍看得到時，正式錄影前請改把提詞放在第二螢幕。'
     }
   }
   return {
     intro: '用本機的螢幕擷取抓一張主螢幕縮圖給你看。浮層不該出現；有出現代表擷取保護沒有生效。',
-    pass: '這條擷取路徑沒有看到浮層。不同軟體的擷取方式可能不同，重要場合請用實際要用的軟體小窗確認一次。'
+    pass: '這條擷取路徑沒有看到浮層。不同軟體的擷取方式可能不同，重要場合請用實際要用的軟體小窗確認一次。',
+    fail: '縮圖裡看得到浮層 —— 擷取保護目前沒有生效。把「螢幕擷取隱形」打開後再測一次；仍看得到時，正式錄影或分享前請改把提詞放在第二螢幕。'
   }
 }
 

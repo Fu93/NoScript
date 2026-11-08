@@ -1,12 +1,5 @@
 import { app, dialog } from 'electron'
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  renameSync,
-  statSync,
-  unlinkSync
-} from 'fs'
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'fs'
 import { join } from 'path'
 
 /**
@@ -32,26 +25,33 @@ export function rotateIfLarge(): void {
   try {
     const p = logFile()
     if (!existsSync(p) || statSync(p).size < MAX_BYTES) return
-    // main.log → main.1.log → main.2.log(最舊刪除)
-    for (let i = KEEP - 1; i >= 1; i--) {
-      const from = join(LOG_DIR(), `main.${i}.log`)
-      const to = join(LOG_DIR(), `main.${i + 1}.log`)
-      if (existsSync(from)) {
-        if (i + 1 > KEEP) unlinkSync(from)
-        else {
-          if (existsSync(to)) unlinkSync(to)
-          try {
-            // 這裡原本是一個 require('fs')。它不會換來任何東西:檔案頂端已經
-            // import 了同一個模組,而 Electron 打包後 fs 一定被解析得到。
-            // 保留 require 只會讓讀者以為 renameSync 有什麼取得成本上的顧慮。
-            renameSync(from, to)
-          } catch {
-            /* 忽略:輪替失敗不影響本體 */
-          }
-        }
+    // 輪替:main.log → main.1.log → main.2.log(最舊的 main.2 內容刪除),寫入從
+    // 乾淨的 main.log 重新開始。
+    //
+    // 原實作的兩個 bug(虛擬 fs 逐步模擬證實,PRODUCTIZATION_GAPS O-4 記過「這段
+    // 沒有測試」—— 這正是它活到現在的原因,這次連測試一起補):
+    //   1. 迴圈只位移 .1/.2,最後 `unlinkSync(main.log)` 把**當前這份直接刪掉**,
+    //      而不是 rename 成 main.1 —— 「保留 3 檔」不存在:main.1 槽永遠空,
+    //      每次輪替剛好毀掉最新的 1MB,而那正是崩潰當下的現場。
+    //   2. 位移從 main.2 → main.3 開始,造出 KEEP 之外的「第 4 檔」。
+    const slot = (n: number): string => join(LOG_DIR(), `main.${n}.log`)
+    // 從最舊的槽位開始讓位;Node 的 renameSync 在 Windows 走 MOVEFILE_REPLACE_EXISTING,
+    // 直接覆蓋目的地 —— **不要**先 unlink 同名檔再 rename(同 tick 的刪+建是
+    // Windows 上著名的 FS 競態,會留下開不進去的檔)。
+    for (let i = KEEP - 2; i >= 1; i--) {
+      if (!existsSync(slot(i))) continue
+      try {
+        renameSync(slot(i), slot(i + 1))
+      } catch {
+        /* 忽略:輪替失敗不影響本體 */
       }
     }
-    unlinkSync(p)
+    // 最後一環(原實作缺的):當前檔讓位給 main.1,寫入從乾淨的 main.log 重新開始
+    try {
+      renameSync(p, slot(1))
+    } catch {
+      /* 忽略:輪替失敗不影響本體 */
+    }
   } catch {
     /* 忽略 */
   }

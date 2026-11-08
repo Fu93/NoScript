@@ -260,9 +260,11 @@ describe('endpointHost', () => {
     expect(endpointHost('http://localhost:11434')).toBe('localhost:11434')
   })
 
-  it('不是合法 URL 時不丟整段,也不丟空字串', () => {
+  it('不是合法 URL 時不丟整段,也不丟空字串;長得像憑證的殘段先過遮蔽', () => {
     expect(endpointHost('htt')).toBe('htt')
-    expect(endpointHost('x'.repeat(100))).toHaveLength(41) // 40 + 省略號
+    // 誤貼進 Base URL 欄的金鑰前綴(≥40 字的 base64/hex 形狀)會被形狀遮蔽吃掉
+    // —— 寧可過度遮蔽,也不要把金鑰前 40 字帶進公開診斷報告
+    expect(endpointHost('x'.repeat(100))).toBe('（已隱藏）')
     expect(endpointHost(undefined)).toBeNull()
     expect(endpointHost(null)).toBeNull()
   })

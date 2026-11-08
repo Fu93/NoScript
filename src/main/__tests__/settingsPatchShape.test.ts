@@ -31,6 +31,8 @@ const m = vi.hoisted(() => ({
   sent: [] as Array<{ channel: string; payload: unknown }>,
   ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   fakeWin: {
+    // broadcastSettings 會查 isDestroyed(防「已銷毀視窗」競態,見 state.ts)
+    isDestroyed: (): boolean => false,
     webContents: {
       send: (channel: string, payload: unknown): void => {
         m.sent.push({ channel, payload })

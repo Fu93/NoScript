@@ -64,7 +64,9 @@ export function initState(): void {
 
 export function broadcastSettings(): void {
   for (const win of BrowserWindow.getAllWindows()) {
-    win.webContents.send(IPC.OverlaySettingsChanged, state.settings)
+    // hide/show 與視窗銷毀交錯時,getAllWindows 可能仍回傳銷毀中的視窗;
+    // 對已銷毀 webContents.send 會丟 "Object has been destroyed" → uncaughtException。
+    if (!win.isDestroyed()) win.webContents.send(IPC.OverlaySettingsChanged, state.settings)
   }
 }
 

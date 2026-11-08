@@ -69,6 +69,19 @@ const lastSeen = new Map<string, { at: number; suppressed: number }>()
 /** 錯誤碼統計(診斷報告用)。只統計 E_* 開頭的碼。 */
 const errorCounts = new Map<string, { count: number; lastAt: string }>()
 
+/**
+ * IPC 邊界的形狀與大小驗證。
+ *
+ * 「有界是硬性的」只在 code 來自固定清單的假設下成立;LogEvent 來自 renderer
+ * (可被 XSS 的那一側),不能信它的形狀:獨特的 code 每個都能繞過鍵級 rate-limit,
+ * 兩張 Map 就會無界成長(正在錄影時 OOM = 整場沒收),任意長的 name 原樣進
+ * 日誌與診斷報告。所以:name 只收 EventName 的 snake_case 形狀(不符整筆丟棄)、
+ * code 只收 E_* 形狀、兩張 Map 有鍵數上限。
+ */
+const EVENT_NAME_RE = /^[a-z0-9_]{1,64}$/
+const EVENT_CODE_RE = /^E_[A-Z0-9_]{1,64}$/
+const MAX_EVENT_KEYS = 200
+
 function dir(): string {
   return join(app.getPath('userData'), 'logs')
 }
@@ -83,18 +96,26 @@ function dir(): string {
 export function recordEvent(payload: EventPayload): void {
   try {
     const at = new Date().toISOString()
-    const key = `${payload.name}|${payload.code ?? ''}`
+    // EventName 是編譯期聯集、執行期不存在,而 LogEvent 來自 renderer —— 在這裡驗形狀。
+    // 合法呼叫端都有型別保證(typecheck 擋住拼錯的成員),所以形狀不符的整筆丟棄
+    // 不會誤殺任何真事件;放行的 name 至多 64 字、 snake_case,與全體成員同形。
+    if (typeof payload.name !== 'string' || !EVENT_NAME_RE.test(payload.name)) return
+    const name = payload.name as EventName
+    const code = typeof payload.code === 'string' && EVENT_CODE_RE.test(payload.code) ? payload.code : undefined
+    const key = `${name}|${code ?? ''}`
 
     // 計數**先做**,再做抑制:被抑制的事件也要計數,否則「重複 40 次」
     // 這個診斷重點會隨著抑制一起消失。
-    if (payload.code) {
-      const cur = errorCounts.get(payload.code)
+    if (code) {
+      const cur = errorCounts.get(code)
       if (cur) {
         cur.count += 1
         cur.lastAt = at
-      } else {
-        errorCounts.set(payload.code, { count: 1, lastAt: at })
+      } else if (errorCounts.size < MAX_EVENT_KEYS) {
+        errorCounts.set(code, { count: 1, lastAt: at })
       }
+      // 超過上限就丟棄**新**鍵:既有鍵的計數照常累加,統計不會歸零,
+      // 但被灌出來的雜訊鍵進不了記憶體。
     }
 
     const prev = lastSeen.get(key)
@@ -102,11 +123,32 @@ export function recordEvent(payload: EventPayload): void {
       prev.suppressed += 1
       return
     }
-    const suppressed = prev?.suppressed ?? 0
+    if (!lastSeen.has(key) && lastSeen.size >= MAX_EVENT_KEYS) {
+      // Map 依插入序迭代;砍最舊的一把讓新的進得來,避免 lastSeen 無界成長。
+      const oldest = lastSeen.keys().next().value
+      if (oldest !== undefined) lastSeen.delete(oldest)
+    }
     lastSeen.set(key, { at: Date.now(), suppressed: 0 })
+    const suppressed = prev?.suppressed ?? 0
 
     // 遮蔽在**這裡**,不是寫入之後:唯一保證敏感欄位不落盤的地方。
-    const fields = redactEventFields(payload.fields)
+    // 形狀驗證先於遮蔽:型別上的 string|number|boolean|null 在執行期不存在,
+    // 巢狀物件會**整棵跳過** redactEventFields(它只看頂層鍵名)落進公開日誌;
+    // 鍵數/鍵長/字串長度與 metrics 同形封頂(無界成長點)。
+    const fields = payload.fields
+      ? redactEventFields(
+          Object.fromEntries(
+            Object.entries(payload.fields as Record<string, unknown>)
+              .filter(
+                ([k, v]) =>
+                  k.length <= 64 &&
+                  (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null)
+              )
+              .slice(0, 16)
+              .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 300) : v])
+          ) as Record<string, string | number | boolean | null>
+        )
+      : undefined
     // message 也要過一次形狀遮蔽 —— 它與 fields 是兩條不同的通道:
     // fields 靠欄位名(可窮舉),message 只能靠值的形狀。而 message 的內容
     // 有一部分是供應商的原文(見 shared/observability.ts 的 redactMessageSecrets),
@@ -118,13 +160,15 @@ export function recordEvent(payload: EventPayload): void {
     // 而 metrics 這條路徑**不會**經過 redactEventFields。
     const metrics = payload.metrics
       ? Object.fromEntries(
-          Object.entries(payload.metrics).filter(
-            ([, v]) => typeof v === 'number' && Number.isFinite(v)
-          )
+          Object.entries(payload.metrics)
+            // 鍵名長度與筆數都封頂:metrics 這條路徑不會經過 redactEventFields,
+            // 也不該成為另一個無界成長點(理由同 MAX_EVENT_KEYS)。
+            .filter(([k, v]) => k.length <= 64 && typeof v === 'number' && Number.isFinite(v))
+            .slice(0, 16)
         )
       : undefined
-    const stored: StoredEvent = { at, name: payload.name }
-    if (payload.code) stored.code = payload.code
+    const stored: StoredEvent = { at, name }
+    if (code) stored.code = code
     if (message) stored.message = message.slice(0, 500)
     if (fields) stored.fields = fields
     // 之前 metrics 只寫進檔案、不進記憶體 —— 而診斷報告是**從記憶體組的**。
@@ -141,11 +185,11 @@ export function recordEvent(payload: EventPayload): void {
     // 輪替直接呼叫 logging.ts 那一份 —— 門檻與保留檔數不該在兩個地方各寫一次。
     mkdirSync(dir(), { recursive: true })
     rotateIfLarge()
-    const parts: string[] = [`[${at}] [EVENT] ${payload.name}`]
-    if (payload.code) parts.push(`code=${payload.code}`)
+    const parts: string[] = [`[${at}] [EVENT] ${name}`]
+    if (code) parts.push(`code=${code}`)
     if (message) parts.push(`msg=${JSON.stringify(message.slice(0, 300))}`)
-    if (payload.metrics) {
-      for (const [k, v] of Object.entries(payload.metrics)) parts.push(`${k}=${v}`)
+    if (metrics) {
+      for (const [k, v] of Object.entries(metrics)) parts.push(`${k}=${v}`)
     }
     if (fields && Object.keys(fields).length > 0) {
       parts.push(`fields=${JSON.stringify(fields)}`)

@@ -69,7 +69,8 @@ export function initUpdater(): void {
         }
         const payload = state.updateInfo
         for (const win of BrowserWindow.getAllWindows()) {
-          win.webContents.send(APP_UPDATE_DOWNLOADED, payload)
+          // 下載完成與視窗關閉交錯時避免 "Object has been destroyed"(同 broadcastSettings)
+          if (!win.isDestroyed()) win.webContents.send(APP_UPDATE_DOWNLOADED, payload)
         }
       })
 

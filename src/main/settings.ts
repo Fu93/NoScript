@@ -95,6 +95,10 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   // value 吸附到最近格點),按一次「←」讀數還變大。在載入時修一次,
   // 之後寫入端(IPC/SettingsSet、校準、滑桿)都只會產生格點值。
   merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
+  // 新欄位與 snapPace 同一張桌子:settings.json 可能被手改,帶外值會讓
+  // 滑桿 thumb 與讀數各說各話(letterSpacing 負數甚至讓正文疊字不可讀)。
+  merged.overlay.letterSpacing = Math.max(0, Math.min(0.2, Number(merged.overlay.letterSpacing) || 0))
+  merged.overlay.timedScrollMin = Math.max(0, Math.min(30, Math.round(Number(merged.overlay.timedScrollMin) || 0)))
   return merged
 }
 

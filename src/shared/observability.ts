@@ -275,7 +275,7 @@ export function redactMessageSecrets(message: string): string {
       // **必須排在裸值規則之前**:裸值規則的值字元集排除引號,先跑的話連
       // 開引號都吃不到,整段金鑰會原樣留在報告裡(實測)。
       .replace(
-        /\b(api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|set[_-]?cookie|cookie|token|secret|password|passwd|pwd|authorization|credentials?|key)\b(\s*|["']\s*)([=:])(\s*["'])([^"']*)(["'])/gi,
+        /\b(api[_-]?key|access[_-]?token|auth(?:[_-]?token)?|refresh[_-]?token|id[_-]?token|client[_-]?secret|set[_-]?cookie|cookie|token|secret|password|passwd|pwd|authorization|credentials?|key)(?:[_-]?\d{1,3})?\b(\s*|["']\s*)([=:])(\s*["'])([^"']*)(["'])/gi,
         (_m: string, name: string, pre: string, sep: string, _post: string, _value: string, close: string) =>
           `${name}${pre}${sep}${close}${REDACTED}${close}`
       )
@@ -283,7 +283,7 @@ export function redactMessageSecrets(message: string): string {
       // 中間允許一個 scheme 字(Basic/Bearer),否則 `authorization: Basic …`
       // 只會遮到 "Basic" 這個字,後面的憑證本體原樣留著。
       .replace(
-        /\b(api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|set[_-]?cookie|cookie|token|secret|password|passwd|pwd|authorization|credentials?|key)\b\s*([=:])\s*(?:(?:basic|bearer)\s+)?([^\s"'`,;)\]}&(]+)/gi,
+        /\b(api[_-]?key|access[_-]?token|auth(?:[_-]?token)?|refresh[_-]?token|id[_-]?token|client[_-]?secret|set[_-]?cookie|cookie|token|secret|password|passwd|pwd|authorization|credentials?|key)(?:[_-]?\d{1,3})?\b\s*([=:])\s*(?:(?:basic|bearer)\s+)?([^\s"'`,;)\]}&(]+)/gi,
         (_m: string, name: string, sep: string) => `${name}${sep}${REDACTED}`
       )
       // JWT(xxx.yyy.zzz):Google / Supabase / 自架閘道都常見
@@ -414,7 +414,10 @@ export function endpointHost(url: string | undefined | null): string | null {
     const u = new URL(url)
     return u.port ? `${u.hostname}:${u.port}` : u.hostname
   } catch {
-    // 不是合法 URL(使用者打了半個字):原樣回傳短字串,不要整段丟進日誌。
-    return url.length <= 40 ? url : `${url.slice(0, 40)}…`
+    // 不是合法 URL(使用者打了半個字)。原樣回傳會把「誤貼進 Base URL 欄的
+    // 金鑰前綴」(OpenAI 舊版金鑰 ~40-51 字元)帶進公開診斷報告 —— 先過一次
+    // 形狀遮蔽再截斷,寧可過度遮蔽。
+    const s2 = redactMessageSecrets(url)
+    return s2.length <= 40 ? s2 : `${s2.slice(0, 40)}…`
   }
 }

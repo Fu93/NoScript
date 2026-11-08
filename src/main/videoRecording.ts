@@ -211,10 +211,14 @@ export async function appendVideoChunk(bytes: Uint8Array): Promise<VideoRecordin
   // 否則「剛好壞在這一輪」的那一片會變成一條卡死的等待。
   if (active.failed) return { ok: false, error: active.failed }
   if (flushed) return { ok: true }
-  // 背壓:WriteStream 自己排隊,這裡等它可寫 —— 不等的話長錄影會把 IPC 變成無限佇列
+  // 背壓:WriteStream 自己排隊,這裡等它可寫 —— 不等的話長錄影會把 IPC 變成無限佇列。
+  // 也要聽 close:closeActive 在 failed 分支走 destroy()(只發 close、沒有 error),
+  // end() 之後是否還發 drain 亦屬未承諾行為 —— 缺 close 的話,abort/finish 與
+  // 在途 chunk 的背壓等待交錯時,這個 Promise 永不定案,錄影流程靜默卡死。
   await new Promise<void>((resolve) => {
     active.stream.once('drain', () => resolve())
     active.stream.once('error', () => resolve())
+    active.stream.once('close', () => resolve())
   })
   return active.failed ? { ok: false, error: active.failed } : { ok: true }
 }
