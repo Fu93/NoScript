@@ -4196,6 +4196,16 @@ async function stepInventory(app, main, stt) {
       await clickEffectId(main, 'provider', 1)
       await sleep(900)
     }
+    if (st.seed === 'calibrated') {
+      await main.evaluate(async () => {
+        await window.api.setSettings({ personal: { profile: {
+          calibratedAt: Date.now(), ipdMm: 55, ipdSource: 'manual', ipdErrorMm: 0,
+          viewingDistanceCm: 40, hfovDeg: 0, charsPerMin: 268, sampleSeconds: 50,
+          sampleChars: 224, derivedFontSize: 23, derivedSpeed: 6
+        } } })
+      })
+      await sleep(800)
+    }
     if (st.seed === 'uncalibrated') {
       // 沒有個人參數時是「開始校準」,有參數才換成「重新校準」。
       await main.evaluate(async () => {
@@ -4357,8 +4367,11 @@ async function stepInventory(app, main, stt) {
       if (!pr.ok || !open) blocked(`狀態:${st.id}`, pr.ok ? '強制開啟了但 modal 沒有渲染' : forceWhy(pr))
       await sleep(500)
     }
-    if (st.seed === 'calStep1' || st.seed === 'calStep1Rated' || st.seed === 'calStep2') {
-      await main.evaluate((v) => window.__auditForce?.('calibration.step', v), st.seed === 'calStep2' ? 2 : 1)
+    if (st.seed === 'calStep1' || st.seed === 'calStep1Rated' || st.seed === 'calStep2' || st.seed === 'calStep2Apply') {
+      await main.evaluate((v) => window.__auditForce?.('calibration.step', v), st.seed === 'calStep2' || st.seed === 'calStep2Apply' ? 2 : 1)
+    }
+    if (st.seed === 'calStep2Apply') {
+      await main.evaluate((v) => window.__auditForce?.('calibration.finalPhase', v), 2)
       await sleep(800)
     }
     if (st.seed === 'calStep1Rated') {

@@ -128,6 +128,12 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       if (v !== 0 && v !== 1 && v !== 2) return false
       setStep(v as Step)
       return true
+    }),
+    registerAuditControl('calibration.finalPhase', (arg) => {
+      const v = Number(arg)
+      if (v !== 0 && v !== 1 && v !== 2) return false
+      setFinalPhase(v)
+      return true
     }), [])
 
   /**

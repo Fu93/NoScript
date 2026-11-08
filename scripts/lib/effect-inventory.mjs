@@ -146,6 +146,7 @@ export const STATES = [
    */
   { id: 'calibration/step1-rated', page: 'calibration', nav: 'calibration', seed: 'calStep1Rated' },
   { id: 'calibration/step2', page: 'calibration', nav: 'calibration', seed: 'calStep2' },
+  { id: 'calibration/step2-apply', page: 'calibration', nav: 'calibration', seed: 'calStep2Apply' },
   { id: 'settings/default', page: 'settings', nav: 'settings', seed: 'none' },
   /**
    * 雲端辨識的三個欄位只在 `settings.stt.engine === 'cloud'` 時才渲染。
@@ -157,6 +158,7 @@ export const STATES = [
   { id: 'settings/stt-cloud', page: 'settings', nav: 'settings', seed: 'sttCloud' },
   // 沒有個人參數時是「開始校準」,有參數才換成「重新校準」——兩顆都要被列舉到。
   { id: 'settings/uncalibrated', page: 'settings', nav: 'settings', seed: 'uncalibrated' },
+  { id: 'settings/calibrated', page: 'settings', nav: 'settings', seed: 'calibrated' },
   /**
    * 這裡原本還有四格:settings/openai(AI 供應商切到 OpenAI 相容)、
    * settings/ollama-connected(Ollama 模型選單),以及兩格準備度卡片
@@ -294,6 +296,11 @@ export const CONTROLS = [
   { key: key('calibration', 'button', '中文'), step: 'calibration', note: '切換朗讀文語言' },
   { key: key('calibration', 'button', 'English'), step: 'calibration', note: '同上' },
   { key: key('calibration', 'button', '中英混排'), step: 'calibration', note: '同上' },
+  { key: key('calibration', 'button', '重新量測 / 手動修改'), step: 'calibration', note: 'SummaryCard 的重做入口' },
+  { key: key('calibration', 'button', '重新量測'), step: 'calibration', note: 'SummaryCard 重做語速量測' },
+  { key: key('calibration', 'button', '修改'), step: 'calibration', note: 'SummaryCard 手動修改' },
+  { key: key('calibration', 'button', '去校正'), step: 'calibration', note: 'SummaryCard 導航到校準' },
+  { key: key('calibration', 'button', '重新校正'), step: 'calibration', note: 'SummaryCard 重新校正' },
   { key: key('calibration', 'button', '開啟攝影機偵測'), step: 'calibration', note: '假攝影機下影格真的有在流(臉部量測另計)' },
   { key: key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), step: 'calibration', note: '手動距離真的進到下一步的推導' },
   { key: key('calibration', 'button', '用手動距離繼續'), step: 'calibration', note: '真的進到 step 1' },
@@ -365,6 +372,8 @@ export const CONTROLS = [
   { key: key('settings', 'input:range', '語速倍率'), step: 'settings', note: '拖動真的寫進 overlay.rate' },
   { key: key('settings', 'input:range', '行距'), step: 'settings', note: '拖動真的寫進 overlay.lineHeight' },
   { key: key('settings', 'input:range', '不透明度'), step: 'settings', note: '拖動真的寫進 overlay.opacity' },
+  { key: key('settings', 'input:range', '欄寬（每行最多幾個字）'), step: 'settings', note: '拖動真的寫進 overlay.columnChars(0 = 跟著浮層寬度)' },
+  { key: key('settings', 'input:range', '播放倒數'), step: 'settings', note: '拖動真的寫進 overlay.playCountdown(0 = 關閉)' },
   { key: key('settings', 'input:range', '字間距'), step: 'settings', note: '拖動真的寫進 overlay.letterSpacing(0 = 預設)' },
   { key: key('settings', 'input:range', '定時捲動（目標時長）'), step: 'settings', note: '拖動真的寫進 overlay.timedScrollMin(0 = 關閉)' },
   { key: key('settings', 'button', '連續捲動'), step: 'settings', note: '選了真的把 overlay.displayMode 換成 scroll' },
