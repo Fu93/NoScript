@@ -7,7 +7,14 @@
 
 ## [Unreleased]
 
-(空 — 下一次變更從這裡開始)
+### 第八輪:完成度複查修復(2026-11-08)
+
+- SRT 取消/關閉後不再跳紅色「轉出失敗」(dispose 的 reject 靜默為 info)
+- 「回到開頭」補跟讀守衛(第六個入口)
+- 快速上手第三步即時收勾
+- README 補逐字稿(SRT)與 Markdown 匯出功能說明
+- 匯入預覽對話框補 data-modal-backdrop(1 行清掉 ~80 筆 text-covered 稽核問題)
+- 5 處 small-tap-target 加大命中區(匯入 ✕ / toast 關閉 / 校準語言鈕 / 取消下載 / 底欄設定連結)
 
 ## [0.3.0-beta.2] - 2026-11-08
 

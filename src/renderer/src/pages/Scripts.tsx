@@ -688,7 +688,14 @@ export default function Scripts({
       else if (saved.error && saved.error !== 'canceled') throw new Error(saved.error)
       // canceled = 轉錄成功了、只是沒存 — 靜默(成果在記憶體裡,重按可重新匯出)
     } catch (err) {
-      toast.error(`逐字稿轉出失敗。${describeError(err)}`)
+      // 取消(按下取消鈕/關 modal/切頁)會讓 dispose reject 在飛轉錄 — 訊息含「已釋放」,
+      // 使用者剛剛已經看到「已取消」toast,不要再用紅色「轉出失敗」疊一條打臉自己
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('已釋放')) {
+        toast.info('逐字稿轉錄已取消。')
+      } else {
+        toast.error(`逐字稿轉出失敗。${describeError(err)}`)
+      }
     } finally {
       client?.dispose()
       if (srtClientRef.current === client) srtClientRef.current = null
@@ -1664,7 +1671,7 @@ export default function Scripts({
                     : `每分鐘 ${settings.overlay.paceCpm} 字滾動，`}
                   於{' '}
                   <button
-                    className="inline-block underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
+                    className="inline-block min-h-[28px] px-1 underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
                     onClick={() => onNavigate?.('settings')}
                   >
                     「設定」頁

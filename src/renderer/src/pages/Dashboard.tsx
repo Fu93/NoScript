@@ -59,6 +59,8 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
     }
     try {
       await db.scripts.update(s.id!, { lastUsedAt: Date.now() })
+      // 即時收勾:快速上手第三步按了就要讓清單知道 — 不重查 DB,只更新 state
+      setScripts((prev) => prev.map((x) => (x.id === s.id ? { ...x, lastUsedAt: Date.now() } : x)))
     } catch (err) {
       // 最近使用時間只是排序資訊；寫入失敗不能阻止已存在的講稿開啟浮層。
       reportError('最近使用時間無法更新', err, { event: 'storage_write_failed', quiet: true })

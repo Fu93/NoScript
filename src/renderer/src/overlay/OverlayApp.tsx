@@ -1488,7 +1488,7 @@ export default function OverlayApp(): JSX.Element {
             label: '回到開頭',
             title: '回到開頭',
             icon: <span className="text-[12px] font-bold leading-none">↺</span>,
-            onSelect: controls.restart,
+            onSelect: () => { guardPlayForFollowRef.current?.(); controls.restart() },
           },
         ]),
     {

@@ -1398,7 +1398,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 type="button"
                 disabled={recording || transcribing}
                 aria-pressed={passageLang === l}
-                className={cn('rounded-md border px-2 py-1', passageLang === l ? 'border-ink-100 text-ink-100' : 'border-rule text-ink-400')}
+                className={cn('rounded-md border px-2 py-1 min-h-[28px]', passageLang === l ? 'border-ink-100 text-ink-100' : 'border-rule text-ink-400')}
                 onClick={() => {
                   passageLangTouched.current = true
                   setPassageLang(l)
