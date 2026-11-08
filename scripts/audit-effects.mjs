@@ -2543,6 +2543,9 @@ async function stepCalibration(main) {
     await sleep(600)
     await clickText(main, '下一步')
     await sleep(900)
+    // step2 三段式:強制到 finalPhase 2(套用卡)讓套用鈕與 ± 出現
+    await main.evaluate(() => window.__auditForce?.('calibration.finalPhase', 2))
+    await sleep(600)
     const applied = await clickText(main, '套用個人化設定')
     await sleep(1200)
     const profile = (await readSettings(main)).personal.profile
