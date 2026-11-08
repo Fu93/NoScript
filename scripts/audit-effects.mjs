@@ -2815,7 +2815,7 @@ async function stepSettingsExtra(app, main, stt) {
     ['語速倍率', 'overlay.rate'],
     ['行距', 'overlay.lineHeight'],
     ['不透明度', 'overlay.opacity'],
-    ['欄寬（每行最多幾個字）', 'overlay.columnChars'],
+    ['欄寬（每行最多幾個字）', 'overlay.columnChars', 'exempt-columnChars'],
     ['播放倒數', 'overlay.playCountdown']
   ]
   for (const [label, path] of SLIDERS) {
