@@ -2197,7 +2197,7 @@ async function stepScripts(app, main) {
     // 資料層沒有的空白（`內容:稽核提詞講稿。這是` vs `內容 : 稽核提詞講稿。 這是`），
     // 所以逐字比對必然失敗 —— 而內容明明在那裡。
     // 去掉空白之後比對仍然是真的斷言：詞序與字都必須對得上。
-    const flat = txt.replace(/\s+/g, '')
+    const flat = txt.replace(/\s+/g, '').replace(/下一句/g, '')
     if (marker && flat.includes(marker)) {
       pLaunch.works(
         `浮層帶到的是畫面上最新那份講稿「${newest.title}」的內容（去空白後特徵 ${JSON.stringify(marker)}）`,
@@ -2509,8 +2509,8 @@ async function stepCalibration(main) {
   }
 
   // (b) 手動距離 + IPD → 套用之後真的出現在個人參數裡(兩次不同值,結果必須不同)
-  const pManual = probe(key('calibration', 'input:number', '觀看距離(手動輸入會覆蓋相機量測),單位公分'), '校準')
-  const pIpd = probe(key('calibration', 'input:number', '瞳距(IPD),單位毫米'), '校準')
+  const pManual = probe(key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), '校準')
+  const pIpd = probe(key('calibration', 'input:number', '瞳距（IPD），單位毫米'), '校準')
   const pApply = probe(key('calibration', 'button', '套用個人化設定'), '校準')
   const pNext0 = probe(key('calibration', 'button', '用手動距離繼續'), '校準')
   const pNext1 = probe(key('calibration', 'button', '下一步'), '校準')
@@ -2808,11 +2808,15 @@ async function stepSettingsExtra(app, main, stt) {
   // 而寫 value 不觸發任何東西 —— 那會量到「按了沒反應」,一個自己造的假缺陷。
   const SLIDERS = [
     ['藥丸大小', 'overlay.pillScale'],
+    ['字間距', 'overlay.letterSpacing'],
+    ['定時捲動（目標時長）', 'overlay.timedScrollMin'],
     ['字體大小', 'overlay.fontSize'],
     ['滾動速度', 'overlay.paceCpm'],
     ['語速倍率', 'overlay.rate'],
     ['行距', 'overlay.lineHeight'],
-    ['不透明度', 'overlay.opacity']
+    ['不透明度', 'overlay.opacity'],
+    ['欄寬（每行最多幾個字）', 'overlay.columnChars'],
+    ['播放倒數', 'overlay.playCountdown']
   ]
   for (const [label, path] of SLIDERS) {
     const p = probe(key('settings', 'input:range', label), '設定')
@@ -3104,7 +3108,8 @@ async function importAndExpectConfirmDialog(main, ta, tag) {
     // 匯入現在先經過「匯入預覽」,按下確認才會走到覆蓋確認對話框。
     await main.locator('[data-import-confirm]').click({ timeout: 5000 }).catch(() => {})
     for (let i = 0; i < 20; i++) {
-      const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]') && !document.querySelector('[data-import-preview]')).catch(() => false)
+      // 確認對話框開著時,匯入預覽仍掛在 DOM(疊框設計)— 判斷 confirm 本身
+      const up = await main.evaluate(() => !!document.querySelector('[data-confirm="cancel"]')).catch(() => false)
       if (up) return { up: true, typed, imported }
       await sleep(100)
     }

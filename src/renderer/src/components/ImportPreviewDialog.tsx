@@ -37,14 +37,14 @@ export function ImportPreviewDialog({
     cancelRef.current?.focus()
   }, [])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6" data-import-preview="1">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6" data-import-preview="1" data-modal-backdrop="1">
       <div role="dialog" aria-modal="true" aria-label="匯入預覽" className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-rule bg-ink-850 p-5 text-sm text-ink-200">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 font-medium text-ink-100">
             <FileText size={16} className="shrink-0 text-ink-300" />
             <span className="truncate" title={fileName}>匯入預覽 · {fileName}</span>
           </div>
-          <button ref={cancelRef} className="text-ink-400 hover:text-ink-100" onClick={onCancel} aria-label="取消匯入">
+          <button ref={cancelRef} className="-mr-1 flex h-7 w-7 items-center justify-center text-ink-400 hover:text-ink-100" onClick={onCancel} aria-label="取消匯入">
             <X size={15} />
           </button>
         </div>

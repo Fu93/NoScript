@@ -151,7 +151,7 @@ export function ToastHost(): JSX.Element | null {
               // (稽核的 small-tap-target 在每一個 toast 狀態都報到它)。
               // 圖示維持 13px 不變,只把命中區放大 —— 放大的視覺影響用 -mr 吸收,
               // 否則 toast 會整個變寬 11px,那是在改一個不是問題的版面。
-              className="-mr-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
+              className="-mr-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
               onClick={() => dismiss(t.id)}
               title="關閉"
               aria-label="關閉通知"

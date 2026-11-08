@@ -1664,7 +1664,7 @@ export default function Scripts({
                     : `每分鐘 ${settings.overlay.paceCpm} 字滾動，`}
                   於{' '}
                   <button
-                    className="underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
+                    className="inline-block underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
                     onClick={() => onNavigate?.('settings')}
                   >
                     「設定」頁

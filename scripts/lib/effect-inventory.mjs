@@ -289,9 +289,9 @@ export const CONTROLS = [
    */
 
   // ───────────── 個人化校準 ─────────────
-  { key: key('calibration', 'input:number', '瞳距(IPD),單位毫米'), step: 'calibration', note: '改 IPD 真的改變推導出的視距' },
+  { key: key('calibration', 'input:number', '瞳距（IPD），單位毫米'), step: 'calibration', note: '改 IPD 真的改變推導出的視距' },
   { key: key('calibration', 'button', '開啟攝影機偵測'), step: 'calibration', note: '假攝影機下影格真的有在流(臉部量測另計)' },
-  { key: key('calibration', 'input:number', '觀看距離(手動輸入會覆蓋相機量測),單位公分'), step: 'calibration', note: '手動距離真的進到下一步的推導' },
+  { key: key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), step: 'calibration', note: '手動距離真的進到下一步的推導' },
   { key: key('calibration', 'button', '用手動距離繼續'), step: 'calibration', note: '真的進到 step 1' },
   { key: key('calibration', 'button', '開始朗讀'), step: 'calibration', note: '按下後真的開始收音(假麥克風);語速數值本身需要 Whisper,不在這一條的斷言範圍' },
   { key: key('calibration', 'button', '再測一次'), step: 'calibration', note: '同一顆收音鈕的已量測態(rateResult 有值):按下重開收音。渲染在 calibration/step1-rated' },
