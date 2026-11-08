@@ -266,7 +266,8 @@ export function ScrollSurface({
           fontSize: settings.fontSize,
           lineHeight: settings.lineHeight,
           textShadow: '0 1px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)',
-          letterSpacing: '0.02em',
+          // 字間距設定走 --tp-letter-spacing(OverlayApp 根);0.02em 是未設定的舊基線
+          letterSpacing: 'var(--tp-letter-spacing, 0.02em)',
           ...(settings.columnChars > 0
             ? { maxWidth: columnMaxWidthPx(settings.columnChars, settings.fontSize), marginInline: 'auto' }
             : {})
@@ -429,6 +430,7 @@ export function PhraseSurface({
         <div
           className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
           style={{ fontSize: fitPx(Math.max(14, fontSize * 0.55)) }}
+          title={nextSentence}
         >
           下一句：{stripHeadingMark(nextSentence)}
         </div>
@@ -509,12 +511,12 @@ export function LensSurface({
           {bullet?.title ?? '—'}
         </div>
         {bullet && bullet.subPoints.length > 0 && (
-          <div className="mt-0.5 truncate text-[11px] text-studio-400" style={{ opacity: 0.8 }}>
+          <div className="mt-0.5 truncate text-[11px] text-studio-400" style={{ opacity: 0.8 }} title={bullet.subPoints[0]}>
             {bullet.subPoints[0]}
           </div>
         )}
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }} title={`下一點：${next?.title ?? '（結束）'}`}>
             下一點：{next?.title ?? '（結束）'}
           </div>
         )}
@@ -549,7 +551,7 @@ export function LensSurface({
           ))}
         </div>
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }} title={`下一詞組：${nextChunk ?? '（結束）'}`}>
             下一詞組：{nextChunk ?? '（結束）'}
           </div>
         )}
@@ -576,6 +578,7 @@ export function LensSurface({
       <div
         className="min-h-[23px] truncate leading-snug text-studio-300 reading-shadow"
         style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.38 }}
+        title={prevSentence ?? undefined}
       >
         {prevSentence}
       </div>
@@ -606,6 +609,7 @@ export function LensSurface({
         <div
           className="truncate pb-1.5 leading-snug text-studio-300 reading-shadow"
           style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.62 }}
+          title={nextSentence ? `下一句：${nextSentence}` : undefined}
         >
           下一句：{nextSentence ?? '—'}
         </div>

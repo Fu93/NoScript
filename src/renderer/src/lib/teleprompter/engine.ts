@@ -54,6 +54,9 @@ export interface EngineOptions {
    * 剩餘時間也就準。未量測(藥丸/貼鏡)時退回 scrollSpeed。
    */
   paceCpm?: number
+  /** 定時捲動:目標時長(秒)。給了且內容可捲時,以 maxScroll ÷ 時長 反推速度,
+   *  蓋過 paceCpm 推導(見 scrollPxPerSec)。 */
+  timedScrollSec?: number
   /** scroll 模式:內容總高(px) */
   totalH?: number
   /** scroll 模式:視窗內可視高(px) */
@@ -62,8 +65,7 @@ export interface EngineOptions {
    * scroll 模式:一行文字的高度(px)。
    *
    * 為什麼需要它:判斷「內容是否真的超出可視區」的門檻不該是 0。
-   * SCROLL_TAIL_PADDING_PX(讓最後一行滾出可視區的緩衝)會讓 maxScroll 在
-   * 內容完全放得下時仍然 > 0,而那 40px **全部是緩衝,沒有一行內容在下面**。
+   * 只多溢出幾 px 的稿捲起來等於沒動,不該被當成「需要捲動」。
    * 見 hasScrollableOverflow()。
    */
   lineHeightPx?: number
@@ -86,8 +88,6 @@ const UNITS_PER_MIN = MAX_WPM * 2
 const MS_PER_UNIT = 60000 / UNITS_PER_MIN
 /** 純標點 token 也給半個單位(讓高亮掃過它,但不拖長) */
 const MIN_TOKEN_UNITS = 0.5
-/** scroll 模式底部的額外緩衝(px),讓最後一行滾出可視區 */
-const SCROLL_TAIL_PADDING_PX = 40
 /**
  * 沒有量到行高時用的一行高度(px)。取 24 ≈ 16px 字 × 1.5 行高,是這個下限
  * 量級的保守值:寧可把「剛好放得下」當成放得下,也不要為了湊一個魔法數
@@ -184,7 +184,7 @@ export class TeleprompterEngine {
    * 播放中的方向是引擎 → DOM(RAF 層每幀直寫 scrollTop);暫停時 DOM 是唯一
    * 真相 —— 沒有這條路,恢復播放的第一幀會把畫面拉回暫停前的舊位置,
    * 使用者剛捲去核對的段落直接消失。clamp 到 maxScroll 只是防線:正常呼叫值
-   * 來自容器本身的 scrollTop,必然在範圍內(尾部還有 40px padding 緩衝)。
+   * 來自容器本身的 scrollTop,必然在範圍內(= maxScroll 的表達上限)。
    */
   seekScroll(pos: number): void {
     this.scrollPos = Math.max(0, Math.min(pos, this.maxScroll()))
@@ -433,7 +433,7 @@ export class TeleprompterEngine {
     //
     // 為什麼需要這道防線:藥丸(收合)與貼鏡形態沒有捲動容器,量測管線拿不到
     // scrollHeight,opts 裡的 totalH/wrapH 一直是 undefined,而 maxScroll() 對
-    // 未量測的退化值是 40px(只看 SCROLL_TAIL_PADDING_PX)。
+    // 未量測的退化值是 0 —— `next >= 0` 一幀內就會 completed。
     // 使用者視角試用發現的實際症狀:收合成藥丸後在主視窗換一份講稿,藥丸的狀態點
     // 600ms 就從「播放中」跳成「已播畢」,進度細線只閃一下就永遠消失;接著把藥丸
     // 展開,講稿仍停在頂端、狀態仍是 completed —— 提詞機看起來完全壞掉,而畫面上
@@ -447,7 +447,7 @@ export class TeleprompterEngine {
     //
     // 「完成」描述的是「使用者已經把這份稿從頭到尾看完」,而一頁放得下的稿根本
     // 沒有「從頭到尾」這件事 —— 這裡宣告完成等於對一件沒發生過的事結案。
-    // 舊行為(SCROLL_TAIL_PADDING_PX 撐出 40px 的假範圍 → 一幀內 completed)讓
+    // 舊行為(尾部緩衝撐出假範圍 → 一幀內 completed)讓
     // 使用者按下去只看見狀態跳成「已播畢」,提詞機看起來像壞掉。
     //
     // 與上一道「尚未量測」防線是同一個處置:時鐘照常累計(elapsedMs 在 tick() 就
@@ -551,7 +551,13 @@ export class TeleprompterEngine {
 
   /** 目前實際使用的捲速(px/s),見 EngineOptions.paceCpm */
   scrollPxPerSec(): number {
-    const { paceCpm, totalH } = this.opts
+    const { paceCpm, timedScrollSec, totalH } = this.opts
+    // 定時捲動優先:距離用 maxScroll(不含尾端 40vh spacer 的**可捲動**距離),
+    // 「十分鐘報告就是十分鐘」;未量測(藥丸/貼鏡)或放不下時自然退回下面兩條。
+    if (timedScrollSec && timedScrollSec > 0 && totalH && totalH > 0 && this.hasScrollableOverflow()) {
+      const dist = this.maxScroll()
+      if (dist > 0) return dist / timedScrollSec
+    }
     if (paceCpm && paceCpm > 0 && totalH && totalH > 0 && this.totalUnits > 0) {
       const sec = (this.totalUnits / paceCpm) * 60
       // 內容高 ÷ 唸完全稿所需秒數 = 每秒經過導讀線的內容高度(平均密度;
@@ -561,20 +567,27 @@ export class TeleprompterEngine {
     return this.opts.scrollSpeed
   }
 
+  /**
+   * scroll 模式可表達的捲動上限(px)。
+   *
+   * 刻意就是 `totalH − wrapH`(瀏覽器 scrollTop 的表達上限)、**不再外加尾部緩衝**:
+   * 舊版的 +40px 讓引擎宣稱可以捲到 DOM 表達不了的位置 —— 播放中靠 transform
+   * 補位,暫停/播畢清掉 transform 的瞬間內容整塊回跳 40px,且尾端多捲約 4 秒空白。
+   * 「讓最後一行滾出導讀線」的留白由 ScrollSurface 尾端的 40vh spacer 承擔
+   * (它本來就計入 scrollHeight,也就是 totalH)。
+   */
   private maxScroll(): number {
     const totalH = this.opts.totalH ?? 0
     const wrapH = this.opts.wrapH ?? 0
-    return Math.max(0, totalH - wrapH + SCROLL_TAIL_PADDING_PX)
+    return Math.max(0, totalH - wrapH)
   }
 
   /**
    * 內容是否真的超出可視區、值得自動捲動。
    *
    * 為什麼需要這個判斷(使用者視角實測,docs/UX_FINDINGS.md 第四輪 P0-1):
-   * maxScroll() 是 `max(0, totalH - wrapH + 40)`。**內容一頁放得下時,這個 40
-   * 就是全部的捲動範圍** —— 沒有任何一行內容在可視區下面,捲動它不會讓任何東西
-   * 被看到。而 tickScroll 只要 `next >= maxScroll` 就宣告 completed,於是按「開始
-   * 提詞」(自動播放)之後**一幀之內 playing → completed**,畫面寫「已播畢」。
+   * 只多溢出幾 px 的稿,maxScroll 雖然 > 0 但捲起來等於沒動,卻會被 tickScroll
+   * 在一秒內宣告 completed,畫面寫「已播畢」。
    *
    * 預設浮層 720×260 扣掉工具列約只剩 4 行,所以約 96 字以內的稿開箱即中 ——
    * 而 3~4 行的開場白正是「我剛開口」最常見的稿長。
@@ -654,7 +667,7 @@ export class TeleprompterEngine {
       }
       case 'scroll': {
         // 放得下就沒有「剩多少」:回傳 null 讓時間列只印「已播 X」,而不是
-        // 從 maxScroll 那 40px 緩衝算出一個必然歸零的倒數 → 又變成「已播畢」。
+        // 從一個 0 上限算出必然歸零的倒數 → 又變成「已播畢」。
         // (null 的既有語意是「這個模式沒有剩餘時間可估」,bullet 也是 null。)
         if (!this.hasScrollableOverflow()) return null
         const remain = this.maxScroll() - this.scrollPos
@@ -670,7 +683,7 @@ export class TeleprompterEngine {
   get progress(): number {
     if (this.displayMode === 'scroll') {
       // 放得下時進度沒有意義(永遠 0%,因為不推進),明確回 0 而不是拿
-      // scrollPos / 40 算出一條會跳動的假進度。
+      // scrollPos / 0 算出 NaN 或一條會跳動的假進度。
       if (!this.hasScrollableOverflow()) return 0
       const max = this.maxScroll()
       return max > 0 ? Math.min(1, this.scrollPos / max) : 0

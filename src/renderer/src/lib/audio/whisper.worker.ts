@@ -31,6 +31,8 @@ interface TranscribeMsg {
   id: number
   audio: Float32Array
   language?: string
+  /** true = 連同分段時間戳一起回(逐字稿/SRT 匯出用);false 只回純文字(跟讀) */
+  timestamps?: boolean
 }
 type InMsg = LoadMsg | TranscribeMsg
 
@@ -89,8 +91,37 @@ async function load(modelId: string, preferGpu: boolean, generation: number): Pr
   return 'wasm'
 }
 
-self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
-  const msg = e.data
+/**
+ * 訊息序列化閘。
+ *
+ * message handler 是 async,兩則訊息會**交錯**執行。client 端雖以 chain 逐段排隊,
+ * 但辨識逾時只 reject client 端的那筆 —— chain 隨即前進、下一段的 postMessage
+ * 立刻送達,而 worker 還在跑上一段,同一個 pipeline 被重入(它不可重入)。
+ * 載入同理:連續切兩次模型,兩三份 pipeline 會**並行下載**(small ≈ 500MB)。
+ * 這裡把所有訊息排成單一隊列逐則執行,是這兩個洞的共同收口;client 端的 chain
+ * 因此從「正確性的最後一道」降級為「減少排隊延遲的第一道」,逾時跳隊也安全。
+ */
+let draining = false
+const queue: InMsg[] = []
+
+self.addEventListener('message', (e: MessageEvent<InMsg>) => {
+  queue.push(e.data)
+  if (!draining) void drainQueue()
+})
+
+async function drainQueue(): Promise<void> {
+  draining = true
+  try {
+    while (queue.length > 0) {
+      const msg = queue.shift() as InMsg
+      await handleMessage(msg)
+    }
+  } finally {
+    draining = false
+  }
+}
+
+async function handleMessage(msg: InMsg): Promise<void> {
   try {
     if (msg.type === 'load') {
       currentGeneration = msg.generation
@@ -106,10 +137,20 @@ self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
         language: !msg.language || msg.language === 'auto' ? undefined : msg.language,
         task: 'transcribe',
         chunk_length_s: 30,
-        stride_length_s: 5
+        stride_length_s: 5,
+        // 逐字稿匯出需要分段時間戳(SRT cue);跟讀不需要(多了反而慢一點)
+        return_timestamps: msg.timestamps === true
       })
       const text = Array.isArray(out) ? out[0]?.text ?? '' : (out as { text: string }).text
-      self.postMessage({ type: 'result', id: msg.id, text: text.trim() })
+      const stamped = msg.timestamps === true
+      const raw = stamped ? (out as { chunks?: Array<{ text: string; timestamp: [number | null, number | null] }> }).chunks : undefined
+      self.postMessage({
+        type: 'result',
+        id: msg.id,
+        text: text.trim(),
+        // timestamp 可能是 [start, null](最後一段結束點未知)—— 交給 SRT 產生器夾
+        chunks: raw?.map((c) => ({ text: c.text, start: c.timestamp[0] ?? 0, end: c.timestamp[1] }))
+      })
       return
     }
   } catch (err) {
@@ -134,4 +175,4 @@ self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
       message
     })
   }
-})
+}

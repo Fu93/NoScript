@@ -25,7 +25,10 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
   const [loaded, setLoaded] = useState(false)
   /** 範例稿建立中:擋連點(建立講稿 + 開浮層是兩次 IPC,連點會建出兩份) */
   const [demoBusy, setDemoBusy] = useState(false)
-  const { settings, overlayVisible } = useSettings()
+  // 欄位選擇器而不是整包解構:store 任何欄位變化(含 overlayVisible 開/關)
+  // 都會讓整頁重渲染,而這一頁有熱鍵列表與多張卡片。
+  const settings = useSettings((s) => s.settings)
+  const overlayVisible = useSettings((s) => s.overlayVisible)
   /** 註冊失敗的全域熱鍵(見 lib/hotkeys.ts 檔頭) */
   const conflicts = useHotkeyConflicts()
   const hasProfile = !!settings?.personal?.profile
@@ -181,7 +184,13 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
           (() => {
             const steps = [
               { label: '建立或載入一份講稿', done: hasContentScript, cta: '到講稿頁', go: () => onNavigate('scripts') },
-              { label: '校準視距與語速', done: hasProfile, cta: '前往校準', go: () => onNavigate('calibration') },
+              {
+                label: '校準視距與語速',
+                hint: '量語速需要麥克風與一次性模型下載；沒有也能只校準距離（之後可跳過語速）。',
+                done: hasProfile,
+                cta: '前往校準',
+                go: () => onNavigate('calibration')
+              },
               {
                 label: '試跑一次提詞',
                 done: hasPrompted,
@@ -210,7 +219,12 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
                           {i + 1}
                         </span>
                       )}
-                      <span className={`flex-1 text-xs ${s.done ? 'text-ink-400' : 'text-ink-200'}`}>{s.label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-xs ${s.done ? 'text-ink-400' : 'text-ink-200'}`}>{s.label}</span>
+                        {'hint' in s && s.hint && !s.done && (
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-500">{s.hint}</span>
+                        )}
+                      </span>
                       {!s.done && (
                         <button className="btn-ghost shrink-0 text-xs" disabled={s.disabled} onClick={s.go}>
                           {s.cta}

@@ -7,6 +7,7 @@ import {
   tokenizeKaraokeChunk,
   tokenGapAt
 } from '../modeTransforms'
+import { protectTokens } from '../protectTokens'
 
 describe('buildKaraokeChunks', () => {
   it('含 "/" 時以 "/" 分塊', () => {
@@ -19,6 +20,14 @@ describe('buildKaraokeChunks', () => {
     const { chunks, wordChunks } = buildKaraokeChunks('第一 行\n\n第二 行')
     expect(chunks).toEqual(['第一 行', '第二 行'])
     expect(wordChunks).toEqual([['第一', '行'], ['第二', '行']])
+  })
+
+  it('日期斜線被 protectTokens 保護後,稿裡不再有裸斜線 → 維持換行分塊', () => {
+    // 一個日期(2026/11/7)就能讓舊版把全稿改成斜線分塊:換行不再是邊界,
+    // chunk 變成跨行的巨大 slab。組合保護(與 scriptModel.buildScriptModel 同序)。
+    const { text, restore } = protectTokens('第一行 2026/11/7 會有活動\n第二行內容')
+    const { chunks } = buildKaraokeChunks(text)
+    expect(chunks.map(restore)).toEqual(['第一行 2026/11/7 會有活動', '第二行內容'])
   })
 
   it('去除每 chunk 的多餘空白詞', () => {

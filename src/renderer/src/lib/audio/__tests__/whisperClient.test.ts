@@ -154,3 +154,76 @@ describe('WhisperClient 看門狗', () => {
     vi.useRealTimers()
   })
 })
+
+/**
+ * 帶時間戳的轉錄(逐字稿/SRT 匯出):結果路由與逾時。
+ * 手法與看門狗那組相同(fake worker 直接注入、handle() 餵回覆)。
+ */
+describe('WhisperClient transcribeStamped', () => {
+  function stampClient(timeoutMs = 1_000): {
+    client: WhisperClient
+    posted: Array<{ id: number; msg: { type?: string; timestamps?: boolean } }>
+    reply: (id: number | undefined, chunks: Array<{ text: string; start: number; end: number | null }>) => void
+  } {
+    const posted: Array<{ id: number; msg: { type?: string; timestamps?: boolean } }> = []
+    const fakeWorker = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: vi.fn((msg: { id?: number; type?: string; timestamps?: boolean }) => {
+        if (typeof msg?.id === 'number') posted.push({ id: msg.id, msg })
+      }),
+      terminate: vi.fn()
+    } as unknown as Worker
+    const client = new WhisperClient({ transcribeTimeoutMs: timeoutMs })
+    ;(client as unknown as { worker: Worker })['worker'] = fakeWorker
+    return {
+      client,
+      posted,
+      reply: (id, chunks) =>
+        (client as unknown as { handle: (m: unknown) => void }).handle({ type: 'result', id, text: '', chunks })
+    }
+  }
+
+  it('timestamps 請求帶旗標;帶 chunks 的結果路由到 transcribeStamped', async () => {
+    vi.useFakeTimers()
+    const { client, posted, reply } = stampClient()
+    void client.load('base').catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+
+    const p = client.transcribeStamped(new Float32Array(160), 'zh', 60_000)
+    await vi.advanceTimersByTimeAsync(0)
+    // 請求必須帶 timestamps: true(worker 才會回時間戳)
+    expect(posted[posted.length - 1]?.msg.timestamps).toBe(true)
+    reply(posted[posted.length - 1]?.id, [
+      { text: '大家好', start: 0.4, end: 1.2 },
+      { text: '今天講兩件事', start: 1.3, end: null }
+    ])
+    await expect(p).resolves.toEqual([
+      { text: '大家好', start: 0.4, end: 1.2 },
+      { text: '今天講兩件事', start: 1.3, end: null }
+    ])
+    vi.useRealTimers()
+  })
+
+  it('帶時間戳的逾時同樣會 reject 並放行後續(worker 佇列擋重入)', async () => {
+    vi.useFakeTimers()
+    const { client, posted, reply } = stampClient()
+    const statuses: string[] = []
+    client.onStatus = (m) => statuses.push(m)
+    void client.load('base').catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+
+    const first = client.transcribeStamped(new Float32Array(160), 'zh', 1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    const rejected = expect(first).rejects.toThrow('語音辨識逾時')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await rejected
+    expect(statuses.join()).toContain('語音辨識沒有回應')
+
+    const second = client.transcribeStamped(new Float32Array(160), 'zh', 1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    reply(posted[posted.length - 1]?.id, [{ text: '後續', start: 0, end: 1 }])
+    await expect(second).resolves.toEqual([{ text: '後續', start: 0, end: 1 }])
+    vi.useRealTimers()
+  })
+})

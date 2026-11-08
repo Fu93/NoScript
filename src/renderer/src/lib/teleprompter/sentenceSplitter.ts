@@ -56,8 +56,23 @@ function splitSegmentWithAbbreviations(segment: string): string[] {
         }
       }
       isBoundary = true
+    } else if (/[!?]/.test(tok)) {
+      // 半形 ! ? 是明確的句尾,幾乎一律斷:舊條件(直接接漢字才斷)會把「!🎉我們」
+      // 「?「引句」」整段併進上一句 —— emoji 與全形開引號開頭的下一句沒了自己的
+      // 邊界,逐句換氣、藥丸關鍵詞、章節句索引全部失準。
+      // 收尾引號/括號跟著前一句(與上面全形分支同一處理)。
+      // 例外:直接黏著小寫英數或 = 的形狀(數學 3!5、程式的 a!=b)不算句尾。
+      // 句點不走這條 —— 它的小數/縮寫保守判斷維持原樣(見下一個分支)。
+      if (next) {
+        const c = next.match(CLOSERS)
+        if (c) {
+          buf += c[0]
+          tokens[i + 1] = next.slice(c[0].length)
+        }
+      }
+      isBoundary = !/^[a-z0-9=!]/.test(tokens[i + 1] ?? '')
     } else if (next && /^[\u3400-\u9FFF\uF900-\uFAFF]/.test(next)) {
-      // 半形 . ! ? 直接接漢字(台灣稿常見的半形標點:「更高!最後」)也是句尾。
+      // 半形句點直接接漢字(台灣稿偶見的「更高.最後」)也是句尾。
       // 小數點/網址/縮寫的句點已由 protectTokens 換掉,不會走到這裡。
       isBoundary = true
     } else if (next === undefined || next === '') {

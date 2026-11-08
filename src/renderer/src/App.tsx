@@ -323,9 +323,10 @@ function MainApp(): JSX.Element {
       case 'scripts':
         // 錄影中也有離頁守衛(訊息由頁面上報):沒有它,錄影中點側欄會讓
         // unmount 直接停掉錄影並丟出存檔對話框 —— 使用者只是想切個頁面
-        return <Scripts onDirtyChange={setScriptsDirty} onGuardChange={setLeaveGuard} />
+        return <Scripts onDirtyChange={setScriptsDirty} onGuardChange={setLeaveGuard} onNavigate={(p) => void navigate(p)} />
       case 'calibration':
-        return <Calibration onDone={() => setPage('settings')} />
+        // 完成後回總覽:那裡有「試跑一次提詞」的下一步;設定頁之後隨時可以去
+        return <Calibration onDone={() => setPage('dashboard')} />
       case 'settings':
         return <SettingsPage onNavigate={(p, section) => void navigate(p, section)} focusSection={settingsFocus} />
       default:

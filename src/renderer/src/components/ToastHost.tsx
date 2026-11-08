@@ -124,7 +124,7 @@ export function ToastHost(): JSX.Element | null {
             // 這個宣告就該拿掉,而不是靠它把問題藏起來。
             data-overlay-card="1"
             className="toast-item glass pointer-events-auto flex w-[380px] max-w-[86vw] items-start gap-2.5 rounded-[14px] px-3.5 py-2.5"
-            style={{ transform: `scale(${1 - i * 0.05})` }}
+            style={{ ['--toast-scale' as never]: 1 - i * 0.05 } as React.CSSProperties}
             onMouseEnter={() => setPaused(t.id, true)}
             onMouseLeave={() => setPaused(t.id, false)}
           >

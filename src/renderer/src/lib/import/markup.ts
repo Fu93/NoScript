@@ -18,6 +18,10 @@ function decodeEntities(s: string): string {
 export function htmlToText(html: string): string {
   let s = html.replace(/\r\n?/g, '\n')
   s = s.replace(/<!--[\s\S]*?-->/g, '')
+  // 畸形輸入:開標籤存在但沒有對應的閉標籤時,瀏覽器的語意是「到檔尾都是 script/style
+  // 資料」。先按同樣語意把殘段截掉,再做下面的成對移除 —— 不然的話,整段 JS/CSS
+  // 原文會以「內容」的身分進到講稿預覽與編輯器。
+  s = s.replace(/<(script|style|head|noscript|template)\b[^>]*>(?![\s\S]*?<\/\1>)[\s\S]*$/gi, '')
   s = s.replace(/<(script|style|head|noscript|template)\b[\s\S]*?<\/\1>/gi, '')
   s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, _n, inner: string) => {
     const t = inner.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()

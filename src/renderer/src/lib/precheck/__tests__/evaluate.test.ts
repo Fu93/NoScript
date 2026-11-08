@@ -15,6 +15,7 @@ const GOOD: PrecheckInputs = {
   displays: [SCREEN],
   clickThrough: false,
   sttEngine: 'local',
+  cloudConfigured: true,
   modelCached: true,
   modelLabel: 'base',
   disk: { ok: true, freeBytes: 50 * 1024 ** 3 }
@@ -104,7 +105,14 @@ describe('錄影前自檢:每一項的每個狀態', () => {
     expect(onPrimaryMulti.detail).toMatch(/2 個螢幕/)
   })
   it('跟讀模型:雲端=通過;已下載=通過;未下載/未知=警告', () => {
-    expect(run({ sttEngine: 'cloud', modelCached: false }).model.status).toBe('pass')
+    // 雲端引擎:跟讀仍用本機模型,但端點沒填齊時要 warn(Calibration 對同一組
+    // 設定 fail-fast;自檢提前說)
+    expect(
+      run({ sttEngine: 'cloud', cloudConfigured: false, modelCached: true }).model.status
+    ).toBe('warn')
+    expect(
+      run({ sttEngine: 'cloud', cloudConfigured: true, modelCached: false }).model.status
+    ).toBe('warn')
     expect(run({ modelCached: true }).model.status).toBe('pass')
     expect(run({ modelCached: false }).model.status).toBe('warn')
     expect(run({ modelCached: null }).model.status).toBe('warn')

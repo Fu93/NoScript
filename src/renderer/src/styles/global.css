@@ -229,6 +229,11 @@
     line-break: auto;
     min-width: 0;
   }
+  /* 字間距(疏排):設定頁「字間距」滑桿寫 --tp-letter-spacing(overlay 根上)。
+     只作用在正文容器(letter-spacing 會繼承給子元素),工具列/徽章不受影響。 */
+  .tp-text {
+    letter-spacing: var(--tp-letter-spacing, 0em);
+  }
 
   ::selection {
     background: rgba(18, 19, 26, 0.16);

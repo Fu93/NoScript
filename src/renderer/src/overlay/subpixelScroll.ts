@@ -37,8 +37,12 @@ export function applySubpixelScroll(el: HTMLElement, pos: number): SubpixelResul
   const inner = el.firstElementChild as HTMLElement | null
   if (inner) {
     inner.style.transform = offset > 0 ? `translate3d(0, ${(-offset).toFixed(3)}px, 0)` : ''
-    inner.style.willChange = 'transform'
-    inner.dataset.subpixelOffset = offset.toFixed(3)
+    // willChange 與 dataset 都有「值沒變就不寫」守衛:這是 60fps 的最熱路徑,
+    // setProperty 即使同值也會過一次樣式解析、setAttribute 會排 mutation record,
+    // 每幀各寫一次是白付的(dataset 的兩個消費者是 e2e,值不變時讀到的一樣)。
+    if (inner.style.willChange !== 'transform') inner.style.willChange = 'transform'
+    const s = offset.toFixed(3)
+    if (inner.dataset.subpixelOffset !== s) inner.dataset.subpixelOffset = s
   }
   return { scrollTop: actual, offset }
 }

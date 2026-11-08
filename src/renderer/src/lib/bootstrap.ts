@@ -80,5 +80,12 @@ export async function runBootstrap(
     }
   }
 
+  // 向使用者代理申請**持久儲存**:講稿只存在 IndexedDB,而 Chromium 對未 persist()
+  // 的 origin 給 best-effort 儲存,磁碟壓力下可按 LRU 靜默撤除 —— 那正是「資料全部
+  // 不見了且沒有任何事件可查」的形狀,與產品承諾「資料只在你電腦上」直接衝突。
+  // 被拒不影響任何功能(資料仍在,只是保護等級較低),所以刻意火後不理;
+  // app:// origin 是套裝應用,使用者代理通常會直接授予。
+  void navigator.storage?.persist?.().catch(() => undefined)
+
   return { applied, toastBridge }
 }

@@ -26,6 +26,7 @@
  */
 import { endpointHost } from '@shared/observability'
 import type { AppSettings } from '@shared/types'
+import { rendererPlatform } from './rendererPlatform'
 
 export type TrustKind = 'local' | 'upload' | 'credential' | 'log'
 
@@ -70,6 +71,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
   const { settings, secureStoreHasSttKey } = input
   if (!settings) return []
 
+  const platform = rendererPlatform()
   const rows: TrustRow[] = []
 
   // ---- 永遠在本機的東西 ----
@@ -112,7 +114,7 @@ export function buildDataTrust(input: DataTrustInput): TrustRow[] {
     kind: 'credential',
     what: 'API 金鑰',
     where: anyKey
-      ? `存放在 Windows 加密儲存區${backupExcludesKeys() ? '，不會寫進備份檔' : ''}（雲端語音辨識用，本地 Whisper 不需要金鑰）`
+      ? `存放在${platform === 'darwin' ? '鑰匙圈（Keychain）' : 'Windows 加密儲存區（DPAPI）'}${backupExcludesKeys() ? '，不會寫進備份檔' : ''}（雲端語音辨識用，本地 Whisper 不需要金鑰）`
       : '還沒有填任何金鑰（使用本地引擎時不需要）',
     warn: false
   })

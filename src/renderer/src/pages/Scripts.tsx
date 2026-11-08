@@ -1,6 +1,6 @@
 import type { JSX } from "react"
-import { useEffect, useCallback, useRef, useState } from 'react'
-import { FilePlus2, FolderOpen, Info, Pause, Play, Save, Search, Sparkles, Trash2, Video, X } from 'lucide-react'
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
+import { FileDown, FilePlus2, FolderOpen, Info, Loader2, Pause, Play, Save, Search, Sparkles, Trash2, Video, X } from 'lucide-react'
 import { db } from '../lib/db'
 import type { OverlayDisplayMode, Script } from '@shared/types'
 import { cn, formatClock, formatDateTime, formatDuration, normalizeScriptTitle } from '../lib/utils'
@@ -25,14 +25,21 @@ import type { ScriptOrder } from '../lib/scriptOrder'
 // 估時的唯一出處。為什麼不是一行 `content.length / 240`:那個常數與浮層實際的
 // 節奏無關,而預設的連續捲動是 120 字/分 —— 見 lib/promptPace.ts 的檔頭。
 import { estimatePromptLabel, promptPace } from '../lib/promptPace'
+import { WhisperClient, WHISPER_MODELS, type WhisperModelKey } from '../lib/audio/whisperClient'
+import { buildSrt } from '../lib/export/srt'
 import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
 // 倒數偏好的鍵(單一出處)
 import { REC_COUNTDOWN_OFF_KEY, markCountedDown } from '../lib/oneTimeHints'
 
 export default function Scripts({
   onDirtyChange,
-  onGuardChange
-}: { onDirtyChange?: (dirty: boolean) => void; onGuardChange?: (msg: string | null) => void } = {}): JSX.Element {
+  onGuardChange,
+  onNavigate
+}: {
+  onDirtyChange?: (dirty: boolean) => void
+  onGuardChange?: (msg: string | null) => void
+  onNavigate?: (page: 'dashboard' | 'scripts' | 'calibration' | 'settings') => void
+} = {}): JSX.Element {
   const [scripts, setScripts] = useState<Script[]>([])
   const [loadingScripts, setLoadingScripts] = useState(true)
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -190,7 +197,9 @@ export default function Scripts({
       recStreamRef.current = null
     }
   }, [])
-  const { settings } = useSettings()
+  // 欄位選擇器:這一頁最重(全清單排序 + 過濾),浮層每開/關(熱鍵、系統匣都會)
+  // 不該多付一次整頁重渲染。
+  const settings = useSettings((s) => s.settings)
 
   /** 最新的選取 / 草稿鏡像,給「離開時丟棄空白稿」用(unmount 與切換都讀同一份) */
   const liveRef = useRef<{ id: number | null; draft: { title: string; content: string } }>({
@@ -601,6 +610,92 @@ export default function Scripts({
     /** 只有稽核強制的預覽是真 Blob URL(需要 revoke) */
     isBlob: boolean
   } | null>(null)
+  /** 逐字稿(SRT)匯出:影片 → 抽音訊 → 本機 Whisper(帶時間戳)→ SRT。 */
+  const [srtBusy, setSrtBusy] = useState(false)
+  const [srtNote, setSrtNote] = useState<string | null>(null)
+  /** 在飛的轉錄 client:取消(關 modal/切頁/按取消)時 dispose — worker 與模型(數百 MB)跟著釋放 */
+  const srtClientRef = useRef<WhisperClient | null>(null)
+  useEffect(() => {
+    return () => {
+      // 切頁/關窗:進度已無顯示載體,模型不該被一個沒人看的轉錄扣住
+      srtClientRef.current?.dispose()
+      srtClientRef.current = null
+    }
+  }, [])
+
+  /** 每稿匯出:內文本身已含章節標記(#),存成 Markdown 就是可攜的講稿檔。 */
+  const exportScript = async (): Promise<void> => {
+    const saved = await window.api.exportFile({ defaultName: `${normalizeScriptTitle(draft.title)}.md`, content: draft.content })
+    if (saved.ok) toast.success(`講稿已匯出${saved.filePath ? `：${saved.filePath}` : ''}。`)
+    else if (saved.error && saved.error !== 'canceled') toast.error(`講稿匯出失敗。${saved.error}`)
+    // error:'canceled' = 使用者在存檔對話框按了取消(main 端契約永遠帶 error)— 不打擾
+  }
+
+  const exportSrt = async (): Promise<void> => {
+    if (!preview?.path || !preview.playable || srtBusy) return
+    setSrtBusy(true)
+    setSrtNote('讀取影片…')
+    // client 在**最前面**就建好掛進 ref:讀取/解碼(長片可達一分鐘以上)階段的
+    // 「取消」才真的有用 — 否則取消鈕在這段是 no-op,轉錄照樣往下跑。
+    const client = new WhisperClient()
+    srtClientRef.current = client
+    try {
+      // app://rec 只服務兩個錄影根目錄內的檔案(preview.playable 就代表這件事)
+      const res = await fetch(preview.url)
+      if (srtClientRef.current !== client) return // 已取消
+      if (!res.ok) throw new Error(`無法讀取影片檔（${res.status}）`)
+      const buf = await res.arrayBuffer()
+      if (srtClientRef.current !== client) return // 已取消
+      setSrtNote('抽取音訊…')
+      const ctx = new AudioContext({ sampleRate: 16000 })
+      let decoded: AudioBuffer
+      try {
+        decoded = await ctx.decodeAudioData(buf)
+      } finally {
+        void ctx.close().catch(() => undefined)
+      }
+      // 先擋時長再 mixdown:3 小時的檔解碼本身就要 ~1.4GB,晚一步都是白付
+      if (decoded.duration > 7200) throw new Error('影片超過 2 小時，逐字稿轉錄不支援這麼長的檔案。')
+      // 立體聲 → 單聲道平均(Whisper 收 16k 單聲道 Float32)
+      const channels = decoded.numberOfChannels
+      const audio = new Float32Array(decoded.length)
+      for (let c = 0; c < channels; c++) {
+        const data = decoded.getChannelData(c)
+        for (let i = 0; i < decoded.length; i++) audio[i] += data[i] / channels
+      }
+      // 解碼緩衝與影片 bytes 用完即釋:2h 影片的峰值可達 2.5–3.5GB,不放手 8GB 機器會崩頁
+      const durationSec = decoded.duration
+
+      const modelId = settings && settings.stt.localModel in WHISPER_MODELS ? settings.stt.localModel : 'base'
+      const key = modelId as WhisperModelKey
+      client.onProgress = (pr) => {
+        if (pr.progress != null) setSrtNote(`下載語音模型 ${Math.round(pr.progress)}%（只需一次，之後離線）`)
+      }
+      client.onStatus = (m) => setSrtNote(m)
+      await client.load(key)
+      setSrtNote('辨識中…（長影片需要幾分鐘；可按「取消」停止）')
+      // 看門狗依音訊時長給:CPU 回退時整支影片可能要即時長度的數倍
+      const chunks = await client.transcribeStamped(audio, 'auto', Math.max(90_000, durationSec * 10_000))
+      setSrtNote('產生 SRT…')
+      const srt = buildSrt(chunks)
+      if (!srt) throw new Error('沒有辨識出任何語音內容（影片裡可能沒有說話）。')
+      const base = preview.path.split(/[\\/]/).pop() ?? 'recording'
+      const saved = await window.api.exportFile({
+        defaultName: `${base.replace(/\.(webm|mp4)$/i, '')}.srt`,
+        content: srt
+      })
+      if (saved.ok) toast.success(`逐字稿（SRT）已匯出${saved.filePath ? `：${saved.filePath}` : ''}。`)
+      else if (saved.error && saved.error !== 'canceled') throw new Error(saved.error)
+      // canceled = 轉錄成功了、只是沒存 — 靜默(成果在記憶體裡,重按可重新匯出)
+    } catch (err) {
+      toast.error(`逐字稿轉出失敗。${describeError(err)}`)
+    } finally {
+      client?.dispose()
+      if (srtClientRef.current === client) srtClientRef.current = null
+      setSrtBusy(false)
+      setSrtNote(null)
+    }
+  }
   /**
    * 上次錄影中斷留下的未完成檔(進程在錄影中死掉時分片已經寫到磁碟)。
    *
@@ -705,12 +800,16 @@ export default function Scripts({
   // 錄影預覽的來源現在是 `app://rec/<檔名>`(檔案已經在磁碟上),不是 Blob URL:
   // 分片落盤之後 renderer 手上沒有 bytes,把它讀回來會把這一輪剛拆掉的
   // 「一次性幾百 MB 複製」原封不動裝回去。isBlob 只給稽核強制預覽用,由它自己收。
+  // cleanup 要讀 ref 而不是閉包:空依賴陣列捕獲的是**第一次 render** 的 preview
+  // (必為 null),直接讀的話這個 cleanup 永遠是 no-op —— 被 eslint-disable
+  // 壓掉的正是會抓到這件事的警告。
+  const previewRef = useRef(preview)
+  previewRef.current = preview
   useEffect(() => {
     return () => {
-      if (preview?.isBlob) URL.revokeObjectURL(preview.url)
+      const p = previewRef.current
+      if (p?.isBlob) URL.revokeObjectURL(p.url)
     }
-    // 卸載時收當下這筆;平時由關閉按鈕負責
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 錄影中的環境指示(見 lib/captureIndicator.ts):
@@ -942,6 +1041,15 @@ export default function Scripts({
           }
         }
       }
+      // mid-stream error 之後規格仍會 dataavailable + stop(onstop 兜得住),但
+      // 沒有這行的話錯誤不會被記 → 截斷的錄影照走存檔對話框,使用者不知道最後
+      // 一段可能不完整。chunkErrorRef 正是「錄影沒有完整寫入」分支的旗標。
+      recorder.onerror = (e) => {
+        if (!chunkErrorRef.current) {
+          const name = (e as { error?: { name?: string } }).error?.name ?? 'unknown'
+          chunkErrorRef.current = `錄影器錯誤（${name}）`
+        }
+      }
       recorder.start(500)
       recorderRef.current = recorder
       setRecording(true)
@@ -951,7 +1059,12 @@ export default function Scripts({
       recTimerRef.current = setInterval(() => {
         if (!recPausedRef.current) setRecSec((s) => s + 1)
       }, 1000)
-      await db.scripts.update(selectedId, { lastUsedAt: Date.now() })
+      // lastUsedAt 是排序資訊,失敗不能拆掉已經啟動的錄影(與 launch/Dashboard 的
+      // quiet 待遇一致):放在關鍵 try 裡時,Dexie 一次 DatabaseClosedError 會走進
+      // 下面的 catch → 停錄 + 誤報「無法啟動」+ 跳出 0 秒錄影的存檔對話框。
+      void db.scripts
+        .update(selectedId, { lastUsedAt: Date.now() })
+        .catch(() => undefined)
       if (attempt !== recordingAttemptRef.current) return
       await window.api.overlayShow({
         scriptId: selectedId,
@@ -978,7 +1091,9 @@ export default function Scripts({
         // 錄音器從來沒開起來:暫存檔是空的,留著只會讓下次啟動撿到一個
         // 0 位元組的「未完成錄影」。開過了就交給 onstop 走正常存檔路徑。
         if (!recorder) void window.api.videoRecordingAbort()
-        toast.error(`錄影無法啟動。${describeError(err)}`)
+        // getUserMedia 同時要相機+麥克風,失敗代碼分不出是哪一個 —— 文案兩者都提,
+        // 不要讓無相機的人被指引去查一個沒問題的麥克風開關。
+        toast.error(`錄影無法啟動（相機與麥克風都是必需）。${describeError(err, { device: 'camera' })}`)
       }
     } finally {
       if (attempt === recordingAttemptRef.current) recordingStartRef.current = false
@@ -1052,10 +1167,17 @@ export default function Scripts({
   }
 
   // 標題與內容統一不分大小寫(原本標題忽略大小寫、內容分,搜尋行為不可預期)
+  // memo:這一頁的 render 頻率是「每個按鍵 + 錄影中每秒一次」,而過濾對**每份**
+  // 講稿全文 toLowerCase + 掃描(匯入稿可達 1,000,000 字,見 lib/import/limits)。
+  // 依賴只有清單/查詢/排序,錄影計時的 re-render 不該重付這筆帳。
   const q = query.toLowerCase()
-  const filtered = sortScripts(
-    scripts.filter((s) => s.title.toLowerCase().includes(q) || s.content.toLowerCase().includes(q)),
-    order
+  const filtered = useMemo(
+    () =>
+      sortScripts(
+        scripts.filter((s) => s.title.toLowerCase().includes(q) || s.content.toLowerCase().includes(q)),
+        order
+      ),
+    [scripts, q, order]
   )
 
   /**
@@ -1069,14 +1191,24 @@ export default function Scripts({
   const overlayMode = settings?.overlay.displayMode ?? 'scroll'
   const estimateMode: OverlayDisplayMode =
     settings?.overlay.lensMode && overlayMode === 'scroll' ? 'phrase' : overlayMode
-  const pace = promptPace({
-    mode: estimateMode,
-    // 連續捲動的字速**就是**設定裡那個字/分 —— 不必知道字級或 px/s。
-    // 舊寫法要從 px/s 反推,而那條換算少了行高與每行字數(實測差 13 倍)。
-    paceCpm: settings?.overlay.paceCpm ?? DEFAULT_PACE_CPM,
-    rate: settings?.overlay.rate ?? 1,
-    personalCpm: settings?.personal.profile?.charsPerMin ?? null
-  })
+  // memo 兩層:這一頁的 render 頻率是「每個按鍵 + 錄影中每秒一次」,而
+  // promptPace 是純函式、estimatePromptLabel 對**全稿**做 blankHeadingLines +
+  // countUnits 逐字掃描(匯入稿可達 1,000,000 字)—— 依賴只有這幾個原始值,
+  // 錄影計時與草稿輸入的其他欄位不該重付逐字掃描的帳。
+  const pace = useMemo(
+    () =>
+      promptPace({
+        mode: estimateMode,
+        timedScrollMin: estimateMode === 'scroll' ? settings?.overlay.timedScrollMin ?? 0 : 0,
+        // 連續捲動的字速**就是**設定裡那個字/分 —— 不必知道字級或 px/s。
+        // 舊寫法要從 px/s 反推,而那條換算少了行高與每行字數(實測差 13 倍)。
+        paceCpm: settings?.overlay.paceCpm ?? DEFAULT_PACE_CPM,
+        rate: settings?.overlay.rate ?? 1,
+        personalCpm: settings?.personal.profile?.charsPerMin ?? null
+      }),
+    [estimateMode, settings?.overlay.paceCpm, settings?.overlay.rate, settings?.personal.profile?.charsPerMin, settings?.overlay.timedScrollMin]
+  )
+  const promptEstimate = useMemo(() => estimatePromptLabel(draft.content, pace), [draft.content, pace])
 
   return (
     <div className="flex h-full">
@@ -1241,10 +1373,10 @@ export default function Scripts({
                   // 還留著,於是使用者看到一個沒勾的框,下一次錄影照樣不倒數。
                   // 「畫面上寫的」與「程式記住的」不一致,是這裡最不該有的東西。
                   //
-                  // 這個偏好一旦寫下,倒數就永遠不再出現,而**唯一的切換點就在那個
-                  // 不再出現的浮層裡** —— 所以回頭路做在設定頁的疑難排解
-                  // (「重設一次性提示」,見 lib/oneTimeHints.ts),而不是在這裡再開
-                  // 一個頁面級開關(那會讓「一次性提示」變成兩套系統)。
+                  // 這個偏好一旦寫下,倒數就永遠不再出現。原本這裡的註解說「回頭路做在
+                  // 設定頁的疑難排解」,但那個入口已不存在(gap 文件 139 行)—— 說的和
+                  // 做的不一致比沒有回頭路更糟:勾選前使用者以為隨時可以反悔。
+                  // 想恢復,把 localStorage 的這個 key 清掉,或補回設定頁的重設鈕。
                   if (e.target.checked) localStorage.setItem(REC_COUNTDOWN_OFF_KEY, '1')
                   else localStorage.removeItem(REC_COUNTDOWN_OFF_KEY)
                 }}
@@ -1284,8 +1416,13 @@ export default function Scripts({
                   // 留不留」的當下,那時使用者的注意力在錄影內容上。
                   className="-mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-400 hover:bg-ink-800 hover:text-ink-100"
                   aria-label="關閉錄影預覽"
-                  title="關閉錄影預覽"
+                  title={srtBusy ? '關閉並取消逐字稿轉錄' : '關閉錄影預覽'}
                   onClick={() => {
+                    if (srtBusy) {
+                      srtClientRef.current?.dispose()
+                      srtClientRef.current = null
+                      toast.info('已取消逐字稿轉錄。')
+                    }
                     if (preview.isBlob) URL.revokeObjectURL(preview.url)
                     setPreview(null)
                   }}
@@ -1305,7 +1442,35 @@ export default function Scripts({
                   按下方按鈕用系統播放器開啟。
                 </div>
               )}
+              {srtBusy && srtNote && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-400">
+                  <span className="flex items-center gap-2">
+                    <Loader2 size={12} className="animate-spin" /> {srtNote}
+                  </span>
+                  <button
+                    className="btn-outline shrink-0 px-2 py-0.5 text-[11px]"
+                    onClick={() => {
+                      // dispose 會 reject 在飛轉錄並釋放 worker 與模型;finally 收掉狀態
+                      srtClientRef.current?.dispose()
+                      srtClientRef.current = null
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
+                {preview.playable && preview.path && (
+                  <button
+                    data-preview-srt
+                    className="btn-outline text-xs"
+                    disabled={srtBusy}
+                    title="用本機 Whisper 把這支影片轉成逐字稿（SRT）—— 影片與文字都不會離開這台電腦"
+                    onClick={() => void exportSrt()}
+                  >
+                    {srtBusy ? '轉錄中…' : '轉出逐字稿（SRT）'}
+                  </button>
+                )}
                 <button
                   className="btn-primary text-xs"
                   onClick={() => preview.path && void window.api.revealPath(preview.path)}
@@ -1315,6 +1480,11 @@ export default function Scripts({
                 <button
                   className="btn-outline text-xs"
                   onClick={() => {
+                    if (srtBusy) {
+                      srtClientRef.current?.dispose()
+                      srtClientRef.current = null
+                      toast.info('已取消逐字稿轉錄。')
+                    }
                     if (preview.isBlob) URL.revokeObjectURL(preview.url)
                     setPreview(null)
                   }}
@@ -1381,10 +1551,18 @@ export default function Scripts({
                 title={pace.basis}
                 className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-400"
               >
-                {estimatePromptLabel(draft.content, pace)}
+                {promptEstimate}
               </span>
               <button className="btn-ghost shrink-0 text-bad-600 hover:text-bad-600" onClick={remove} title="刪除這份講稿">
                 <Trash2 size={15} />
+              </button>
+              <button
+                className="btn-outline shrink-0 text-xs"
+                title="把這份講稿（含章節標記）存成 Markdown 檔"
+                disabled={!draft.content.trim()}
+                onClick={() => void exportScript()}
+              >
+                <FileDown size={14} /> 匯出
               </button>
               <button className="btn-outline shrink-0 text-xs" onClick={save} disabled={!dirty}>
                 <Save size={14} /> {dirty ? '儲存' : '已儲存'}
@@ -1426,7 +1604,7 @@ export default function Scripts({
               ) : (
                 <button
                   className="btn-outline shrink-0 text-xs"
-                  title="開啟攝影機錄下你的演出；浮層對錄影隱形，建議搭配浮層的貼鏡模式"
+                  title="開啟攝影機錄下你的演出；浮層對錄影隱形（可在設定 → 提詞浮層用「分享前模擬測試」親眼驗證），建議搭配浮層的貼鏡模式"
                   onClick={() => void startRecLaunch()}
                   disabled={!draft.content.trim()}
                 >
@@ -1480,8 +1658,18 @@ export default function Scripts({
             {settings && (
               <div className="flex items-center gap-3 border-t border-rule px-6 py-2.5 text-[11px] text-ink-400">
                 <span>
-                  浮層將以 {settings.overlay.fontSize}px、每分鐘 {settings.overlay.paceCpm} 字滾動，
-                  於「設定」頁調整
+                  浮層將以 {settings.overlay.fontSize}px、
+                  {estimateMode === 'scroll' && settings.overlay.timedScrollMin > 0
+                    ? `定時 ${settings.overlay.timedScrollMin} 分鐘捲完，`
+                    : `每分鐘 ${settings.overlay.paceCpm} 字滾動，`}
+                  於{' '}
+                  <button
+                    className="underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
+                    onClick={() => onNavigate?.('settings')}
+                  >
+                    「設定」頁
+                  </button>
+                  調整
                 </span>
               </div>
             )}

@@ -17,7 +17,9 @@ function readOff(): boolean {
 
 /** 主視窗頂部的一次性提示:浮層是另一個視窗,熱鍵是什麼,一顆鈕直接叫出來。 */
 export function OverlayDiscoveryHint(): JSX.Element | null {
-  const { settings, overlayVisible } = useSettings()
+  // 欄位選擇器(理由見 Dashboard 同款改動)
+  const settings = useSettings((s) => s.settings)
+  const overlayVisible = useSettings((s) => s.overlayVisible)
   const [dismissed, setDismissed] = useState(readOff)
   const [everPrompted, setEverPrompted] = useState<boolean | null>(null)
 

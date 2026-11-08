@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recentlyCountedDown } from '../lib/oneTimeHints'
 import { blankHeadingLines } from '../lib/teleprompter/chapterText'
 import { countUnits, dominantLang, emPerUnit, formatPace } from '@shared/speechUnits'
-import { MIN_PACE_CPM as MIN_PACE, MAX_PACE_CPM as MAX_PACE, snapPace, paceForTargetDuration, speakableChars, clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
+import { clampGuidePos, clampGuideWidth } from '@shared/scrollPace'
 import {
   AudioLines,
   ChevronLeft,
@@ -259,6 +259,8 @@ export default function OverlayApp(): JSX.Element {
     rate: effectiveRate,
     scrollSpeed: scrollPxPerSec,
     paceCpm: clampPace(o?.paceCpm ?? DEFAULT_PACE_CPM),
+    // 夾限:手改 settings.json 的帶外值(負數/超過 30)不會讓滑桿與行為各說各話
+    timedScrollSec: o && o.timedScrollMin > 0 ? Math.min(30, o.timedScrollMin) * 60 : undefined,
     scrollElRef: scrollRef,
     // 形態要進 measureKey:藥丸(收合)沒有捲動容器,展開時容器才第一次掛上來。
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
@@ -343,8 +345,21 @@ export default function OverlayApp(): JSX.Element {
   }, [engineControls, cancelPlayCd])
   const controlsRef = useRef(controls)
   controlsRef.current = controls
-  // 定時捲動:目標分鐘(只是 UI 狀態,實際效果是改 paceCpm)
-  const [timedMin, setTimedMin] = useState<number | null>(null)
+
+  /**
+   * 播放入口的跟讀守衛:跟讀中(引擎已暫停、對位每幾秒 scrollTo 一次)按播放,
+   * 引擎與 STT 兩套捲動來源會互相拉扯 — 與貼鏡路徑同一待遇:先停跟讀再說一句。
+   * 只守「播放」方向;暫停本來就是跟讀中的自然狀態。
+   */
+  const guardPlayForFollow = (): void => {
+    if (followStatus !== 'idle') {
+      stopFollow()
+      setFollowNotice('語音跟讀只支援「連續捲動」，已為你停止跟讀；停止後可按播放。')
+    }
+  }
+  // 事件(Alt+K)的 handler 只掛一次:經 ref 拿到最新版
+  const guardPlayForFollowRef = useRef(guardPlayForFollow)
+  guardPlayForFollowRef.current = guardPlayForFollow
 
   // ---- 章節:標題行(# …)就是章節;跳章與章節進度 ----
   const chapters = useMemo(() => parseChapters(content), [content])
@@ -654,6 +669,7 @@ export default function OverlayApp(): JSX.Element {
         if (e.key === 'ArrowLeft') controls.prev()
       } else if (e.key === ' ') {
         e.preventDefault()
+        guardPlayForFollowRef.current?.()
         controls.toggle()
       }
     }
@@ -777,8 +793,14 @@ export default function OverlayApp(): JSX.Element {
       } catch {
         // enumerateDevices 失敗不擋鎖定(見 JSDoc)
       }
-      const ok = await window.api.setGazeAnchor(label)
-      showGazeHint(ok ? '已鎖定鏡頭錨點 ✓ 之後進貼鏡會自動停靠到這裡' : '鎖定失敗：浮層視窗不存在')
+      // IPC reject(設定落盤失敗等)也要說一句話:靜默的 unhandledRejection 會讓
+      // 「按了鎖定卻什麼都沒發生」完全不可診斷。
+      try {
+        const ok = await window.api.setGazeAnchor(label)
+        showGazeHint(ok ? '已鎖定鏡頭錨點 ✓ 之後進貼鏡會自動停靠到這裡' : '鎖定失敗：浮層視窗不存在')
+      } catch {
+        showGazeHint('鎖定失敗：無法寫入設定')
+      }
     })()
   }
 
@@ -809,6 +831,13 @@ export default function OverlayApp(): JSX.Element {
       return
     }
     if (target === 'scroll') {
+      // 定時捲動開啟時,熱鍵與 ± 按鈕調同一個東西:目標時長(契約見 lib/speedStep.ts
+      // 「熱鍵是 ± 鈕的鍵盤版」)—— 不然讀數顯示分鐘、熱鍵卻改字/分,畫面零變化。
+      if (s.overlay.timedScrollMin > 0) {
+        const next = Math.max(1, Math.min(30, s.overlay.timedScrollMin + dir))
+        if (next !== s.overlay.timedScrollMin) void window.api.setSettings({ overlay: { timedScrollMin: next } })
+        return
+      }
       // 捲動模式的那個旋鈕是**語速**(字/分),不是 px/s —— 同一個 px/s 在不同
       // 字級下是不同的字速(3.5 倍差),而使用者要的是「我的語速」。
       const cur = s.overlay.paceCpm
@@ -822,6 +851,7 @@ export default function OverlayApp(): JSX.Element {
   }, [])
   useEffect(() => {
     const offPlay = window.api.onOverlayPlayPause(() => {
+      guardPlayForFollowRef.current?.()
       controlsRef.current.toggle()
     })
     const offStep = window.api.onOverlaySpeedStep(applySpeedStep)
@@ -886,6 +916,8 @@ export default function OverlayApp(): JSX.Element {
 
   const elapsedSec = state.elapsedMs / 1000
   const isBullet = displayMode === 'bullet'
+  /** 定時捲動進行中(scroll 模式):工具列 ± 與讀數調/顯示的是「目標時長」,不是字/分 */
+  const timedActive = displayMode === 'scroll' && !isBullet && o.timedScrollMin > 0
   const isTimedMode = engineMode === 'phrase' || engineMode === 'karaoke'
   // 「這條線現在有沒有東西可顯示」。
   //
@@ -984,11 +1016,20 @@ export default function OverlayApp(): JSX.Element {
     // 精度降級取代截斷:寬度不足時降為前 4 字,永不出現「…」
     const fit = pillFitOf(o.pillScale, winW)
     let nextKeyword = ''
-    if (displayMode === 'phrase' || displayMode === 'scroll') {
+    if (displayMode === 'phrase') {
       const phrases = model.phrases[state.sentenceIndex] ?? []
       const next = phrases[state.phraseIndex + 1] ?? model.sentences[state.sentenceIndex + 1] ?? ''
       // 保留完整文字:字數由這個視窗的寬度預算決定,所以不能在這裡就 degrade
       nextKeyword = (typeof next === 'string' ? next : next.text).trim()
+    } else if (displayMode === 'scroll') {
+      // scroll 模式的引擎只推進 scrollPos、不碰 sentenceIndex —— 直接用索引會讓
+      // 「下一個關鍵詞」永遠凍結在稿首。由進度換算「下一句」的開頭(progress =
+      // scrollPos/maxScroll;比例對位對藥丸預覽的精度足夠,且會跟著捲動前進)。
+      const total = model.sentences.length
+      if (total > 0) {
+        const cur = Math.min(total - 1, Math.floor((progress ?? 0) * total))
+        nextKeyword = (model.sentences[Math.min(total - 1, cur + 1)] ?? '').trim()
+      }
     } else if (displayMode === 'karaoke') {
       nextKeyword = (model.karaokeChunks[state.karaokeChunkIndex + 1] ?? '').trim()
     } else if (displayMode === 'bullet') {
@@ -1146,6 +1187,7 @@ export default function OverlayApp(): JSX.Element {
                 <span
                   data-pill-notice="1"
                   className="shrink-0 whitespace-nowrap text-[11px] font-medium text-studio-300"
+                  style={{ transform: overlayMirrorStyle(o.mirror) }}
                   title={OVERLAY_STATE_TITLE.clickThrough}
                 >
                   穿透
@@ -1153,7 +1195,11 @@ export default function OverlayApp(): JSX.Element {
               ) : showPillKeyword ? (
                 // shrink-0 + nowrap:沒有這兩個時,最小視窗下它被壓到 11px 寬,
                 // 每個中文字各佔一行變成 66px 高,直接溢出視窗
-                <span className="shrink-0 whitespace-nowrap text-[11px] text-studio-400" title={`下一個：${effKeyword}`}>
+                <span
+                  className="shrink-0 whitespace-nowrap text-[11px] text-studio-400"
+                  style={{ transform: overlayMirrorStyle(o.mirror) }}
+                  title={`下一個：${effKeyword}`}
+                >
                   {shownKeyword}
                 </span>
               ) : (
@@ -1170,14 +1216,38 @@ export default function OverlayApp(): JSX.Element {
         {/* 兩顆按鈕包在 no-drag 的 div 裡(與展開態工具列同一個寫法:app-region 掛在容器上)。
             真正讓藥丸「真實滑鼠點不到」的元兇是 .lg-rim::after,見 global.css 該規則的說明。 */}
         <div className="flex shrink-0 items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <button
-            onClick={playing ? controls.pause : controls.play}
-            title={playing ? `暫停（${playKey}）` : `播放（${playKey}）`}
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {playing ? <Pause size={13} /> : <Play size={13} />}
-          </button>
+          {/* bullet 為手動翻頁:engine.play() 對 bullet 靜默 return,藥丸的播放鈕按了
+              只會跑完 3-2-1 倒數然後什麼都不發生(狀態點不亮、內容不動)。
+              比照展開態工具列改顯示前後切換。 */}
+          {isBullet ? (
+            <>
+              <button
+                onClick={controls.prev}
+                title="上一個重點"
+                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+              >
+                <ChevronLeft size={13} />
+              </button>
+              <button
+                onClick={controls.next}
+                title="下一個重點"
+                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+              >
+                <ChevronRight size={13} />
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={playing ? controls.pause : () => { guardPlayForFollow(); controls.play() }}
+              title={playing ? `暫停（${playKey}）` : `播放（${playKey}）`}
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-studio-300 hover:bg-white/10 hover:text-white"
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            >
+              {playing ? <Pause size={13} /> : <Play size={13} />}
+            </button>
+          )}
           <button
             onClick={exitCompact}
             title="展開完整面板"
@@ -1204,7 +1274,8 @@ export default function OverlayApp(): JSX.Element {
         )}
         style={{
           background: `rgba(10, 10, 12, ${Math.max(0.25, Math.min(0.9, o.opacity))})`,
-        }}
+          ['--tp-letter-spacing' as never]: `${Math.max(0, Math.min(0.2, Number(o.letterSpacing) || 0))}em`,
+        } as React.CSSProperties}
       >
         {debugLayer}
         <div
@@ -1277,10 +1348,10 @@ export default function OverlayApp(): JSX.Element {
             </div>
           )}
           <div className="flex items-center gap-0.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-            <ToolBtn title="退出貼鏡模式" active onClick={exitLens}>
+            <ToolBtn title="退出貼鏡模式" active onClick={() => exitLens(o)}>
               <ScanFace size={13} />
             </ToolBtn>
-            <ToolBtn title={playBtn.title} active={playing} onClick={controls.toggle}>
+            <ToolBtn title={playBtn.title} active={playing} onClick={() => { if (!playing) guardPlayForFollow(); controls.toggle() }}>
               {playing ? <Pause size={13} /> : <Play size={13} />}
             </ToolBtn>
             <ToolBtn title={`隱藏（${toggleHint}）`} onClick={() => void window.api.overlayHide()}>
@@ -1304,7 +1375,6 @@ export default function OverlayApp(): JSX.Element {
             (2–3 行)—— 沒有任何浮層層能再吃高度。所以這五顆按鈕(◎ 鎖定 /
             ◉ 鏡頭 / 三顆角落)都放進工具列的空白處(flex-1 spacer),
             不占用正文空間。*/}
-        {null}
         {/* 貼鏡只有 170px 高,而兩條提示都在絕對定位的同一段高度上:同時顯示會直接疊印。
             gazeHint 優先 —— 它講的是凝視錨點**現在**怎麼了;lensHint 只是教學提醒,
             而教學提示本身會在下次進貼鏡時再出現一次。 */}
@@ -1468,7 +1538,12 @@ export default function OverlayApp(): JSX.Element {
       active: o.lensMode,
       onSelect: () => {
         // 貼鏡沒有跟讀 UI:帶著麥克風進貼鏡會變成看不到也停不掉的背景錄音,先停跟讀。
-        if (followStatus !== 'idle') follow.stopFollow()
+        // 與 setMode 同一句話:同一個「停跟讀」動作兩個入口要有同一種告知,
+        // 靜默關麥克風正是「看起來在工作/其實停了」的形狀。
+        if (followStatus !== 'idle') {
+          follow.stopFollow()
+          setFollowNotice('語音跟讀只支援「連續捲動」，已為你停止跟讀；切回連續捲動可再開啟。')
+        }
         enterLens(o)
         // 凝視錨點的自動停靠;未鎖定/螢幕已拔時 main 會退回上中,退回要說一句話
         // (文案與手動路徑共用 gazeFallbackMessage)。
@@ -1500,32 +1575,18 @@ export default function OverlayApp(): JSX.Element {
       ? ([
           {
             id: 'timed-scroll',
-            label: timedMin ? `定時 ${timedMin} 分` : '定時捲動',
-            title: '定時捲動（估計）：每按一次換下一個目標時長，自動換算語速；實際時間會受停頓、重讀影響',
+            label: o.timedScrollMin > 0 ? `定時 ${o.timedScrollMin} 分` : '定時捲動',
+            title: '定時捲動：每按一次換下一個目標時長（0 = 關閉，循環回來），速度以「可捲動距離 ÷ 時長」自動換算；實際時間受停頓、重讀影響',
             icon: <span className="text-[11px] font-bold leading-none">⏱</span>,
-            active: timedMin !== null,
+            active: o.timedScrollMin > 0,
             onSelect: () => {
-              const presets = [1, 2, 3, 5, 10, 15, 20]
-              const next = presets[(presets.indexOf(timedMin ?? 0) + 1) % presets.length]
-              // 用「目前語速下的剩餘時間」等比換算:捲動速度與語速成正比,這樣換算後畫面上的
-              // 「剩 m:ss」就會接近目標(旅程審查:原本用字數換算,選 1 分卻顯示剩 1:57)。
-              // 量不到捲動距離時才退回字數估計。
-              const byChars = paceForTargetDuration(speakableChars(content), next * 60)
-              const needed = remainingMs && remainingMs > 0 ? (o.paceCpm * remainingMs) / 1000 / (next * 60) : byChars?.needed ?? 0
-              if (!needed) return
-              const pace = snapPace(clampPace(needed))
-              const estSec = remainingMs && remainingMs > 0 ? Math.round((remainingMs / 1000) * (o.paceCpm / pace)) : byChars!.estimatedSec
-              const est = `${Math.floor(estSec / 60)}:${String(estSec % 60).padStart(2, '0')}`
-              setTimedMin(next)
-              void patchOverlay({ paceCpm: pace })
-              // 文案要短:底欄只有一行,長句會被截斷(原本「超出可調範圍(60–480)…」後半看不到)
-              setFollowNotice(
-                needed < MIN_PACE
-                  ? `定時 ${next} 分：稿子太短，最慢 ${pace} 字/分，約 ${est} 唸完`
-                  : needed > MAX_PACE
-                    ? `定時 ${next} 分：太趕，最快 ${pace} 字/分，約 ${est} 唸完`
-                    : `定時 ${next} 分 → ${pace} 字/分（估計）`
-              )
+              // 單一真相:直接讀寫 overlay.timedScrollMin(引擎的速度來源)。舊版
+              // 換算成 paceCpm 存 useState — 與設定頁互相覆蓋、重開浮層即忘。
+              const presets = [0, 1, 2, 3, 5, 10, 15, 20]
+              const cur = o.timedScrollMin > 0 ? o.timedScrollMin : 0
+              const next = presets[(presets.indexOf(cur) + 1) % presets.length]
+              void patchOverlay({ timedScrollMin: next })
+              setFollowNotice(next === 0 ? '定時捲動已關閉。' : `定時捲動：${next} 分鐘捲完全稿，速度自動換算。`)
             },
           },
         ] as MoreMenuItem[])
@@ -1541,7 +1602,9 @@ export default function OverlayApp(): JSX.Element {
       )}
       style={{
         background: `rgba(12, 14, 20, ${Math.max(0.25, Math.min(0.9, o.opacity))})`,
-      }}
+        // 正文(.tp-text)的字間距;CSS var 讓 Surfaces 不用逐層傳 props
+        ['--tp-letter-spacing' as never]: `${Math.max(0, Math.min(0.2, Number(o.letterSpacing) || 0))}em`,
+      } as React.CSSProperties}
     >
       {debugLayer}
       {/* 工具列(可拖曳視窗)*/}
@@ -1577,6 +1640,7 @@ export default function OverlayApp(): JSX.Element {
           {toolbarTier === 'full' && (
             <span
               className="max-w-[84px] truncate text-xs font-medium text-studio-300"
+              style={{ transform: overlayMirrorStyle(o.mirror) }}
               // 藥丸分支同欄位有 title;這裡沒有就是「截斷了但看不到全文」
               // (專案自己的 truncated-no-label 規則,講稿標題可長到 130px 裝不下)
               title={payload.title || '提詞浮層'}
@@ -1701,7 +1765,7 @@ export default function OverlayApp(): JSX.Element {
                   label={playBtn.label}
                   title={playBtn.title}
                   active={playing}
-                  onClick={controls.toggle}
+                  onClick={() => { if (!playing) guardPlayForFollow(); controls.toggle() }}
                 >
                   {playing ? <Pause size={13} /> : <Play size={13} />}
                 </ToolBtn>
@@ -1744,8 +1808,14 @@ export default function OverlayApp(): JSX.Element {
               <>
                 <ToolBtn
                   label="減速"
-                  title={`速度 -（${speedDownKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
-                  onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, -1) })}
+                  title={timedActive ? `定時捲動：目標時長 -1 分` : `速度 -（${speedDownKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
+                  onClick={() => {
+                    if (timedActive) {
+                      void patchOverlay({ timedScrollMin: Math.max(1, o.timedScrollMin - 1) })
+                      return
+                    }
+                    void patchOverlay({ paceCpm: stepPace(o.paceCpm, -1) })
+                  }}
                 >
                   <ChevronLeft size={13} />
                 </ToolBtn>
@@ -1761,7 +1831,7 @@ export default function OverlayApp(): JSX.Element {
                     'w-14 select-none text-center text-[10px] tabular-nums',
                     o.paceCpm > READABLE_PACE_CPM ? 'text-warn-300' : 'text-studio-400',
                   )}
-                  title={`${formatPace(o.paceCpm, scriptLang).detail}。${paceReadability(o.paceCpm).note}`}
+                  title={timedActive ? `定時捲動中：目標 ${o.timedScrollMin} 分鐘，± 調整時長` : `${formatPace(o.paceCpm, scriptLang).detail}。${paceReadability(o.paceCpm).note}`}
                   // 稽核入口:audit-deep 的 overlay/toolbar@minwidth 量它的矩形
                   // 在不在可見區裡 —— 這一格沒有別的穩定選擇器(它不是按鈕)。
                   data-overlay-pace="1"
@@ -1781,13 +1851,19 @@ export default function OverlayApp(): JSX.Element {
                    * 480 也只有三位數,所以拉回下限不會撞到任何東西。
                    */}
                   {/* 英文稿顯示 wpm(1 詞 ≈ 1.6 字換算,估計);中文與混排維持字/分,title 附換算 */}
-                  {formatPace(o.paceCpm, scriptLang).value}
-                  <span className="ml-0.5 text-[10px]">{formatPace(o.paceCpm, scriptLang).unit}</span>
+                  {timedActive ? o.timedScrollMin : formatPace(o.paceCpm, scriptLang).value}
+                  <span className="ml-0.5 text-[10px]">{timedActive ? '分鐘' : formatPace(o.paceCpm, scriptLang).unit}</span>
                 </span>
                 <ToolBtn
                   label="加速"
-                  title={`速度 +（${speedUpKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
-                  onClick={() => void patchOverlay({ paceCpm: stepPace(o.paceCpm, 1) })}
+                  title={timedActive ? `定時捲動：目標時長 +1 分` : `速度 +（${speedUpKey}；每按一次 ${PACE_STEP_CPM} 字/分）`}
+                  onClick={() => {
+                    if (timedActive) {
+                      void patchOverlay({ timedScrollMin: Math.min(30, o.timedScrollMin + 1) })
+                      return
+                    }
+                    void patchOverlay({ paceCpm: stepPace(o.paceCpm, 1) })
+                  }}
                 >
                   <ChevronRight size={13} />
                 </ToolBtn>
@@ -1828,7 +1904,7 @@ export default function OverlayApp(): JSX.Element {
             <ScrollSurface
               model={model}
               settings={o}
-              onTogglePlay={controls.toggle}
+              onTogglePlay={() => { if (!playing) guardPlayForFollow(); controls.toggle() }}
               scrollRef={scrollRef}
               followChunks={followChunks}
               activeChunk={activeChunk}
@@ -1935,10 +2011,13 @@ export default function OverlayApp(): JSX.Element {
       {/* 進度條(軌道用暗色;內縮 24px、離底 4px、圓頭,不貼最外緣 —— 貼 border 的亮線
           讀作白邊。離底 4px + 高 2px 仍在底部狀態條(bottom-1.5)之下,不互蓋。
           填充的寬度由 progressTrackRef 每帧直寫,見上面的說明)*/}
-      {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && (
+      {/* 底部帶互斥:徽章(8-23px)與穿透條/說明列/跟讀條共用同一條帶,bar 在場時
+          兩行文字疊印(穿透條還是單向門唯一的出口)—— 收徽章,bar 消失後它回來。 */}
+      {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && !barOwner && (
         <div
           data-chapter-badge="1"
           data-chapter-cue={chapterCue ? '1' : undefined}
+          style={{ transform: overlayMirrorStyle(o.mirror) }}
           className={cn(
             'pointer-events-none absolute bottom-[8px] right-6 max-w-[45%] truncate rounded-full px-2 text-[10px] tracking-wide transition-[color,background-color] duration-500',
             chapterCue ? 'bg-studio-800/90 text-studio-100' : 'bg-transparent text-studio-400',

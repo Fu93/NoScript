@@ -1,8 +1,10 @@
 import type { JSX } from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, X } from 'lucide-react'
 import { FORMAT_LABEL, type ImportPreview } from '../lib/import'
 import { applySplitMode, detectSplitMode, parseChapters, type SplitMode } from '../lib/import/chapters'
+import { useEscape } from '../lib/useEscape'
+import { useConfirm } from '../lib/confirm'
 
 /** 匯入前預覽:格式、編碼、章節、警告;可選「依空行切章」,按確認才真的寫進編輯器。 */
 export function ImportPreviewDialog({
@@ -20,15 +22,29 @@ export function ImportPreviewDialog({
   const text = useMemo(() => applySplitMode(preview.text, mode), [preview.text, mode])
   const chapters = useMemo(() => parseChapters(text), [text])
   const hasNativeHeadings = useMemo(() => parseChapters(preview.text).length > 0, [preview.text])
+  // Esc = 取消(與 ConfirmDialog 同一待遇):modal 開著卻收不到鍵盤逃生,
+  // 鍵盤使用者只能 Tab 到「取消」再按 Enter —— 而背景編輯器還可以亂入。
+  // active 有條件:確認對話框(confirm.ts 的 host)會疊在本對話框**之上**,
+  // 而 useEscape 的優先序是「註冊時間」(stopImmediatePropagation 擋後註冊者)——
+  // 本對話框先掛載、confirm 後開,時間序上會搶走 Esc。這裡讓位給開啟中的
+  // 確認對話框(useConfirm 是反應式的:confirm 開 → 本 listener 卸下 → confirm 拿到)。
+  const confirmOpen = useConfirm((s) => s.current !== null)
+  useEscape(onCancel, !confirmOpen)
+  // 開啟時把焦點放進對話框(取消鈕,破壞性操作不讓 Enter 直達「匯入」):
+  // 沒有這步的話,Tab 從背景元素起跳,aria-modal 對鍵盤使用者是假的。
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    cancelRef.current?.focus()
+  }, [])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6" data-import-preview="1">
-      <div role="dialog" aria-label="匯入預覽" className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-rule bg-ink-850 p-5 text-sm text-ink-200">
+      <div role="dialog" aria-modal="true" aria-label="匯入預覽" className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-rule bg-ink-850 p-5 text-sm text-ink-200">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 font-medium text-ink-100">
             <FileText size={16} className="shrink-0 text-ink-300" />
             <span className="truncate" title={fileName}>匯入預覽 · {fileName}</span>
           </div>
-          <button className="text-ink-400 hover:text-ink-100" onClick={onCancel} aria-label="取消匯入">
+          <button ref={cancelRef} className="text-ink-400 hover:text-ink-100" onClick={onCancel} aria-label="取消匯入">
             <X size={15} />
           </button>
         </div>

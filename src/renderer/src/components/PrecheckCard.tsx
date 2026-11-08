@@ -13,6 +13,7 @@ import {
   type FixId
 } from '../lib/precheck/evaluate'
 import { toast } from '../lib/toast'
+import { describeError } from '../lib/describeError'
 
 const ICON: Record<CheckStatus, JSX.Element> = {
   pass: <Check size={14} />,
@@ -59,6 +60,17 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
   }, [overlayVisible, results, run])
 
   const fix = async (id: FixId, arg?: number): Promise<void> => {
+    // 呼叫端是 `void fix(...)`(按鈕 onClick):不接住的話,任何一個 IPC reject 都會
+    // 變成無人看的 unhandledRejection,而「一鍵修復」失敗正是使用者最需要知道的事。
+    try {
+      await fixInner(id, arg)
+    } catch (err) {
+      toast.error(`修復動作失敗。${describeError(err)}`)
+    }
+    await run()
+  }
+
+  const fixInner = async (id: FixId, arg?: number): Promise<void> => {
     switch (id) {
       case 'goto-scripts':
         onNavigate('scripts')
@@ -90,7 +102,6 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
       case 'recheck':
         break
     }
-    await run()
   }
 
   const copy = async (): Promise<void> => {
@@ -134,6 +145,9 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
       {!results && !running && (
         <p className="mt-3 text-xs leading-relaxed text-ink-400">
           開錄或分享畫面前按一下：一次檢查擷取隱形、麥克風、攝影機、字級、浮層位置、跟讀模型與磁碟空間。每一項都會告訴你怎麼修。
+          <span className="mt-1 block text-ink-500">
+            檢查會<strong className="text-ink-400">短暫開啟</strong>麥克風與攝影機（只探測可用性，不錄任何東西；macOS 會在這時詢問系統權限）。
+          </span>
         </p>
       )}
       {overall && (

@@ -43,8 +43,8 @@ export interface UseMorphResult {
   enterCompact: (o: AppSettings['overlay']) => void
   exitCompact: () => void
   enterLens: (o: AppSettings['overlay']) => void
-  exitLens: () => void
-  /** morph 彈簧仍在跑。呼叫端據此:停用折射(morph 途中位移圖尺寸不符會扭曲)、
+  exitLens: (o: AppSettings['overlay']) => void
+  /** morph 彈簧仍在跑。呼叫端據此:停用折射(morph 途中材質重設會把底色打回白色,見 windows.ts createOverlayWindow 的實測註記)、
    *  套用輪廓半徑插值 class。 */
   morphing: boolean
 }
@@ -180,7 +180,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
         //     overlaySetSizeLive,和這裡的 settle 互相打架(尺寸抽一下)。
         //   - setMorphing(false):沒有任何一圈會再負責把它設回去,留在 true 的話
         //     浮層會一直以為自己在做 morph(三個表面的 is-shape-morphing、
-        //     玻璃折射的抑制條件、以及 useGlassRefraction 的快取判斷都讀它)。
+        //     玻璃折射的抑制條件、)。
         runRef.current = null
         springs.w.stop()
         springs.h.stop()
@@ -254,19 +254,27 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
     [patchOverlay, morphSize]
   )
 
-  const exitLens = useCallback((): void => {
-    // 進貼鏡前本來就是藥丸 → 還原回藥丸而非強制展開(決策在 lib/morphPlan)
-    const plan = planExitLens(lensPrevSize.current)
-    if (plan.kind === 'pill') {
-      const pill = pillSizeOf(pillScaleRef.current)
-      void patchOverlay({ lensMode: false, compact: true })
-      morphSize(pill.w, pill.h, true, { w: 720, h: 260 }, true, false)
-      return
-    }
-    const size = plan.size
-    void patchOverlay({ lensMode: false })
-    morphSize(size.w, size.h, true, size, false, false)
-  }, [patchOverlay, morphSize])
+  const exitLens = useCallback(
+    (o: AppSettings['overlay']): void => {
+      // 進貼鏡前本來就是藥丸 → 還原回藥丸而非強制展開(決策在 lib/morphPlan)
+      const plan = planExitLens(lensPrevSize.current)
+      if (plan.kind === 'pill') {
+        const pill = pillSizeOf(pillScaleRef.current)
+        void patchOverlay({ lensMode: false, compact: true })
+        // settleSize 是「之後展開要還原的尺寸」:必須是**使用者設定的展開尺寸**,
+        // 不能硬編 720×260 —— 那會污染 settledSizeRef,「啟動即貼鏡 → 退成藥丸 →
+        // 展開」這條序列會展開成預設尺寸(expandedSize 只在 enterCompact 賦值,
+        // 這條路徑沒走過)。與 enterCompact 同一個 pickExpanded 來源。
+        const expanded = pickExpandedForCompact(settledSizeRef.current, lensPrevSize.current, o)
+        morphSize(pill.w, pill.h, true, expanded, true, false)
+        return
+      }
+      const size = plan.size
+      void patchOverlay({ lensMode: false })
+      morphSize(size.w, size.h, true, size, false, false)
+    },
+    [patchOverlay, morphSize],
+  )
 
   return { morphSize, enterCompact, exitCompact, enterLens, exitLens, morphing }
 }

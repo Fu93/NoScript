@@ -47,17 +47,26 @@ export type WhisperModelKey = keyof typeof WHISPER_MODELS
  */
 export const WHISPER_TRANSCRIBE_TIMEOUT_MS = 90_000
 
+/** 帶時間戳的轉錄分段(逐字稿/SRT 匯出);end 可能為 null(最後一段結束點未知) */
+export interface WhisperStampedChunk {
+  text: string
+  start: number
+  end: number | null
+}
+
 type OutMsg =
   | { type: 'ready'; device: WhisperDevice }
   | { type: 'progress'; payload: WhisperDownloadProgress }
   | { type: 'status'; message: string }
-  | { type: 'result'; id: number; text: string }
+  | { type: 'result'; id: number; text: string; chunks?: WhisperStampedChunk[] }
   | { type: 'error'; id: number | null; message: string }
 
 export class WhisperClient {
   private worker: Worker | null = null
   private nextId = 1
   private pending = new Map<number, { resolve: (t: string) => void; reject: (e: Error) => void }>()
+  /** 帶時間戳的轉錄(逐字稿匯出)。與 pending 分開:resolve 的形狀不同。 */
+  private pendingStamps = new Map<number, { resolve: (c: WhisperStampedChunk[]) => void; reject: (e: Error) => void }>()
   private loadPromise: Promise<WhisperDevice> | null = null
   private loadedKey = ''
   private chain: Promise<unknown> = Promise.resolve()
@@ -123,6 +132,12 @@ export class WhisperClient {
         this.onReady?.(msg.device)
         break
       case 'result': {
+        if (msg.chunks) {
+          const sp = this.pendingStamps.get(msg.id)
+          this.pendingStamps.delete(msg.id)
+          sp?.resolve(msg.chunks)
+          break
+        }
         const p = this.pending.get(msg.id)
         this.pending.delete(msg.id)
         p?.resolve(msg.text)
@@ -130,7 +145,11 @@ export class WhisperClient {
       }
       case 'error': {
         const err = new Error(msg.message)
-        if (msg.id != null && this.pending.has(msg.id)) {
+        if (msg.id != null && this.pendingStamps.has(msg.id)) {
+          const sp = this.pendingStamps.get(msg.id)!
+          this.pendingStamps.delete(msg.id)
+          sp.reject(err)
+        } else if (msg.id != null && this.pending.has(msg.id)) {
           const p = this.pending.get(msg.id)!
           this.pending.delete(msg.id)
           p.reject(err)
@@ -214,10 +233,70 @@ export class WhisperClient {
   }
 
   transcribe(audio: Float32Array, language: string): Promise<string> {
-    // 序列化：worker 上的 pipeline 不可重入，逐段排隊執行
+    // 序列化第一道:worker 上的 pipeline 不可重入。worker 端另有訊息佇列
+    // (whisper.worker.ts)作為正確性的保證 —— 本看門狗逾時 reject 後這裡會
+    // 讓路給下一段,而 worker 端佇列仍會等上一段真的跑完才開始下一段。
     const run = this.chain.then(() => this.transcribeOnce(audio, language))
     this.chain = run.catch(() => undefined)
     return run
+  }
+
+  /**
+   * 帶分段時間戳的轉錄(逐字稿/SRT 匯出用)。與 transcribe 走同一條 chain:
+   * worker 端佇列保證不重入;逾時語意相同(該筆 reject、下一段由 worker 佇列擋住)。
+   *
+   * @param timeoutMs 看門狗。整支影片的轉錄比 30 秒段落長得多 —— 呼叫端依音訊
+   *   時長給(建議 ≥ 時長 × 10,CPU 回退才有餘裕),不給就用預設 90 秒。
+   */
+  transcribeStamped(audio: Float32Array, language: string, timeoutMs?: number): Promise<WhisperStampedChunk[]> {
+    const run = this.chain.then(() => this.transcribeStampedOnce(audio, language, timeoutMs))
+    this.chain = run.catch(() => undefined)
+    return run
+  }
+
+  private transcribeStampedOnce(audio: Float32Array, language: string, timeoutMs?: number): Promise<WhisperStampedChunk[]> {
+    if (!this.worker || !this.loadPromise) return Promise.reject(new Error('模型尚未載入'))
+    // executor 是回呼,函式開頭的 null 窄化帶不進來 — 在這裡定錨
+    const worker = this.worker
+    const id = this.nextId++
+    const watchdog = timeoutMs ?? WHISPER_TRANSCRIBE_TIMEOUT_MS
+    return new Promise<WhisperStampedChunk[]>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const clear = (): void => {
+        if (timer === null) return
+        clearTimeout(timer)
+        timer = null
+      }
+      timer = setTimeout(() => {
+        const sp = this.pendingStamps.get(id)
+        this.pendingStamps.delete(id)
+        if (!sp) return
+        this.onStatus?.(`語音辨識沒有回應（${Math.round(watchdog / 1000)} 秒）：轉錄被跳過。若持續發生，請改用較小的模型再試。`)
+        sp.reject(new Error(`語音辨識逾時：${Math.round(watchdog / 1000)} 秒沒有回應`))
+      }, watchdog)
+      this.pendingStamps.set(id, {
+        resolve: (c) => {
+          clear()
+          resolve(c)
+        },
+        reject: (e) => {
+          clear()
+          reject(e)
+        }
+      })
+      // 整支影片的 Float32(2h ≈ 460MB)以 transfer 移轉所有權給 worker —
+      // 呼叫端(逐字稿匯出)不再使用該陣列,不 transfer 的話 worker 端再複製一份
+      worker.postMessage(
+        { type: 'transcribe', id, audio, language, timestamps: true } satisfies {
+          type: 'transcribe'
+          id: number
+          audio: Float32Array
+          language: string
+          timestamps: boolean
+        },
+        [audio.buffer]
+      )
+    })
   }
 
   private transcribeOnce(audio: Float32Array, language: string): Promise<string> {
@@ -237,6 +316,8 @@ export class WhisperClient {
         if (!p) return
         // 先講清楚狀態再 reject。reject 會讓呼叫端的失敗橫幅亮起來(那是「我
         // 講的話有沒有被存到」的答案),但「為什麼」只有 status 訊息說得出來。
+        // 注意:reject 只結束**這一筆**;worker 端佇列會等該段真的結束才放行
+        // 下一段,所以這裡不會造成 pipeline 重入(見 whisper.worker.ts)。
         this.onStatus?.(
           `語音辨識沒有回應（${Math.round(timeoutMs / 1000)} 秒）：這一段被跳過。若持續發生，請停止後重新開始聆聽以重載模型。`
         )
@@ -270,6 +351,9 @@ export class WhisperClient {
     const err = new Error('Whisper 已釋放（頁面離開或模型切換）')
     for (const p of this.pending.values()) p.reject(err)
     this.pending.clear()
+    // 帶時間戳的轉錄同樣要落地(逐字稿匯出取消時,呼叫端還在 await)
+    for (const sp of this.pendingStamps.values()) sp.reject(err)
+    this.pendingStamps.clear()
     // 在飛的 load() 同樣要落地:await client.load() 的呼叫端(開始聆聽/跟讀/校準)
     // 否則隨 dispose 永遠懸掛。世代也要推進 —— 讓 worker 晚到的訊息被丟棄。
     this.loadGeneration += 1
