@@ -171,6 +171,10 @@ jobs:
         with:
           path: installers
           merge-multiple: true
+          # 只拿安裝檔。不指定 pattern 會把 quality-gate 的 release-quality-evidence
+          # (test-results/、docs/audit/ 目錄)也攤平進來,gh release create installers/*
+          # 會把目錄當資產上傳而出錯或夾帶測試證據。
+          pattern: installers-*
 
       - name: Create draft release in this repository
         env:

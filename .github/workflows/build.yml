@@ -15,7 +15,13 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [master]
+    # 工作實際發生在 work 分支(平常不開 PR);不列進來 push 就完全不會跑 CI。
+    branches: [master, work]
+
+# 三份 workflow 的最低權限一致:這是唯一裝第三方套件(npm ci、koffi 二進位)的
+# job,不能拿著預設(可能可寫)的 GITHUB_TOKEN 跑。
+permissions:
+  contents: read
 
 jobs:
   build:
