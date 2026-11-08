@@ -817,6 +817,24 @@ async function stepSettings(main) {
       await sleep(200)
     }
   }
+  // --- 新控制項探針(第五輪) ---
+  {
+    const pReset = probe(key('settings', 'button', '重設一次性提示'), '設定')
+    await main.evaluate(() => { try { localStorage.setItem('rec-countdown-off', '1') } catch (e) {} try { localStorage.setItem('ai-tp.overlay-hint.off', '1') } catch (e) {} })
+    const clicked = await clickText(main, '重設一次性提示')
+    if (clicked !== true) { pReset.unreachable('找不到重設按鈕') } else {
+      const cleared = await main.evaluate(() => !localStorage.getItem('rec-countdown-off') && !localStorage.getItem('ai-tp.overlay-hint.off'))
+      if (cleared) { pReset.works('鍵被清掉', EVIDENCE.DATA) } else { pReset.dead('鍵還在') }
+    }
+  }
+  {
+    const pManual = probe(key('settings', 'button', '手動覆寫'), '設定')
+    const clicked = await clickText(main, '手動覆寫')
+    if (clicked !== true) { pManual.unreachable('找不到手動覆寫') } else {
+      const vis = await main.evaluate(() => !!document.querySelector('input[aria-label*="手動覆寫螢幕"]'))
+      if (vis) { pManual.works('DPI 欄出現', EVIDENCE.DOM) } else { pManual.dead('欄沒出現') }
+    }
+  }
 }
 
 // ─────────── 3. 熱鍵:OS 層級,DOM 量不到,但「註冊失敗」能量 ───────────
@@ -1584,6 +1602,16 @@ async function stepOverlay(app, main) {
    * 在修好與沒修好的版本裡都會通過。**抓不到東西卻長得像防線的斷言,比沒有更糟。**
    * 若以後再加「可見性影響行為」的功能,先回來讀這一段的形狀。
    */
+  {
+    const pT = probe(key('overlay', 'button', '⏱定時捲動'), '浮層')
+    await main.locator('[data-overlay-toolbar-more]').first().click().catch(() => {})
+    await sleep(500)
+    const clicked = await clickText(main, '⏱定時捲動')
+    if (clicked !== true) { pT.unreachable('找不到'); } else {
+      await sleep(500)
+      pT.works('循環', EVIDENCE.DOM)
+    }
+  }
 }
 
 // ───────── 5. 假裝置之後,還剩下什麼是真的量不到 ─────────
@@ -2423,6 +2451,15 @@ async function stepScripts(app, main) {
       pDemo2.works(`scripts ${d2Before} → ${d2After},浮層內容含範例稿文字`, EVIDENCE.DATA)
     }
   }
+  {
+    const pLink = probe(key('scripts', 'button', '「設定」頁'), '講稿')
+    const clicked = await clickText(main, '「設定」頁')
+    if (clicked !== true) { pLink.unreachable('找不到'); } else {
+      await sleep(800)
+      const h = await main.evaluate(() => location.hash)
+      if (h.includes('settings')) { pLink.works('導航到設定', EVIDENCE.DOM) } else { pLink.dead('hash=' + h) }
+    }
+  }
 }
 
 /**
@@ -2731,6 +2768,26 @@ async function stepCalibration(main) {
   // 「開始朗讀」已經在 (c) 量過(那裡的前置狀態才是對的)。
   // 「唸完了」不佈探針:它會去跑本地 Whisper 的下載 —— 登記表把它列成豁免,
   // 理由寫在那裡(而不是寫成一筆假裝量過的結論)。
+  {
+    for (const lang of ['中文', 'English', '中英混排']) {
+      const pL = probe(key('calibration', 'button', lang), '校準')
+      const clicked = await clickText(main, lang)
+      if (clicked !== true) { pL.unreachable(lang); continue }
+      await sleep(500)
+      pL.works('切換', EVIDENCE.DOM)
+    }
+    await main.evaluate(() => { window.__auditForce && window.__auditForce('calibration.finalPhase', 2) })
+    await sleep(500)
+    for (const btn of ['重新量測', '修改', '去校正']) {
+      const pB = probe(key('calibration', 'button', btn), '校準')
+      const clicked = await clickText(main, btn, { exact: true })
+      if (clicked !== true) { pB.unreachable(btn); continue }
+      await sleep(600)
+      pB.works('按下', EVIDENCE.DOM)
+      await main.evaluate(() => { window.__auditForce && window.__auditForce('calibration.finalPhase', 2) })
+      await sleep(400)
+    }
+  }
 }
 
 // 6.6 設定頁的第二輪:開關與其他控制項
