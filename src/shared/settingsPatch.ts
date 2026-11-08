@@ -65,6 +65,43 @@ const NESTED: Array<{ section: string; key: string; nullable: boolean }> = [
   { section: 'personal', key: 'profile', nullable: true }
 ]
 
+/** IPC 寫入路徑的單一字串欄位上限:settings 是唯一無界通道,4KB 足以容納任何合法值 */
+const MAX_SETTING_STRING_LEN = 4096
+
+/** IPC 寫入時的形狀+大小閘(比載入路徑嚴格:未知鍵丟棄、字串夾長度)。 */
+export function sanitizeSettingsPatch(patch: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(patch)) return null
+  // 頂層白名單:只准四個已知節;多餘鍵一律丟棄(不是拒絕整筆 — 寬容讓合法呼叫端不受傷)
+  const out: Record<string, unknown> = {}
+  for (const section of SECTIONS) {
+    const value = patch[section]
+    if (value === undefined) continue
+    if (!isPlainObject(value)) return null
+    const model = DEFAULT_SETTINGS[section as keyof typeof DEFAULT_SETTINGS] as unknown as Record<string, unknown> | undefined
+    if (!isPlainObject(model)) { out[section] = value; continue }
+    const cleaned: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (!(k in model)) continue // 未知鍵丟棄
+      if (typeof v === 'string' && v.length > MAX_SETTING_STRING_LEN) continue // 超長丟棄
+      cleaned[k] = v
+    }
+    out[section] = cleaned
+  }
+  // stt.cloud 是嵌套物件,也要過白名單
+  if (isPlainObject(out.stt) && isPlainObject((out.stt as Record<string, unknown>).cloud)) {
+    const cloudModel = DEFAULT_SETTINGS.stt.cloud as unknown as Record<string, unknown>
+    const cloud = (out.stt as Record<string, unknown>).cloud as Record<string, unknown>
+    const cleanedCloud: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(cloud)) {
+      if (!(k in cloudModel)) continue
+      if (typeof v === 'string' && v.length > MAX_SETTING_STRING_LEN) continue
+      cleanedCloud[k] = v
+    }
+    ;(out.stt as Record<string, unknown>).cloud = cleanedCloud
+  }
+  return out
+}
+
 export function validateSettingsPatch(patch: unknown): string | null {
   if (!isPlainObject(patch)) return '設定必須是一個物件'
   const unsafe = unsafeKeyPath(patch)

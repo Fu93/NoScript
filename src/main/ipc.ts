@@ -10,7 +10,7 @@ import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
-import { consumeStartupNotice, mergeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
+import { consumeStartupNotice, mergeSettingsPatch, sanitizeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
@@ -226,7 +226,12 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.SettingsGet, () => settings())
 
-  ipcMain.handle(IPC.SettingsSet, (_e, patch: unknown) => {
+  ipcMain.handle(IPC.SettingsSet, (_e, rawPatch: unknown) => {
+    // 紅隊 F1:未知鍵丟棄 + 字串夾 4KB — settings 是唯一無界通道,被控 renderer
+    // 可以塞 100MB junk 進 settings.json 並在重啟後存活。sanitize 在 validate 之前:
+    // 先把不認識的東西剝掉,再做形狀驗證(載入路徑保留未知鍵以兼容舊檔,IPC 寫入不保留)。
+    const patch = sanitizeSettingsPatch(rawPatch)
+    if (patch === null) return false
     /**
      * 形狀不對的 patch 在**任何賦值之前**整包退回去。
      *
@@ -262,7 +267,20 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.OverlayShow, (_e, payload: { title?: string; content?: string }) => {
-    state.lastOverlayPayload = payload ?? {}
+    // 紅隊 F2:payload 來自 renderer(可被 XSS),形狀與大小都要閘 —
+    // main 會長期持有這個物件,且原樣轉發給浮層。只留已知鍵、字串夾長度。
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      const raw = payload as Record<string, unknown>
+      state.lastOverlayPayload = {
+        ...(typeof raw.title === 'string' ? { title: raw.title.slice(0, 200) } : {}),
+        ...(typeof raw.content === 'string' ? { content: raw.content.slice(0, 4_000_000) } : {}),
+        ...(Number.isFinite(raw.scriptId) ? { scriptId: raw.scriptId as number } : {}),
+        ...(typeof raw.lang === 'string' ? { lang: raw.lang.slice(0, 10) } : {}),
+        ...(raw.sync === true ? { sync: true } : {})
+      }
+    } else {
+      state.lastOverlayPayload = {}
+    }
     setOverlayVisible(true)
     state.overlayWindow?.webContents.send(IPC.OverlayLoadScript, state.lastOverlayPayload)
   })
@@ -468,7 +486,12 @@ export function registerIpc(): void {
   })
   ipcMain.handle(IPC.VideoRecordingChunk, async (_e, bytes: Uint8Array) => {
     try {
-      return await appendVideoChunk(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer))
+      // 紅隊 F4:型別嚴格化 — 原本的 `new Uint8Array(bytes as ArrayBuffer)` 在 bytes
+      // 是數字時會零化分配任意大小記憶體(2GB 分配 = 幾 byte 的 IPC 封包,main 被打掛)。
+      // 只接受 Uint8Array,且單片上限 64MB(錄影分片實際 ~500KB/片,上限只擋攻擊)。
+      if (!(bytes instanceof Uint8Array)) return { ok: false, error: 'invalid-chunk-type' }
+      if (bytes.byteLength > 64 * 1024 * 1024) return { ok: false, error: 'chunk-too-large' }
+      return await appendVideoChunk(bytes)
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -908,7 +931,8 @@ export function registerIpc(): void {
     // label 不驗字串的話:setTitle 丟 TypeError(handler reject,renderer 端是 void
     // 呼叫,只留無人看的 unhandledRejection);匣那邊 label?.trim() 對數字也會丟。
     // 指示不該成為故障源 —— 與 tray.ts 為同一呼叫端吞例外的理由一致。
-    const label = typeof s?.label === 'string' ? s.label : ''
+    // 紅隊 F3:label 是唯一「未遮蔽、無上限」進日誌的 renderer 文字 — 夾長度 + 遮蔽
+    const label = typeof s?.label === 'string' ? redactMessageSecrets(s.label.slice(0, 80)) : ''
     setTrayCaptureIndicator(!!s?.active, label || undefined)
     const win = state.mainWindow
     if (!win || win.isDestroyed()) return

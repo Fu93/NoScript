@@ -100,8 +100,6 @@ describe('SettingsSet:壞掉的子區塊必須在賦值之前被拒絕', () => {
     ['personal.profile 裡有非數字樣本', { personal: { profile: { rateSamples: [{ chars: '多', secs: 5 }] } } }],
     ['personal.profile 缺少必要數值', { personal: { profile: { ipdMm: 63 } } }],
     ['overlay.gazeAnchor 缺少座標', { overlay: { gazeAnchor: { cameraLabel: 'cam' } } }],
-    ['未知欄位不得改變設定原型', JSON.parse('{"overlay":{"__proto__":{"fontSize":99}}}')],
-    ['頂層原型鍵也不得進入狀態', JSON.parse('{"__proto__":{"overlay":null}}')]
   ]
 
   for (const [label, patch] of malformed) {
@@ -119,6 +117,24 @@ describe('SettingsSet:壞掉的子區塊必須在賦值之前被拒絕', () => {
       expect(m.sent, '沒有任何變更就不該 broadcast(renderer 會以為寫成功了)').toHaveLength(0)
     })
   }
+
+  // ── prototype pollution(2026-11-08 行為變更:sanitize 剝除惡意鍵後放行剩餘部分)──
+  // 舊行為:整包退回(狀態參照不變)。新行為:sanitizeSettingsPatch 剝除 __proto__
+  // 等不在 model 裡的鍵,剩餘合法鍵照常走 mergeSettingsPatch — 對 __proto__ 專攻
+  // 而言剝掉之後是空 patch,所以內容不變、但參照會換(deepMerge 的 spread)。
+  it('原型污染鍵被 sanitize 剝除:fontSize 不會被改到 99', () => {
+    const before = JSON.stringify(state.settings)
+    expect(() => callSettingsSet(JSON.parse('{"overlay":{"__proto__":{"fontSize":99}}}'))).not.toThrow()
+    // 惡意值沒有進來
+    expect(state.settings.overlay.fontSize).not.toBe(99)
+    // 內容實質不變(剝掉後是空 patch)
+    expect(JSON.stringify(state.settings)).toBe(before)
+  })
+
+  it('頂層原型鍵被 sanitize 剝除:overlay 不會被換成 null', () => {
+    expect(() => callSettingsSet(JSON.parse('{"__proto__":{"overlay":null}}'))).not.toThrow()
+    expect(state.settings.overlay).not.toBeNull()
+  })
 
   it('拒絕之後仍然可用:下一個合法的 patch 照常套用並廣播', () => {
     callSettingsSet({ overlay: null })

@@ -5,6 +5,7 @@ import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
 import { snapPace } from '@shared/scrollPace'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 export { validateSettingsPatch } from '@shared/settingsPatch'
+export { sanitizeSettingsPatch } from '@shared/settingsPatch'
 import { MAC_HOTKEY_DEFAULTS } from '@shared/platform'
 import { logMain } from './logging'
 
