@@ -1433,7 +1433,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 {/* 取消 = 停在這一步、下次從頭下載(模型下載沒有續傳,如實標注);
                     不共用「跳過語速量測」—— 那顆的語意是「這一步整個不要了」。 */}
                 <button
-                  className="btn-outline shrink-0 px-2 py-1 text-[11px]"
+                  className="btn-outline shrink-0 px-2 py-1 text-[11px] min-h-[28px]"
                   onClick={() => {
                     cancelReading()
                     setModelProgress(null)

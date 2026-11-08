@@ -268,6 +268,7 @@ export const CONTROLS = [
   // 逐字稿匯出(SRT,2026-11-08):效果 = 下載模型 + 真轉錄,headless 不做;
   // client 路由與 SRT 產生器由單元測試釘住(audio/__tests__/whisperClient.test.ts、export/__tests__/srt.test.ts)
   { key: key('scripts', 'button', '轉出逐字稿（SRT）'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '需要下載 Whisper 模型並真的轉錄影片;單元測試釘住 client 路由與 SRT 產生器,headless 不下載模型' } },
+  { key: key('scripts', 'button', '「設定」頁'), step: 'scripts', note: '底欄連結,按了導航到設定頁(hash #/settings)' },
   { key: key('scripts', 'button', '匯出'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.NATIVE_DIALOG, reason: '系統儲存對話框,headless 點不到;內容與「儲存」是同一份 draft(章節標記含在內)' } },
   { key: key('scripts', 'button', '關閉'), step: 'scripts', note: '預覽 modal 的次要關閉鈕' },
   { key: idKey('scripts', 'script-body'), step: 'scripts', note: '編輯器內容真的寫進 IndexedDB(逐字稿→講稿的回流也靠它)' },
@@ -290,6 +291,9 @@ export const CONTROLS = [
 
   // ───────────── 個人化校準 ─────────────
   { key: key('calibration', 'input:number', '瞳距（IPD），單位毫米'), step: 'calibration', note: '改 IPD 真的改變推導出的視距' },
+  { key: key('calibration', 'button', '中文'), step: 'calibration', note: '切換朗讀文語言' },
+  { key: key('calibration', 'button', 'English'), step: 'calibration', note: '同上' },
+  { key: key('calibration', 'button', '中英混排'), step: 'calibration', note: '同上' },
   { key: key('calibration', 'button', '開啟攝影機偵測'), step: 'calibration', note: '假攝影機下影格真的有在流(臉部量測另計)' },
   { key: key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), step: 'calibration', note: '手動距離真的進到下一步的推導' },
   { key: key('calibration', 'button', '用手動距離繼續'), step: 'calibration', note: '真的進到 step 1' },
@@ -392,6 +396,10 @@ export const CONTROLS = [
   { key: key('dashboard', 'button', '開始自檢'), step: 'dashboard', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/precheck-card.spec.ts:真的按下去、9 項逐項出現狀態、複製報告寫進剪貼簿' } },
   { key: key('scripts', 'button', '匯入講稿'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.NATIVE_DIALOG, reason: '開啟系統檔案選擇器(headless 點不到);各格式的解析、預覽與上限由 e2e/scripts-import-formats.spec.ts 以真實檔案覆蓋' } },
   { key: idKey('settings', 'replay-tour'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/onboarding-tour.spec.ts:跳過後不再出現、按「重播新手引導」後真的再出現' } },
+  { key: key('settings', 'button', '重設一次性提示'), step: 'settings', note: 'localStorage 的三個「不再顯示」鍵被清掉' },
+  { key: key('settings', 'button', '手動覆寫'), step: 'settings', note: '按了出現手動 DPI 輸入欄' },
+  { key: key('settings', 'button', '開啟貼鏡浮層'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '需要真的開浮層視窗並開攝影機' } },
+  { key: key('settings', 'button', '鎖定目前浮層位置'), step: 'settings', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '同上;且需要浮層已開' } },
   { key: key('overlay', 'button', '«上一章'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/overlay-chapters.spec.ts:跳章後捲動位置與章節徽章真的改變' } },
   { key: key('overlay', 'button', '»下一章'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.COVERED_BY_E2E, reason: 'e2e/overlay-chapters.spec.ts:跳章後捲動位置與章節徽章真的改變' } },
   { key: key('settings', 'select', '上一章'), step: 'settings', note: '寫進 hotkeys.prevChapter' },
@@ -513,7 +521,8 @@ export const CONTROLS = [
    */
   { key: key('overlay', 'button', '語音跟讀'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '跟讀需要本地 Whisper 模型 + 真麥克風才能判斷「唸到哪」' } },
   { key: key('overlay', 'button', '語速 +'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '語速基準來自個人校準(需要 Whisper 量出語速),未校準時按鈕停用' } },
-  { key: key('overlay', 'button', '語速 -'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '同上' } }
+  { key: key('overlay', 'button', '語速 -'), step: 'overlay', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '同上' } },
+  { key: key('overlay', 'button', '⏱定時捲動'), step: 'overlay', note: '按一次 timedScrollMin 循環到下一個時長' },
 ]
 
 /** 登記表的索引(基礎鍵 → 條目)。重複登記同一個鍵在載入時就是錯誤。 */
