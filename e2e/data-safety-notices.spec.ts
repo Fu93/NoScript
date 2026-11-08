@@ -55,7 +55,9 @@ test('userData 不可寫：改設定 → 主視窗提示無法存檔，App 不�
     await expect(main.locator('aside')).toBeVisible({ timeout: 15_000 })
     lockDir(dir)
     await main.evaluate(() => window.api.setSettings({ overlay: { fontSize: 37 } }))
-    await expect(main.locator('body')).toContainText('設定無法存檔', { timeout: 5_000 })
+    // 文案跟著 UI 全形化之後的實際字串(「設定暫時無法存檔（EPERM…）,正在重試」);
+    // 斷言取穩定的前綴,不綁整句 —— 括號裡的錯誤細節會隨環境變。
+    await expect(main.locator('body')).toContainText('設定暫時無法存檔', { timeout: 5_000 })
     // 記憶體中的設定仍有效(這次 session 不受影響)
     expect((await main.evaluate(() => window.api.getSettings())).overlay.fontSize).toBe(37)
   } finally {

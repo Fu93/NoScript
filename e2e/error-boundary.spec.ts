@@ -52,12 +52,14 @@ async function readMainLog(app: ElectronApplication): Promise<string> {
   return existsSync(p) ? readFileSync(p, 'utf-8') : ''
 }
 
-/** 走側欄真實導航到指定頁 */
+/**
+ * 走側欄真實導航到指定頁。
+ * 原本是 evaluate + `btn?.click()`：側欄還沒渲染時那是**靜默 no-op**，測試會
+ * 接著在錯的頁面上量崩潰復原。用真的 locator 自動等元素出現、可點，失敗時直接
+ * 指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 async function navTo(main: Page, label: string): Promise<void> {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('aside button')).find((b) => b.textContent?.includes(l)) as HTMLElement | undefined
-    btn?.click()
-  }, label)
+  await main.locator('aside button', { hasText: label }).first().click()
   await main.waitForTimeout(500)
 }
 
@@ -116,25 +118,17 @@ test.describe('崩潰復原畫面', () => {
       // 走真實的使用者路徑:到講稿頁 → 開新講稿 → 輸入,產生「未存變更」
       // (先前這裡漏了導航,「新講稿」鈕在講稿頁而不在總覽頁,於是整段靜默 no-op)
       await navTo(main, '提詞講稿')
-      await main.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('新講稿'))
-        btn?.click()
-      })
-      await main.waitForTimeout(500)
-      const filled = await main.evaluate(() => {
-        const ta = document.querySelector('textarea')
-        if (!ta) return false
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
-        setter?.call(ta, '還沒存的草稿')
-        ta.dispatchEvent(new Event('input', { bubbles: true }))
-        return true
-      })
-      expect(filled, '講稿頁應該有一個可輸入的內容欄位').toBe(true)
-      await main.waitForTimeout(600)
+      // locator 自動等待:evaluate + `btn?.click()` 在按鈕未渲染時是靜默 no-op
+      await main.locator('button', { hasText: '新講稿' }).first().click()
+      // 原本是死等 500ms 後用 evaluate 原生 setter 填 textarea(原 `expect(filled)`
+      // 的「講稿頁應該有一個可輸入的內容欄位」前提由 fill 的自動等待承接)
+      // → 改成 locator fill:自動等 textarea 出現、事件走 React 相容路徑,刪掉死等
+      await main.locator('textarea').fill('還沒存的草稿')
 
       // 用「使用者看得見的訊號」確認未存變更真的產生了:工具列的鈕在已存時
       // 寫「已儲存」,有未存時寫「儲存」。不去讀內部狀態。
       // (鈕裡面有一顆 icon,textContent 帶前導空白,所以用 trim 後的完全比對)
+      // 原本死等 600ms → 改由 toHaveText 輪詢等儲存鈕文案變成「儲存」(5s)
       const saveBtn = main.locator('button').filter({ hasText: /儲存/ }).first()
       await expect(saveBtn).toHaveText(/^\s*儲存\s*$/, { timeout: 5000 })
 

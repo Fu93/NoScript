@@ -59,10 +59,9 @@ test('設定頁「疑難排解」顯示產品名與版本（關於）', async ()
   const { app, main } = await launchApp()
   try {
     const info = await main.evaluate(() => window.api.appInfo())
-    await main.evaluate(() => {
-      const b = [...document.querySelectorAll('aside button')].find((x) => x.textContent?.includes('設定')) as HTMLElement | undefined
-      b?.click()
-    })
+    // 原本是 evaluate + `b?.click()`：側欄還沒渲染時那是**靜默 no-op**，後面的
+    // about 斷言會等不到元素而指向錯誤的地方。locator 自動等待、失敗會報。
+    await main.locator('aside button', { hasText: '設定' }).first().click()
     const about = main.locator('[data-testid="about-version"]')
     await expect(about).toContainText('真詞 ScriptZen', { timeout: 10_000 })
     await expect(about).toContainText(`版本 ${info.version}`)

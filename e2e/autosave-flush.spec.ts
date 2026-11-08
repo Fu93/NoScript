@@ -278,7 +278,9 @@ test('邊界：匯入要覆蓋同一列時仍然先問（沖刷救不了被取�
     })
     // 匯入前預覽:確認後才會進到「覆蓋未存修改」的確認
     await launched.main.locator('[data-import-confirm]').click()
-    const dialog = launched.main.locator('[role="dialog"]')
+    // 注意:匯入預覽的 dialog 在確認後仍掛在 DOM(work commit 加了 role="dialog"),
+    // 裸的 [role="dialog"] 會 strict-mode 撞到兩個 —— 指名確認對話框本身。
+    const dialog = launched.main.locator('[role="dialog"][aria-labelledby="confirm-title"]')
     await expect(dialog).toBeVisible({ timeout: 5_000 })
     await expect(dialog).toContainText('未儲存的修改')
 
@@ -345,7 +347,9 @@ test('邊界：沖刷失敗（寫不進去）時仍然要問，而且內容不�
       win?.close()
     })
 
-    const dialog = launched.main.locator('[role="dialog"]')
+    // 注意:匯入預覽的 dialog 在確認後仍掛在 DOM(work commit 加了 role="dialog"),
+    // 裸的 [role="dialog"] 會 strict-mode 撞到兩個 —— 指名確認對話框本身。
+    const dialog = launched.main.locator('[role="dialog"][aria-labelledby="confirm-title"]')
     await expect(dialog, '沖刷失敗時「會遺失」是真的,對話框必須留著').toBeVisible({ timeout: 10_000 })
     await expect(dialog).toContainText('未儲存的修改')
     expect(

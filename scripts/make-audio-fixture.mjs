@@ -160,7 +160,10 @@ function makeTwoSegFixture() {
   console.log(
     `   兩段式 · ${(combined.length / SAMPLE_RATE).toFixed(1)}s · 中段靜音 ${MID_SILENCE_SEC}s · 尾端靜音 ${TAIL_SILENCE_SEC}s`
   )
-  console.log('   e2e/practice-generation.spec.ts 用它讓 VAD 自然切出兩段(亂序的前提)。')
+  // practice-generation.spec.ts(唯一的消費者)已隨產品收斂刪除,目前**沒有**任何
+  // e2e 使用這個 fixture。保留生成:它是「VAD 自然切兩段」的唯一可重現輸入,
+  // 未來補回 VAD/亂序測試時直接可用;確認不再需要時,連 CI 的 generate 步驟一起刪。
+  console.log('   (目前沒有 e2e 消費者:practice-generation.spec.ts 已刪除。)')
 }
 
 function main() {

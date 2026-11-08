@@ -67,14 +67,17 @@ async function boot(): Promise<{ app: import('@playwright/test').ElectronApplica
   return { app, main }
 }
 
-/** 沒有 __auditForce（未開 AI_TP_AUDIT），所以走真實的側欄點擊。 */
+/**
+ * 沒有 __auditForce（未開 AI_TP_AUDIT），所以走真實的側欄點擊。
+ *
+ * 原本是 `page.evaluate` + `b?.click()`：側欄還沒渲染時那是**靜默 no-op**，
+ * 呼叫端不會知道任何事 —— 這條測試會接著在**錯的頁面上**量「有沒有存進去」，
+ * 失敗指向完全錯誤的地方。用真的 locator 會自動等元素出現、可點，失敗時直接
+ * 指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）；`aside` 限定
+ * 側欄，避開頁面內容裡同名的按鈕。
+ */
 async function gotoSettings(main: Page): Promise<void> {
-  await main.evaluate(() => {
-    const b = [...document.querySelectorAll('aside button')].find(
-      (x) => x.textContent?.includes('設定')
-    ) as HTMLElement | undefined
-    b?.click()
-  })
+  await main.locator('aside button', { hasText: '設定' }).first().click()
   await main.waitForTimeout(1500)
 }
 
@@ -86,12 +89,9 @@ async function gotoSettings(main: Page): Promise<void> {
  * (走 secure store)各驗一次,這條測試的價值才完整。
  */
 async function switchToCloud(main: Page): Promise<void> {
-  await main.evaluate(() => {
-    const b = [...document.querySelectorAll('button')].find((x) =>
-      x.textContent?.includes('雲端 API')
-    )
-    b?.click()
-  })
+  // 原本是 evaluate + `b?.click()`：按鈕還沒渲染時那是**靜默 no-op**，後面的
+  // fill 會在錯的頁面上等不到欄位。locator 自動等待、失敗指著正確的地方。
+  await main.locator('button', { hasText: '雲端 API' }).first().click()
   await main.waitForTimeout(900)
 }
 
@@ -165,12 +165,8 @@ test('切回本地引擎也會跨啟動保留', async () => {
     await gotoSettings(main)
     await switchToCloud(main)
     // 再切回本地:驗的是「最後一次選擇」留下來,而不是只有某一邊寫得進去
-    await main.evaluate(() => {
-      const b = [...document.querySelectorAll('button')].find((x) =>
-        x.textContent?.includes('本地 Whisper')
-      )
-      b?.click()
-    })
+    // (locator 自動等待:evaluate + `b?.click()` 在按鈕未渲染時是靜默 no-op)
+    await main.locator('button', { hasText: '本地 Whisper' }).first().click()
     await main.waitForTimeout(900)
     await app.close()
   }

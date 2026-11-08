@@ -265,6 +265,10 @@ export const CONTROLS = [
   { key: key('scripts', 'input:checkbox', '這次之後不再顯示倒數'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '只存在於錄影倒數的 3 秒內,且效果是寫 localStorage 偏好' } },
   { key: key('scripts', 'button', '關閉錄影預覽'), step: 'scripts', note: '預覽 modal 真的關掉' },
   { key: key('scripts', 'button', '開啟所在資料夾'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.DESTRUCTIVE_WINDOW, reason: '會叫出作業系統的檔案總管視窗' } },
+  // 逐字稿匯出(SRT,2026-11-08):效果 = 下載模型 + 真轉錄,headless 不做;
+  // client 路由與 SRT 產生器由單元測試釘住(audio/__tests__/whisperClient.test.ts、export/__tests__/srt.test.ts)
+  { key: key('scripts', 'button', '轉出逐字稿（SRT）'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '需要下載 Whisper 模型並真的轉錄影片;單元測試釘住 client 路由與 SRT 產生器,headless 不下載模型' } },
+  { key: key('scripts', 'button', '匯出'), step: 'scripts', exempt: { category: EXEMPT_CATEGORY.NATIVE_DIALOG, reason: '系統儲存對話框,headless 點不到;內容與「儲存」是同一份 draft(章節標記含在內)' } },
   { key: key('scripts', 'button', '關閉'), step: 'scripts', note: '預覽 modal 的次要關閉鈕' },
   { key: idKey('scripts', 'script-body'), step: 'scripts', note: '編輯器內容真的寫進 IndexedDB(逐字稿→講稿的回流也靠它)' },
 
@@ -357,6 +361,8 @@ export const CONTROLS = [
   { key: key('settings', 'input:range', '語速倍率'), step: 'settings', note: '拖動真的寫進 overlay.rate' },
   { key: key('settings', 'input:range', '行距'), step: 'settings', note: '拖動真的寫進 overlay.lineHeight' },
   { key: key('settings', 'input:range', '不透明度'), step: 'settings', note: '拖動真的寫進 overlay.opacity' },
+  { key: key('settings', 'input:range', '字間距'), step: 'settings', note: '拖動真的寫進 overlay.letterSpacing(0 = 預設)' },
+  { key: key('settings', 'input:range', '定時捲動（目標時長）'), step: 'settings', note: '拖動真的寫進 overlay.timedScrollMin(0 = 關閉)' },
   { key: key('settings', 'button', '連續捲動'), step: 'settings', note: '選了真的把 overlay.displayMode 換成 scroll' },
   { key: key('settings', 'button', '逐句短語'), step: 'settings', note: '同上,phrase' },
   { key: key('settings', 'button', '重點要點'), step: 'settings', note: '同上,bullet(浮層的上下一個重點只在這個模式存在)' },

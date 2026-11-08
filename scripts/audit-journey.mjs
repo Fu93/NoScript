@@ -23,7 +23,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { _electron as electron } from 'playwright'
-import { createReport } from './lib/audit-report.mjs'
+import { createReport, fileHash } from './lib/audit-report.mjs'
 process.env.AI_TP_E2E_DISPLAY ??= 'external' // 測試視窗一律開在外接(非主)螢幕;沒有外接螢幕時無作用(src/main/testDisplay.ts)
 process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1' // 測試期間不攔使用者的全域按鍵
 process.env.AI_TP_E2E_FAKE_MEDIA ??= '1' // 假攝影機/麥克風,絕不開真裝置
@@ -63,14 +63,50 @@ async function launch() {
   return { app, main }
 }
 
+/**
+ * 導航到指定頁。橋不存在、evaluate 拋錯、`__auditForce` 回 ok:false 都會記
+ * unreached —— 靜默吞掉的話,journey 會在同一頁上「量完」所有步驟且每步都記
+ * measured,而空報告與「全清」長得一模一樣(audit-report.mjs 檔頭記載的失敗模式;
+ * audit-ui / audit-deep 都修了,這支是最後跟上的一支)。
+ */
 async function nav(main, id) {
-  await main.evaluate((x) => window.__auditForce?.('app.navigate', x), id).catch(() => {})
+  const forced = await main
+    .evaluate((x) => window.__auditForce?.('app.navigate', x) ?? { ok: false, names: [] }, id)
+    .catch((e) => ({ ok: false, error: String(e) }))
+  if (!forced?.ok) {
+    report.unreached(
+      `nav:${id}`,
+      `導航沒有生效:${forced?.error ?? '控制項未註冊'} 可用=${(forced?.names || []).join(',')}`
+    )
+    return false
+  }
   await sleep(900)
+  return true
 }
 
 /** 截圖 + 記錄。journey 的每一步都截圖:這是使用者視角的證據,文字描述說不夠。 */
-async function shoot(main, label) {
-  await main.screenshot({ path: join(OUT, `${label}.png`) }).catch(() => {})
+let lastShotHash = null
+async function shoot(main, label, { compare = true } = {}) {
+  const shot = join(OUT, `${label}.png`)
+  const ok = await main
+    .screenshot({ path: shot })
+    .then(() => true)
+    .catch(() => false)
+  if (!ok) {
+    // 截圖失敗仍記 measured 的話,「沒量到」就會被記成「量到了且乾淨」。
+    report.unreached(label, '截圖沒有產生,無法判定是否量測成功')
+    return
+  }
+  // 與**上一個**狀態比對(audit-deep 的 expectStateChange 同一個道理):
+  // 文字 regex 找不到、點擊被擋、React 沒更新 —— 全都表現成「截圖一模一樣」。
+  // 只比相鄰兩步,且 observation 步驟(compare:false)不比:01→02 之間沒有任何
+  // 操作,同一頁的兩次截圖本來就該相同 —— 那不是「操作沒有生效」。
+  const hash = fileHash(shot)
+  if (compare && hash && lastShotHash && hash === lastShotHash) {
+    report.unreached(label, `截圖與上一個狀態完全相同(${hash.slice(0, 12)}…):操作沒有生效`)
+    return
+  }
+  if (hash) lastShotHash = hash
   report.measured(label)
 }
 
@@ -212,7 +248,8 @@ async function stepSeeOverlayWithoutScript(main) {
         '一個只想看看浮層長什麼樣的人,在還沒有講稿時無路可走'
     )
   }
-  await shoot(main, '02-想看浮層但沒講稿')
+  // 觀察步驟:只讀文案與可點元素,與 01 之間沒有導航 — 截圖相同是預期
+  await shoot(main, '02-想看浮層但沒講稿', { compare: false })
 }
 
 /**

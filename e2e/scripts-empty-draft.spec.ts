@@ -26,11 +26,13 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：按鈕還沒渲染時那是**靜默 no-op**，
+ * 後面的步驟會在錯的頁面上等不到元素。locator 自動等元素出現、可點，
+ * 失敗時直接指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 async function navTo(main: Page, label: string): Promise<void> {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(500)
 }
 

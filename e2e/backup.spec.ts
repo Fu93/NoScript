@@ -42,11 +42,13 @@ async function launch(): Promise<{ app: ElectronApplication; main: Page }> {
   return { app, main }
 }
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：側欄還沒渲染時那是**靜默 no-op**，
+ * 測試會接著在錯的頁面上量備份斷言。用真的 locator 自動等元素出現、可點，
+ * 失敗時直接指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 const navTo = async (main: Page, label: string): Promise<void> => {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('aside button')).find((b) => b.textContent?.includes(l)) as HTMLElement | undefined
-    btn?.click()
-  }, label)
+  await main.locator('aside button', { hasText: label }).first().click()
   await main.waitForTimeout(500)
 }
 

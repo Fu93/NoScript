@@ -13,14 +13,13 @@ import { launchApp as launchMain } from './helpers/launch'
 
 const REC_COUNTDOWN_OFF_KEY = 'rec-countdown-off'
 
-/** 側欄導航(不靠文字 regex 找元素的地方只有側欄這一顆,它每一頁都在) */
+/**
+ * 側欄導航(不靠文字 regex 找元素的地方只有側欄這一顆,它每一頁都在)。
+ * 原本是 evaluate + `btn?.click()`:側欄還沒渲染時那是**靜默 no-op**;locator
+ * 自動等元素出現、可點,失敗時直接指著「按不到這顆按鈕」。
+ */
 async function navTo(main: Page, label: string): Promise<void> {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll<HTMLElement>('aside button')).find((b) =>
-      (b.textContent ?? '').includes(l)
-    )
-    btn?.click()
-  }, label)
+  await main.locator('aside button', { hasText: label }).first().click()
   await main.waitForTimeout(600)
 }
 

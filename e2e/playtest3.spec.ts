@@ -29,11 +29,13 @@ async function launchApp(): Promise<{ app: ElectronApplication; main: Page; over
   return { app, main, overlay }
 }
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：按鈕還沒渲染時那是**靜默 no-op**，
+ * 後面的 selectOption 會在錯的頁面上失敗。locator 自動等元素出現、可點，
+ * 失敗時直接指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 async function navTo(main: Page, label: string): Promise<void> {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(400)
 }
 
@@ -46,9 +48,13 @@ test('熱鍵設定 → 衝突警告 → 設定持久化', async () => {
     // 以選項值定位(設定頁 select 順序依 provider/engine 條件渲染,索引不可靠)
     const playPauseSelect = main.locator('select:has(option[value="Alt+K"])')
     await playPauseSelect.selectOption('Control+Alt+S')
-    await main.waitForTimeout(400)
-    const hotkeys = await main.evaluate(async () => (await window.api.getSettings()).hotkeys)
-    expect(hotkeys.playPause).toBe('Control+Alt+S')
+    // 原本死等 400ms 後同步讀設定 → 改輪詢等 hotkeys.playPause 寫入生效(5s)
+    await expect
+      .poll(
+        () => main.evaluate(() => window.api.getSettings()).then((s) => s.hotkeys.playPause),
+        { timeout: 5_000 }
+      )
+      .toBe('Control+Alt+S')
 
     // 2) 製造衝突:各熱鍵 select 的選項集合刻意互斥(預防優於警告),UI 下拉無法做出衝突;
     //    衝突警告的實際防線是 settings.json 手改等路徑 → 用同條 IPC 鏈(setSettings)製造。對照鍵用已綁定的 speedDown(panicRescue 已隨求救功能移除,不再是註冊項目)。
@@ -61,9 +67,13 @@ test('熱鍵設定 → 衝突警告 → 設定持久化', async () => {
 
     // 4) 收尾還原預設(e2e 隔離 userData,但保持斷言可重複)
     await playPauseSelect.selectOption('Alt+K')
-    await main.waitForTimeout(300)
-    const restored = await main.evaluate(async () => (await window.api.getSettings()).hotkeys)
-    expect(restored.playPause).toBe('Alt+K')
+    // 原本死等 300ms 後同步讀設定 → 改輪詢等 hotkeys.playPause 還原生效(5s)
+    await expect
+      .poll(
+        () => main.evaluate(() => window.api.getSettings()).then((s) => s.hotkeys.playPause),
+        { timeout: 5_000 }
+      )
+      .toBe('Alt+K')
   } finally {
     await app.close()
   }

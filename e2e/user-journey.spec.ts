@@ -33,11 +33,14 @@ async function launchApp(): Promise<{ app: ElectronApplication; main: Page; over
   return { app, main, overlay }
 }
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：按鈕還沒渲染時那是**靜默 no-op**，
+ * 呼叫端不會知道任何事 —— 症狀會在三十秒後以「下一個步驟的元素出不來」的形式
+ * 出現，指向完全錯誤的地方。用真的 locator 會自動等元素出現、可點，失敗時直接
+ * 指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 async function navTo(main: Page, label: string): Promise<void> {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(400)
 }
 
@@ -51,10 +54,8 @@ test('第一次使用者的完整流程', async () => {
 
     // 2) 建講稿(照 UI 一路點)
     await navTo(main, '提詞講稿')
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('新講稿'))
-      btn?.click()
-    })
+    // locator 自動等待:evaluate + `btn?.click()` 在按鈕未渲染時是靜默 no-op
+    await main.locator('button', { hasText: '新講稿' }).first().click()
     await main.waitForTimeout(300)
     await main
       .locator('textarea')
@@ -63,19 +64,17 @@ test('第一次使用者的完整流程', async () => {
       )
 
     // 3) 開始提詞 → 浮層載入 + 自動播放
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始提詞'))
-      btn?.click()
-    })
+    // locator 自動等待:evaluate + `btn?.click()` 在按鈕未渲染時是靜默 no-op
+    await main.locator('button', { hasText: '開始提詞' }).first().click()
     // 自動播放:暫停鈕出現 = 正在播(展開模式 title 為「暫停(空白鍵)」)
     // (診斷教訓:短講稿會很快播完轉 completed,斷言要緊跟載入,不能先等固定秒數)
     await expect(overlay.locator('[title^="暫停"]')).toHaveCount(1, { timeout: 5_000 })
 
     // 4) 收合成藥丸:靈動島驗證
     await overlay.locator('[title*="收合成藥丸"]').click()
-    await overlay.waitForTimeout(1_200)
+    // 原本死等 1_200ms 後才數藥丸(count() 不等待)→ 改由 toHaveCount 輪詢等藥丸出現(5s)
     const pill = overlay.locator('.dynamic-island-pill')
-    await expect(pill).toHaveCount(1)
+    await expect(pill).toHaveCount(1, { timeout: 5_000 })
     // 反向錨定:舊的彩色呼吸光暈與游標 specular 不得回來(它們是白邊的元凶)
     await expect(pill).toHaveClass(/lg-rim/)
     const glassState = await pill.evaluate((el) => ({
@@ -95,12 +94,19 @@ test('第一次使用者的完整流程', async () => {
 
     // 5) 穿透單向門:展開 → 開穿透 → 畫面上必須有一句「怎麼出來」 → 隱藏 → 再顯示 → 已解除
     await pill.locator('[title="展開完整面板"]').click()
-    await overlay.waitForTimeout(1_200)
+    // 原本死等 1_200ms 後才繼續 → 改輪詢等視窗回到展開面板尺寸 720x260(5s)
+    await expect
+      .poll(() => overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`), { timeout: 5_000 })
+      .toBe('720x260')
     await revealMore(overlay)
     await overlay.locator('[title^="滑鼠穿透"]').click()
-    await overlay.waitForTimeout(400)
-    let st = await main.evaluate(() => window.api.getSettings())
-    expect(st.overlay.clickThrough).toBe(true)
+    // 原本死等 400ms 後同步讀設定 → 改輪詢等 overlay.clickThrough 變 true(5s)
+    await expect
+      .poll(
+        () => main.evaluate(() => window.api.getSettings()).then((s) => s.overlay.clickThrough),
+        { timeout: 5_000 }
+      )
+      .toBe(true)
     /**
      * 穿透期間浮層收不到任何滑鼠事件 —— 工具列、狀態點的 title、底欄以外的每一句話
      * 都到不了,所以底欄這一行是使用者**唯一的出口**。2026-10-16 的回報是「開下去
@@ -117,15 +123,23 @@ test('第一次使用者的完整流程', async () => {
 
     // 隱藏浮層**本身就是出口**(一步):設定要跟著解除,否則下次顯示時工具列又不能點
     await main.evaluate(() => window.api.overlayHide())
-    await overlay.waitForTimeout(400)
-    st = await main.evaluate(() => window.api.getSettings())
-    expect(st.overlay.clickThrough, '隱藏浮層之後設定裡仍然是穿透中').toBe(false)
+    // 原本死等 400ms 後同步讀設定 → 改輪詢等 overlay.clickThrough 解除為 false(5s)
+    await expect
+      .poll(
+        () => main.evaluate(() => window.api.getSettings()).then((s) => s.overlay.clickThrough),
+        { timeout: 5_000, message: '隱藏浮層之後設定裡仍然是穿透中' }
+      )
+      .toBe(false)
 
     // 再顯示 → 恢復可點(原設計的出口,不能回歸),而「穿透中」那一行要跟著消失
     await main.evaluate(() => window.api.overlayToggle())
-    await overlay.waitForTimeout(600)
-    st = await main.evaluate(() => window.api.getSettings())
-    expect(st.overlay.clickThrough).toBe(false)
+    // 原本死等 600ms 後同步讀設定 → 改輪詢等 overlay.clickThrough 維持 false(5s)
+    await expect
+      .poll(
+        () => main.evaluate(() => window.api.getSettings()).then((s) => s.overlay.clickThrough),
+        { timeout: 5_000 }
+      )
+      .toBe(false)
     await expect(escape).toHaveCount(0)
 
     // 6) 校準與設定都要到得了(四個頁面裡的其中兩個,導航必須真的生效)

@@ -97,7 +97,8 @@ async function main() {
     const code = await runGroup(g, files, jsonOut)
     if (g === 'blocking' && code !== 0) blockingFailed = true
   }
-  process.exit(blockingFailed ? 1 : 0)
+  // exitCode 而非 process.exit:失敗清單接在管線(CI 日誌、| tee)後面,exit 會截斷緩衝
+  process.exitCode = blockingFailed ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -90,19 +90,19 @@ async function launch(): Promise<{ app: ElectronApplication; main: Page; overlay
   return { app, main, overlay }
 }
 
+/**
+ * 兩個 helper 都從 evaluate + `btn?.click()` 改成 locator：按鈕還沒渲染時那是
+ * **靜默 no-op**，症狀會在三十秒後以「下一個元素等不到」的形式指向錯誤的地方
+ * （錄影守衛的每一步都依賴前一顆按鈕真的被按下去）。locator 自動等元素出現、
+ * 可點，失敗時直接指著「按不到這顆按鈕」。
+ */
 const navTo = async (main: Page, label: string): Promise<void> => {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(400)
 }
 
 const clickByText = async (main: Page, text: string): Promise<void> => {
-  await main.evaluate((t) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(t))
-    btn?.click()
-  }, text)
+  await main.locator('button', { hasText: text }).first().click()
   await main.waitForTimeout(300)
 }
 
@@ -272,10 +272,14 @@ test('退出前 flush 的掛鉤存在，而且真的能收尾錄影', async () =
       '退出前收尾錄影的掛鉤必須掛在 window 上（main 的 quitGuard 以 executeJavaScript 呼叫它；拿掉 Scripts.tsx 的掛鉤 effect，這一行就會紅）'
     ).toBe(true)
 
-    // 切片是 500ms 一片:等兩片以上落地再 flush。剛開錄就 flush 的話,
+    // 切片是 500ms 一片:等第一片真的有位元組再 flush。剛開錄就 flush 的話,
     // 0-byte 的暫存檔被 finish 如實判成 'empty' 丟棄 —— 那是產品的正確
     // 契約(不值得存的東西不留),不是這條要量的行為。
-    await main.waitForTimeout(2_000)
+    // 原本死等 2_000ms → 改輪詢等錄影目錄出現有位元組的分片(10s)
+    const recDir = join(await app.evaluate(({ app: a }) => a.getPath('temp')), 'ai-teleprompter-recordings')
+    await expect
+      .poll(() => listRecFiles(recDir).some((f) => statSync(join(recDir, f)).size > 0), { timeout: 10_000 })
+      .toBe(true)
 
     const flushed = await main.evaluate(
       () => (window as Window & { __aiTpFlushRecording?: () => Promise<boolean> }).__aiTpFlushRecording!()
@@ -329,8 +333,12 @@ test('錄影中真的退出：錄影乾淨收尾，而且同一刻的 pending �
   try {
     await scriptReady(first.main)
     await startRecording(first.main)
-    // 錄到分片真的落地(start(500):第一片帶 WebM header,得等它到達)
-    await first.main.waitForTimeout(2_000)
+    // 原本死等 2_000ms 等第一片 WebM header 落地(start(500))→ 改輪詢等隔離根的
+    // 錄影目錄出現有位元組的分片(10s)
+    const recDir = join(pinned, 'temp', 'ai-teleprompter-recordings')
+    await expect
+      .poll(() => listRecFiles(recDir).some((f) => statSync(join(recDir, f)).size > 0), { timeout: 10_000 })
+      .toBe(true)
 
     // 錄影中再補一句:讓**第二個**鉤子有東西可沖刷 —— 這條測的就是同時成立。
     await first.main.locator('textarea').fill(LATE_TXT)
@@ -442,8 +450,13 @@ test('隔離：錄影暫存檔只落在隔離根內，機器共用的 %TEMP% 目
 
     await scriptReady(main)
     await startRecording(main)
-    // start(500):第一片(帶 WebM header)到達需要時間。兩秒是實測值的四倍。
-    await main.waitForTimeout(2_500)
+    // 原本死等 2_500ms(start(500):第一片帶 WebM header 到達需要時間)→ 改輪詢等
+    // 隔離根的錄影目錄出現有位元組的分片(10s);下一行的硬斷言保持原樣,只把
+    // 「等分片落地」從死等換成訊號,紅的時候訊息不會失真。
+    const inRoot = join(pinned, 'temp', 'ai-teleprompter-recordings')
+    await expect
+      .poll(() => listRecFiles(inRoot).some((f) => statSync(join(inRoot, f)).size > 0), { timeout: 10_000 })
+      .toBe(true)
 
     // 順序是刻意的:三條斷言各自對應一種損壞,而每一種都會紅在**自己那一條**:
     //   上面的 paths  → app.setPath('temp') 被拿掉
@@ -451,7 +464,6 @@ test('隔離：錄影暫存檔只落在隔離根內，機器共用的 %TEMP% 目
     //   最後那條       → 遞迴根本沒跑(否則前兩條會一起變綠)
     expect(listRecFiles(machineRecDir()), '錄影檔不得落在機器共用的 %TEMP% 目錄').toEqual(machineBefore)
 
-    const inRoot = join(pinned, 'temp', 'ai-teleprompter-recordings')
     const shards = listRecFiles(inRoot)
     expect(shards.length, `隔離根的錄影目錄應該有分片:${inRoot}`).toBeGreaterThan(0)
     expect(statSync(join(inRoot, shards[0])).size, '分片必須真的有位元組').toBeGreaterThan(0)

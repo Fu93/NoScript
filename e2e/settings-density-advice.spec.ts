@@ -18,14 +18,14 @@
 import { test, expect } from '@playwright/test'
 import { launchApp } from './helpers/launch'
 
-/** 側欄點擊(沒有開稽核橋,所以走真實路徑;與 settings-persistence 同一手法)。 */
+/**
+ * 側欄點擊(沒有開稽核橋,所以走真實路徑;與 settings-persistence 同一手法)。
+ * 原本是 evaluate + `b?.click()`:側欄還沒渲染時那是**靜默 no-op**,測試會在
+ * 錯的頁面上量「建議有沒有出現」。locator 自動等元素出現、可點,失敗時直接
+ * 指著「按不到這顆按鈕」。
+ */
 async function gotoSettings(main: import('@playwright/test').Page): Promise<void> {
-  await main.evaluate(() => {
-    const b = [...document.querySelectorAll('aside button')].find((x) => x.textContent?.includes('設定')) as
-      | HTMLElement
-      | undefined
-    b?.click()
-  })
+  await main.locator('aside button', { hasText: '設定' }).first().click()
   await main.waitForTimeout(1200)
 }
 
