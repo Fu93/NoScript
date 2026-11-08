@@ -7,6 +7,158 @@
 
 ## [Unreleased]
 
+### 第七輪:定時捲動單一真相 + 播放守衛 + 匯出流程打磨(2026-11-08)
+
+**定時捲動的一致性(完成度複查發現的縫)**
+- 浮層「更多」選單與設定頁收斂為**單一真相**:選單直接讀寫 `overlay.timedScrollMin`(舊版換算成 paceCpm 存 useState — 與設定頁互相覆蓋、重開浮層即忘)。
+- 定時捲動開啟時,工具列的 ± 改調**目標時長**(讀數顯示「N 分鐘」)、全域熱鍵 Alt+↑/↓ 同步;不再出現「讀數一直變、速度紋風不動」的無效控制項。
+- 主視窗的「約 N 分鐘」估時與底欄「每分鐘 X 字滾動」在定時模式下如實顯示(估時 = 目標本身;promptPace 新增 timedScrollMin 輸入)。
+- 新設定欄位補夾限:settings.json 手改 letterSpacing 負數(正文疊字)/timedScrollMin 帶外值,套用端夾到 0–0.2 / 0–30。
+
+**匯出流程打磨**
+- 存檔對話框「取消」不再跳紅色錯誤(main 端契約永遠帶 `error:'canceled'`,原「不打擾」分支是死碼)— Markdown 與 SRT 兩處都靜默。
+- SRT 轉錄**可取消**:進度旁補「取消」鈕;關閉 modal/切頁/關窗會中止轉錄並釋放 worker 與模型(數百 MB 不再被沒人看的轉錄扣住);`dispose()` 補 reject `pendingStamps`(否則取消 = 卡死)。
+- 「辨識中…畫面可以切走」的錯誤承諾改為與實際行為一致(切頁 = 中止)。
+
+**播放守衛**
+- 跟讀進行中按「播放」(工具列/藥丸/貼鏡/空白鍵/Alt+K 五個入口):先停跟讀 + 告知,不再讓定時引擎與 STT 對位拉扯(與貼鏡路徑同一標準;自動播放本來就有守衛,手動播放漏了)。
+
+**其他**
+- 校準的下載告知大小改為隨所選模型動態(tiny 75MB 不再被告知 145MB)。
+
+### 第六輪:逐字稿(SRT)匯出 + 每稿 Markdown 匯出(2026-11-08)
+
+**逐字稿匯出(旗艦功能:直打訂閱制轉錄服務)**
+- 錄影預覽新增「轉出逐字稿(SRT)」:影片(app://rec)→ AudioContext 抽音訊(16kHz 單聲道)→ 本機 Whisper **帶分段時間戳**轉錄 → SRT 匯出。影片與文字都不離開這台電腦,離線可用。
+- worker 的 transcribe 訊息支援 `timestamps: true`(transformers.js `return_timestamps`);client 新增 `transcribeStamped()` — 與跟讀走同一條序列化 chain(worker 端佇列擋重入)、同一套看門狗(逾時依音訊時長給,CPU 回退才有餘裕)、`pendingStamps` 與文字 pending 分流。
+- SRT 產生器(`lib/export/srt.ts`):時間碼、cue 編號、null-end 兜底、與下一條重疊收口、空段過濾 — 與匯入解析(subtitles.ts)互為表裡。
+- 上限如實:影片 > 2 小時明確拒絕;轉錄中顯示進度與狀態(模型下載百分比、辨識中);失敗走 describeError。
+- 測試:client 路由(旗標/分流/逾時放行)×2、SRT 產生器 ×4;effect-inventory 登記(headless 不下載模型,豁免附理由)。
+
+**每稿 Markdown 匯出**
+- 講稿編輯器新增「匯出」:內文含章節標記(#),存成 .md 即可攜講稿檔 — 「兩台電腦?丟進你自己的 OneDrive 就同步,我們永遠不建帳號」的樸素第一步(產品報告 F-7)。
+
+**文檔**
+- CAPTURE_COMPATIBILITY 已涵蓋 OBS(顯示器/視窗擷取同路徑、遊戲擷取不適用)— 確認後未重複追加。
+
+### 第五輪:使用者體驗八項摩擦修復 + 排版(字間距)+ 定時捲動(2026-11-08)
+
+**排版/閱讀體驗**
+- 新增「字間距」滑桿(0–0.2em,設定 → 提詞浮層 → 版面):中文提詞的疏排需求,行距管「行與行」、這個管「字與字」。以 CSS 變數(`--tp-letter-spacing`)作用在正文 `.tp-text`,工具列與徽章不受影響;letter-spacing 改變 scrollHeight 後引擎的 ResizeObserver 會自動重量測。
+- 新增「定時捲動(目標時長)」:輸入目標分鐘,連續捲動速度以「可捲動距離 ÷ 時長」反推(蓋過字/分與語速倍率;距離不含尾端 spacer,十分鐘報告就是十分鐘)。中途改稿自動重算;未量測(藥丸/貼鏡)或 0 時退回一般速度。剩餘時間與進度條沿用同一速度來源,自動一致。
+
+**使用者體驗(旅程摩擦審計的八項)**
+- 校準完成不再被丟到設定頁頁首:改回總覽,並以帶數值的 toast 收尾。
+- 145MB 模型下載:按下「開始朗讀」**前**說清楚大小/一次性/離線與退出條;下載中補誠實的「取消下載」(停在原步、下次從頭 — 如實標注)。
+- 「分享前模擬測試」入口:自檢卡的擷取隱形指引改為指向內建測試;錄影按鈕 title 補入口。
+- 「重設一次性提示」回來了(設定 → 疑難排解):錄影倒數/浮層入口提示的「不再顯示」可一次還原。
+- 自檢卡補披露:檢查會短暫開啟麥克風與攝影機(只探測不錄音)。
+- 校準自我介紹對齊實際步驟數;講稿頁底欄「於『設定』頁調整」變成可點;快速上手第二步補「語速可跳過」。
+- 兩個新滑桿已登記 effect-inventory(audit:effects 可探針)。
+
+### 第四輪:新鏡位深查(shared/音訊/視覺層)與稽核歸因(2026-11-08)
+
+**診斷與觀測(子代理深查發現)**
+- **日誌輪替從未「保留 3 檔」**:原實作只位移 main.1/.2,最後把**當前 main.log 直接刪掉**而不是讓位成 main.1 —— main.1 槽永遠空、每次輪替剛好毀掉最新 1MB(崩潰當下的現場),還會造出 KEEP 之外的第 4 檔。重寫為純 rename 級聯(Windows 上不可先 unlink 同名再 rename —— 同 tick 刪+建會留下開不進去的檔),並補 PRODUCTIZATION_GAPS O-4 點名的輪替單元測試(三輪契約)。
+- `LogEvent` 的 **fields 通道補形狀驗證**:巢狀物件會整棵跳過 redact(它只看頂層鍵名)原樣落進公開日誌;現在非純量值丟棄、鍵數 ≤16、鍵長 ≤64、字串值截斷(與 metrics 同形)。
+- `redactMessageSecrets` 的鍵名**後綴變體**漏遮(apiKey2/key_v2/token2):`\b` 在 key 後接數字不成立;名稱群組允許保守後綴並補裸 `auth`。
+- `endpointHost` 對非法 URL 原樣回傳前 40 字:誤貼進 Base URL 欄的金鑰前綴會進公開診斷報告;fallback 先過形狀遮蔽(寧可過度遮蔽)。
+- `LogFromRenderer` 是 main.log 唯一不過遮蔽的自由文字通道 — 補上同一待遇。
+- 「鎖定凝視錨點」的 IPC 失敗無人接:main 端改 `saveSettingsThrottled`(磁碟滿不再變成 renderer unhandledRejection + 無聲失敗),renderer 補提示「鎖定失敗:無法寫入設定」。
+
+**視覺/浮層**
+- **鏡像模式的反字**:章節徽章與藥丸的標題/關鍵詞/穿透標籤不在鏡像 transform 裡,反射罩下全是反字(UX_FINDINGS 之六的同族復發)— 接上同一個翻轉(徽章 root、藥丸文字 span;數字計時器刻意不翻)。
+- **底部帶互斥**:章節徽章與穿透條/說明列/跟讀條共用同一條帶會疊印兩行都讀不了(穿透條還是單向門唯一出口)— bar 在場時收徽章。
+- 「更多」選單只防寬不防高:極短視窗(≤44px)的 `max-height` 為負 → 宣告失效 → 整片被 overflow-hidden 裁成 0-4px 縫;補 `max(160px, …)` 下限。
+- Toast 堆疊縮放從未被畫出來:`toast-in` 的 `fill: both` 結束影格蓋過 inline transform — 改傳關鍵影格已在讀的 `--toast-scale` 變數。
+- 藥丸/貼鏡 6 處 `truncate` 補 title(自家 truncated-no-label 規則);清掉已刪除的 useGlassRefraction 殘留註解與 `{null}` 殘骸。
+
+**錄影前自檢(precheck)**
+- 「講稿已載入」改以**最近使用的講稿(db)**為準:原實作量「浮層最後收到的 payload」— 首次使用(還沒開過浮層)必誤報 fail、之後用舊值誤報 pass。
+- 「跟讀模型」如實化:跟讀管線**一律**載本機 Whisper(沒有 engine 分支),原雲端分支說「不需要本機模型」是假話;並補雲端端點完整性檢查(未填齊 → warn,與 Calibration 的 fail-fast 同判準)。
+- 模型快取判定「有一個 .onnx 就算已下載」→ 至少兩個( encoder+decoder):下載中斷後的殘缺快取不再誤報 pass。
+- MediaRecorder 補 `onerror`:mid-stream 錯誤接進既有「錄影可能不完整」分支與孤兒救援,不再靜默存檔。
+
+**稽核歸因(不屬本分支的紅燈)**
+- `audit:states/effects/deep` 的紅燈根因是 10-20 全形文案轉換後 **effect-inventory 未同步**(登記半形「瞳距(IPD)」、實際 UI 全形「瞳距(IPD)」,問題文本可直接對照)+ 校準流程的登記過期 — CI 不跑 work 分支所以一直沒被發現。修復需要一次 inventory 與全形文案的對齊,屬擁有者的獨立任務。
+- `audit:journey` 的兩筆 state-unreached:一筆是本分支新加的相鄰截圖比對在**觀察步驟**(01→02 之間沒有操作)的誤報 — 已加 `compare:false` opt-out;另一筆(05 匯入後)如實反映 work 分支既有的「編輯器沒開」間歇 flake(與乾淨分支 e2e 的三條失敗同族)。
+
+### 第三輪:獨立複查、e2e 睡眠分級與訊號化、幽靈依賴(2026-11-08)
+
+**獨立複查(前兩輪修復)**
+- 7 個高風險點(引擎 maxScroll 消費者、whisper 佇列/世代契約、藥丸 bullet 寬度預算、exitLens 的 pickExpanded null 語意、closeGuard 主視窗限定、events 驗證與內部呼叫一致性、e2e locator 語意翻轉)全部複查無回歸;發現並修掉 4 個 P3:
+  - 行距滑桿合併時 min 從 1.1 無聲收窄到 1.2 — 還原 1.1(既有使用者存過 1.1,thumb 會與實際值各說各話)。
+  - 信任面板「存放在 Windows 加密儲存區」硬編平台 — 依平台換詞(mac 是 Keychain)。
+  - 兩處過期註解(useTeleprompterEngine 的 40px、overlayShapes 的「只渲染兩顆」)。
+- fuses 已用 `@electron/fuses` 唯讀 API 對**打包產物**驗證:RunAsNode/NodeOptions/NodeCliInspect 全 DISABLE、OnlyLoadAppFromAsar ENABLE,與設定一致。`smoke:installer` 因開發機已安裝正式版(會被覆蓋/解除安裝)刻意未跑。
+
+**e2e 穩健性(127 處 waitForTimeout 全面盤點後的行動)**
+- 分級結果:15 負載型(保留:錄音取樣、刻意停在 debounce 窗口內的競態、事件去重窗)、88 可轉換、20 結構型(需要產品先提供可觀測訊號,清單已交付)。
+- 本輪轉換 24 處(B 級前五組):視窗尺寸輪詢族 10 處(死等 1.2-1.8s → `expect.poll`)、`count()`-after-wait 靜默分支 4 處(與已清掃的 no-op click 同族的假綠殘餘 → `toHaveCount(1, timeout)`)、錄影分片落地 3 處(磁碟慢時訊息失真最難診斷的一類 → poll 分片位元組)、settings IPC 讀值族 5 處、error-boundary 2 處。
+- 20 處「負向時間窗/無訊號收斂」刻意保留 —— 標準 matcher 無法表達「整個窗口都不出現」,要靠產品先提供訊號(morph 收斂寫 `data-morph-settled`、落盤事件、量測版本號),已寫成給擁有者的清單。
+
+**其他**
+- `sharp`/`playwright`/`playwright-core` 從傳遞依賴晉升為**明確 devDependencies**(封鎖稽核與 corner-scan 直接 import 它們;依賴樹一變動就會在全新 clone 上 import 失敗,而本機永遠不會發現)。版本釘在 lockfile 現值,零實際升級。
+- ImportPreviewDialog 補 Esc=取消、`aria-modal`、開啟時焦點進對話框(與 ConfirmDialog 同一待遇;鍵盤使用者不再只有 Tab 一條路,背景編輯器也不再能亂入)。**Esc 的優先序有條件**:確認對話框疊在本對話框之上,而 useEscape 的優先序是註冊時間序 —— 預覽先掛載會搶走 Esc(首次全套 e2e 抓到:匯入覆蓋測試的 Esc 取消失效),所以訂閱 `useConfirm`,確認對話框開啟期間讓位。
+- 講稿頁的搜尋過濾與「約 N 分鐘」估時 memo 化:每按鍵/錄影中每秒的重渲染不再對**每份**講稿全文做 toLowerCase+掃描、不再對 1M 字稿逐字掃描(1,000,000 字上限的三份 O(n) 收斂成依賴驅動)。
+- subpixelScroll 最熱路徑(60fps):`willChange` 與 `dataset.subpixelOffset` 加「值沒變就不寫」守衛(同值 setProperty 也要過樣式解析、setAttribute 會排 mutation record)。
+- PrecheckCard「一鍵修復」的 IPC 失敗補 toast(原為無人看的 unhandledRejection);DebugPanel 兩顆開關補 catch。
+- **刻意不做**:rebuildIndex 僅在跟讀中執行 — startFollow 不會補建索引,閒置時跳過會讓對位用舊稿,正確性陷阱;正解是把 buildScriptModel + normalizeForMatch 移 Web Worker(純函數、無 DOM),留給下一輪。
+
+### 第二輪:斷句/分塊品質、藥丸控制項、建置縱深、e2e flake 根因(2026-11-07)
+
+**提詞文字處理**
+- 逐詞高亮:講稿裡任何一個**日期斜線**(2026/11/07、24/7)曾讓全稿從「換行分塊」改成「斜線分塊」——日期/比分納入 protectTokens(網址/金額同待遇),分塊語意不再被一個日期改制。
+- 逐句短語:頓號「、」補進斷短語標點表(繁中列舉「蘋果、香蕉、芭樂」不再被 maxWords 硬切在詞中間)。
+- 斷句:半形 `!` `?` 後接 **emoji 或全形開引號**也斷句(舊條件只認漢字,「太好了!🎉我們開始」整段併成一句);黏著小寫英數/`=` 的形狀(3!5、a!=b)不誤切。
+- HTML 匯入:未閉合的 `<script>`/`<style>` 按瀏覽器語意截到檔尾,JS/CSS 原文不再以「內容」進講稿。字幕匯入:ASS/SSA 覆寫區塊(`{\pos(...)}`、`{\i1}`)整塊剝除,不只 `{\an8}`。
+
+**浮層互動**
+- 藥丸 + 重點要點模式:播放鈕改為前後翻頁(修前按播放只會跑完 3-2-1 倒數然後靜默無事,engine 對 bullet 不播放)。
+- 從「更多」選單進貼鏡時補一句「已為你停止跟讀」(工具列路徑本來就說,選單路徑靜默關麥克風)。
+- 退出貼鏡回藥丸不再把展開尺寸定案成 720×260:「啟動即貼鏡 → 退藥丸 → 展開」會展開成**使用者設定**的尺寸。
+- 視窗標題/匣圖示的 label 驗字串(壞形狀不再讓指示靜默失效);EDID 查詢快取加 30 秒 TTL(換螢幕後重跑校準不再拿到舊螢幕的實體尺寸)。
+- 設定頁:章節指示器的 IntersectionObserver 只在 settings 從無到有時建立;「螢幕擷取隱形」「滑鼠穿透」開關失敗會 toast(不再靜默);金鑰讀取守衛修正(`settings !== undefined` 是永真的死碼,store 初始是 `null`)。
+- 講稿頁:錄影預覽 Blob URL 的卸載回收改讀 ref(修前 cleanup 讀到首 render 的 null,永遠 no-op);「不再顯示倒數」的註解不再許諾已不存在的回頭路。
+- 四個頁面 + OverlayDiscoveryHint 改欄位選擇器訂閱(浮層每開/關不再重渲染整頁,Scripts 與 SettingsPage 最有感)。
+
+**建置縱深**
+- electron-builder 補 `electronFuses`:關掉 `runAsNode` / `NODE_OPTIONS` / `--inspect`(任何能在使用者機器上設這些變數再起這顆 exe 的程式,原本等於拿到純 Node runtime 繞過整個 app 層)+ `onlyLoadAppFromAsar`;mac 未簽章需 `resetAdHocDarwinSignature` 才不會拒啟動。`enableEmbeddedAsarIntegrityValidation` 刻意未開(mac 的保護掛在 code signature 上,簽章設了再開)。fuses 只寫入打包產物,dev/e2e 不受影響。
+- renderer CSP `connect-src` 移除 `data:`:自初始模板帶入、全 repo 無消費者(transformers.js 的 wasm glue 走 https→blob:,模型走 https);`rendererCsp.test.ts` 白名單同步。
+- `revealPath` 經查**維持不限域**:呼叫端支援「使用者另存到任意位置」的錄影檔(預覽對這種檔案明確降級),限縮到錄影根會破壞「開啟所在資料夾」。
+
+**e2e / 工具鏈**
+- 18 支 blocking spec、20 處 `querySelector…find → ?.click()` 靜默 no-op 點擊改為 `locator().click()`(自動等待、失敗指著正確的地方)—— 這是 repo 自己記載的「全量跑紅單跑綠」flake 根因;settings-persistence 的 `gotoSettings` 為首。
+- `release-gate` / `run-e2e` / `audit-ui` 的收尾輸出改 `process.exitCode`(stdout 接管線時 `process.exit` 會截斷紅燈清單);`reap-e2e-tmp` 拒絕 `--older-than-min < 1`(低於 1 分鐘的門檻等於把正在跑的實例也算候選)。
+- 音訊 fixture 與相關註解如實標注:practice-generation.spec.ts 已刪、voice-2seg.wav 目前無消費者(保留給未來 VAD 測試,確認不要時連 CI 步驟一起刪)。
+- `api.ts` 的「key 不留在 renderer」註解改為如實描述(keysGet 明文往返、浮層同 bridge),並寫下收緊路徑。
+
+### 全代碼審查修復:錯誤路徑的預設方向、跨視窗狀態、引擎捲動幾何(2026-11-07)
+
+**main(使用者可感的資料損失路徑)**
+- `OverlaySetClickThrough` / `OverlaySetCaptureProtection` / `OverlaySetSize` / `OverlaySetSizeLive`:補上 IPC 邊界形狀驗證。修前 renderer 送出 NaN 尺寸會以 `null` 落進 settings.json,下次啟動驗證拒整份檔 → **全部設定回退預設**(熱鍵、校準、位置)。
+- `VideoRecordingResolveOrphans`:驗證失敗的預設方向由 `discard` 翻成 `keep` —— 修前任何非精確 `'keep'` 的輸入都會 unlink 掉所有當機/斷電救回的錄影。
+- `moveOverlayToDisplay` / `releaseClickThrough`:事件路徑的同步落盤改走 `saveSettingsThrottled`(磁碟滿時同步 throw = uncaughtException = 提詞中整個 App 退出;與 `'moved'` handler 同一個教訓)。退出不變量由 will-quit 的 `flushSettingsSave` 維持。
+- `events.ts`(LogEvent):renderer 送來的 `name`/`code` 驗形狀(不符整筆丟棄),`errorCounts`/`lastSeen` 加鍵數上限、metrics 加鍵長/筆數上限 —— 修前被 XSS 的 renderer 可用獨特 code 灌爆 main 記憶體。
+- `broadcastSettings` / `notifyOverlayVisibility` / updater 廣播補 `isDestroyed()`;錄影分片背壓等待補聽 `close`(abort 與在途 chunk 交錯時不再永久卡死)。
+- `AI_TP_E2E_NO_GLOBAL_HOTKEYS` / 假裝置開關只在未打包版生效(安裝版殼上殘留變數不再讓熱鍵靜默失效/錄出假內容;`AI_TP_E2E_DISPLAY` 刻意不受閘,理由見 `e2eTestDisplay`)。
+
+**renderer**
+- 提詞引擎 `maxScroll()` 拿掉 +40px 尾部緩衝:修前每份稿的最後約 4 秒在捲 DOM 表達不了的位置,暫停/播畢清 transform 的瞬間內容整塊回跳 40px。留白由 ScrollSurface 既有 40vh spacer 承擔。
+- 藥丸 + 連續捲動的「下一個關鍵詞」由進度換算(修前永遠凍結在稿首)。
+- `installCloseGuard` 的 blocker 清除只限主視窗:修前浮層 renderer 重載/重建會清掉**主視窗**錄影中的關窗守衛。
+- 啟動時申請 `navigator.storage.persist()`(講稿只存 IndexedDB,未 persist 的 origin 在磁碟壓力下可被靜默撤除)。
+- PDF 匯入的 1,000,000 字上限改為逐頁即時檢查(修前單頁可先無界累加)。
+- 設定頁重複的兩顆「行距」滑桿合一(保留 display-layout 版,吸附 + 即時預覽);章節指示器的 IntersectionObserver 只在 settings 從無到有時建立(修前每次滑桿 onChange 都拆掉重建 + 全頁幾何掃描);錄影啟動後 `lastUsedAt` 寫入失敗不再拆掉整場錄影並誤報「無法啟動」。
+- PPTX 匯入改按 `presentation.xml` 的 `sldIdLst` 決定投影片順序、備忘稿由每張 slide 自己的 rels 配對:修前**中間插過頁的簡報整份靜默錯序**(檔名序 ≠ 展示序);缺檔/畸形時退回舊的檔名序。
+- Whisper worker 加訊息序列化閘:修前辨識逾時 reject 後下一段會與未結束的前一段**並行呼叫同一 pipeline**(自壞「不可重入」不變量);同時收口「連續切模型並行下載多份 pipeline」。
+
+**工具鏈 / CI**
+- release-gate 的 flake 重跑:Windows 下以 cmd 引號包參數 —— 修前含空格/`|` 的中文測試標題穿透 `shell:true`,**flake/回歸分流在 Windows 從未生效**(已實測:quote 前必壞、quote 後 argv 完整)。
+- 本地閘門 STEPS 補上 CI 會擋的 `scan:secrets` 與 `notices:check`;`audit:window` 的排除理由寫進檔內。
+- `audit:journey` 補防靜默:導航失敗/截圖失敗記 unreached(不再是「在同一頁量完全部且全綠」),相鄰狀態截圖相同時記 unreached(與 audit-ui/audit-deep 同一課)。
+- `release.yml` 的 draft-release 下載 artifact 加 `pattern: installers-*`(修前會把品質證據目錄一起試著上傳到 Release);`build.yml` 補最低權限;`ci.yml`/`build.yml` 的 push 觸發補 `work` 分支。
+
 ### 改名:AI 提詞機 → 真詞 ScriptZen(2026-10-19)
 - 顯示名稱「真詞 ScriptZen」(視窗標題、系統匣、捷徑);productName/執行檔/安裝檔為 `ScriptZen`(`ScriptZen-Setup-*.exe`、`ScriptZen-Portable-*.exe`)。
 - **資料不搬家**:userData 仍是 `%APPDATA%\ai-teleprompter`(main 顯式釘住),講稿、設定、金鑰、日誌原地沿用;IndexedDB 名稱、備份格式 `ai-teleprompter-backup` 不變,舊備份可還原。
