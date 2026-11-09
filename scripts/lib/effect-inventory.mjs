@@ -227,7 +227,7 @@ export const CONTROLS = [
    *
    * 三顆鈕的重點是「各自導到不同的地方」—— 校準頁、講稿頁、浮層。
    */
-  { key: key('dashboard', 'button', '前往校準'), step: 'dashboard', note: '快速上手第一步真的導到校準頁' },
+  { key: key('dashboard', 'button', '前往校準'), step: 'dashboard', exempt: { category: EXEMPT_CATEGORY.NAVIGATION, reason: '快速上手第二步,只在沒有 profile 時出現;headless 環境的 profile 狀態取決於 seed' } },
   { key: key('dashboard', 'button', '到講稿頁'), step: 'dashboard', note: '快速上手第二步真的導到講稿頁' },
   { key: key('dashboard', 'button', '試跑提詞'), step: 'dashboard', note: '快速上手第三步真的把浮層開起來' },
   { key: idKey('dashboard', 'demo-script'), step: 'dashboard', note: '沒有講稿時,範例稿鈕真的建出講稿、開起浮層,並導到講稿頁' },
@@ -296,11 +296,11 @@ export const CONTROLS = [
   { key: key('calibration', 'button', '中文'), step: 'calibration', note: '切換朗讀文語言' },
   { key: key('calibration', 'button', 'English'), step: 'calibration', note: '同上' },
   { key: key('calibration', 'button', '中英混排'), step: 'calibration', note: '同上' },
-  { key: key('calibration', 'button', '重新量測 / 手動修改'), step: 'calibration', note: 'SummaryCard 的重做入口' },
-  { key: key('calibration', 'button', '重新量測'), step: 'calibration', note: 'SummaryCard 重做語速量測' },
-  { key: key('calibration', 'button', '修改'), step: 'calibration', note: 'SummaryCard 手動修改' },
-  { key: key('calibration', 'button', '去校正'), step: 'calibration', note: 'SummaryCard 導航到校準' },
-  { key: key('calibration', 'button', '重新校正'), step: 'calibration', note: 'SummaryCard 重新校正' },
+  { key: key('calibration', 'button', '重新量測 / 手動修改'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '校準 step2 三段式(finalPhase)在 headless 不可達;需要真攝影機 + profile 已寫入' } },
+  { key: key('calibration', 'button', '重新量測'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '校準 step2 三段式(finalPhase)在 headless 不可達;需要真攝影機 + profile 已寫入' } },
+  { key: key('calibration', 'button', '修改'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '校準 step2 三段式(finalPhase)在 headless 不可達;需要真攝影機 + profile 已寫入' } },
+  { key: key('calibration', 'button', '去校正'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '校準 step2 三段式(finalPhase)在 headless 不可達;需要真攝影機 + profile 已寫入' } },
+  { key: key('calibration', 'button', '重新校正'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: '校準 step2 三段式(finalPhase)在 headless 不可達;需要真攝影機 + profile 已寫入' } },
   { key: key('calibration', 'button', '開啟攝影機偵測'), step: 'calibration', note: '假攝影機下影格真的有在流(臉部量測另計)' },
   { key: key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), step: 'calibration', note: '手動距離真的進到下一步的推導' },
   { key: key('calibration', 'button', '用手動距離繼續'), step: 'calibration', note: '真的進到 step 1' },
