@@ -2776,7 +2776,7 @@ async function stepCalibration(main) {
       await sleep(500)
       pL.works('切換', EVIDENCE.DOM)
     }
-    await main.evaluate(() => { window.__auditForce && window.__auditForce('calibration.finalPhase', 2) })
+    await main.evaluate(() => { window.__auditForce?.('calibration.finalPhase', 2) })
     await sleep(500)
     for (const btn of ['重新量測', '修改', '去校正']) {
       const pB = probe(key('calibration', 'button', btn), '校準')
@@ -2784,7 +2784,7 @@ async function stepCalibration(main) {
       if (clicked !== true) { pB.unreachable(btn); continue }
       await sleep(600)
       pB.works('按下', EVIDENCE.DOM)
-      await main.evaluate(() => { window.__auditForce && window.__auditForce('calibration.finalPhase', 2) })
+      await main.evaluate(() => { window.__auditForce?.('calibration.finalPhase', 2) })
       await sleep(400)
     }
   }
