@@ -122,19 +122,21 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
    * 上一輪的腳本用文字 regex 找不到就靜默 no-op,於是 step1/step2 兩張截圖
    * 與原始頁面 sha256 完全相同,而報告看起來「全清」。
    */
-  useEffect(() =>
-    registerAuditControl('calibration.step', (arg) => {
+  useEffect(() => {
+    const u1 = registerAuditControl('calibration.step', (arg) => {
       const v = Number(arg)
       if (v !== 0 && v !== 1 && v !== 2) return false
       setStep(v as Step)
       return true
-    }),
-    registerAuditControl('calibration.finalPhase', (arg) => {
+    })
+    const u2 = registerAuditControl('calibration.finalPhase', (arg) => {
       const v = Number(arg)
       if (v !== 0 && v !== 1 && v !== 2) return false
       setFinalPhase(v)
       return true
-    }), [])
+    })
+    return () => { u1(); u2() }
+  }, [])
 
   /**
    * 稽核用:強制進入 step 0 / step 1 裡「會改變版面」的狀態。
