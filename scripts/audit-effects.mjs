@@ -820,7 +820,7 @@ async function stepSettings(main) {
   // --- 新控制項探針(第五輪) ---
   {
     const pReset = probe(key('settings', 'button', '重設一次性提示'), '設定')
-    await main.evaluate(() => { try { localStorage.setItem('rec-countdown-off', '1') } catch (e) {} try { localStorage.setItem('ai-tp.overlay-hint.off', '1') } catch (e) {} })
+    await main.evaluate(() => { try { localStorage.setItem('rec-countdown-off', '1') } catch (_e) { /* ignore */ } try { localStorage.setItem('ai-tp.overlay-hint.off', '1') } catch (_e2) { /* ignore */ } })
     const clicked = await clickText(main, '重設一次性提示')
     if (clicked !== true) { pReset.unreachable('找不到重設按鈕') } else {
       const cleared = await main.evaluate(() => !localStorage.getItem('rec-countdown-off') && !localStorage.getItem('ai-tp.overlay-hint.off'))
