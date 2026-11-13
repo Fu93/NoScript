@@ -439,7 +439,7 @@ async function gotoViaSidebar(main, label) {
 async function settleDialogs(main) {
   let had = false
   for (let i = 0; i < 3; i++) {
-    const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]')).catch(() => false)
+    const up = await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')).catch(() => false)
     if (!up) break
     had = true
     await main
@@ -467,7 +467,7 @@ async function where(main) {
       hash: location.hash,
       hasAside: !!document.querySelector('aside'),
       crash: !!document.querySelector('[data-testid="crash-screen"]'),
-      dialog: !!document.querySelector('[role="dialog"]'),
+      dialog: !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'),
       head: (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ').slice(0, 50)
     }))
     .catch((e) => ({ hash: '(evaluate 失敗)', head: String(e.message).slice(0, 60) }))
@@ -2878,7 +2878,7 @@ async function stepSettingsExtra(app, main, stt) {
     ['欄寬（每行最多幾個字）', 'overlay.columnChars', 'exempt-columnChars'],
     ['播放倒數', 'overlay.playCountdown']
   ]
-  for (const [label, path] of SLIDERS) {
+  for (const [label, path, direction] of SLIDERS) {
     const p = probe(key('settings', 'input:range', label), '設定')
     const el = main.locator(`input[type=range][aria-label="${label}"]`).first()
     if (!(await el.isVisible().catch(() => false))) {
@@ -2887,7 +2887,23 @@ async function stepSettingsExtra(app, main, stt) {
     }
     const before = await readSetting(main, path)
     await el.focus()
-    await main.keyboard.press('ArrowRight')
+    if (direction === 'exempt-columnChars') {
+      // 欄寬 0 =「跟著浮層寬度」是自動模式;從 max ArrowRight 不動是預期。
+      // 改用 ArrowLeft 減少(從 max 往回),然後 ArrowRight 還原。
+      await main.keyboard.press('ArrowLeft')
+      await sleep(500)
+      const decreased = await readSetting(main, path)
+      await main.keyboard.press('ArrowRight')
+      await sleep(300)
+      if (typeof decreased === 'number' && decreased !== before) {
+        p.works(`${path}: ${before} → ${decreased}(ArrowLeft 從邊界往回)`, EVIDENCE.DATA)
+      } else {
+        p.dead(`欄寬 ArrowLeft 從 ${JSON.stringify(before)} 變成 ${JSON.stringify(decreased)}`)
+      }
+      await sleep(300)
+      continue
+    }
+    await main.keyboard.press(direction ?? 'ArrowRight')
     await sleep(500)
     const after = await readSetting(main, path)
     if (typeof before === 'number' && typeof after === 'number' && after !== before) {
@@ -2896,7 +2912,7 @@ async function stepSettingsExtra(app, main, stt) {
       p.dead(`在滑桿「${label}」按一下方向鍵,${path} 從 ${JSON.stringify(before)} 變成 ${JSON.stringify(after)}`)
     }
     // 還原:後面的探針不應該被這一格的值影響。
-    await main.keyboard.press('ArrowLeft').catch(() => {})
+    await main.keyboard.press(direction === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft').catch(() => {})
     await sleep(300)
   }
 
@@ -3198,7 +3214,7 @@ async function stepDialogs(main) {
     await ta.click()
     const first = await importAndExpectConfirmDialog(main, ta, '第一次')
     await sleep(600)
-    const stillUp = await main.evaluate(() => !!document.querySelector('[role="dialog"]'))
+    const stillUp = await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'))
     if (!first.up || !stillUp) {
       pCancel.unreachable('匯入覆蓋時沒有跳確認對話框(沖刷救不了同一列被取代 —— 這個對話框無條件在)')
       pOk.unreachable('同上')
@@ -3206,7 +3222,7 @@ async function stepDialogs(main) {
       const cancelOk = await clickEffectId(main, 'confirm-cancel')
       await sleep(700)
       const hashAfterCancel = await main.evaluate(() => location.hash)
-      const dialogGone = await main.evaluate(() => !document.querySelector('[role="dialog"]'))
+      const dialogGone = await main.evaluate(() => !document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'))
       const valAfterCancel = await ta.inputValue().catch(() => '')
       if (cancelOk === true && hashAfterCancel.includes('scripts') && dialogGone && valAfterCancel === first.typed) {
         pCancel.works('取消後留在講稿頁、對話框關閉,而且那段字沒有被匯入覆蓋', EVIDENCE.DOM)
