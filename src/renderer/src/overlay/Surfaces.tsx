@@ -674,7 +674,7 @@ export function GuideLine({ pos, width }: { pos: number; width: number }): JSX.E
     <div
       data-guide-line="1"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-6 rounded-full bg-amber-300/70"
+      className="pointer-events-none absolute inset-x-6 rounded-full bg-warn-300/70"
       style={{ top: `${pos * 100}%`, height: width }}
     />
   )

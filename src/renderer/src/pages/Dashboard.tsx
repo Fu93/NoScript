@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { useEffect, useState } from 'react'
-import { Check, Eye, Play, Ruler, Sparkles } from 'lucide-react'
+import { Loader2, Check, Eye, Play, Ruler, Sparkles } from 'lucide-react'
 import { db } from '../lib/db'
 import type { Script } from '@shared/types'
 import { formatDateTime } from '../lib/utils'
@@ -94,7 +94,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         updatedAt: now
       })
       onNavigate('scripts')
-      if (opened) toast.info('已建立範例講稿，可以直接改成你自己的內容。')
+      if (opened) toast.info('已建立範例講稿 —— 可以直接改成你自己的內容。')
     } catch (err) {
       reportError('無法建立範例講稿', err, { event: 'storage_write_failed' })
     } finally {
@@ -110,15 +110,15 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
   const latest = scripts[0]
 
   return (
-    <div className="mx-auto max-w-4xl px-8 py-10">
+    <div className="mx-auto max-w-4xl px-8 py-8">
       <header className="flex items-end justify-between gap-6">
         <div>
           {/* 這裡原本有一個 eyebrow 寫著「Workspace」—— 它重複了下面那行標題、
               不承載任何資訊,是生成頁面最常見的裝飾之一(.eyebrow 現在只留給
               真正的區塊標籤)。 */}
-          <h1 className="text-3xl font-semibold tracking-tight">總覽</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">總覽</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-400">
-            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : '還沒有講稿。先載入範例稿，看看提詞浮層怎麼運作。'}
+            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : '還沒有講稿。'}
           </p>
         </div>
         {/* 浮層真的顯示著 = 這一刻有一個 on-air 的狀態,所以它用全系統唯一的彩色
@@ -161,7 +161,8 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
                 disabled={demoBusy}
                 onClick={() => void loadDemoScript()}
               >
-                <Sparkles size={14} /> 載入範例講稿
+                {demoBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                {demoBusy ? '建立中…' : '用範例稿試提詞'}
               </button>
             </div>
           )}

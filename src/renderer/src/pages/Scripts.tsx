@@ -1292,7 +1292,14 @@ export default function Scripts({
         <div className="flex-1 overflow-y-auto px-2 pb-3">
           {filtered.length === 0 && (
             <div className="px-3 py-6 text-center text-xs text-ink-400">
-              {loadingScripts ? '載入講稿中…' : scripts.length === 0 ? '尚未建立講稿' : '沒有符合的講稿'}
+              {loadingScripts ? '載入講稿中…' : scripts.length === 0 ? '尚未建立講稿' : (
+                <>
+                  沒有符合的講稿
+                  {query && (
+                    <button className="btn-ghost text-xs mt-2" onClick={() => setQuery('')}>清除搜尋</button>
+                  )}
+                </>
+              )}
             </div>
           )}
           {filtered.map((s) => (
@@ -1605,13 +1612,13 @@ export default function Scripts({
                   </button>
                   <button data-effect-id="rec-stop" className="btn-danger shrink-0 text-xs tabular-nums" onClick={stopRec}>
                     <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                    {recPaused ? '已暫停' : '停止錄影'} {formatDuration(recSec)}
+                    {recPaused ? '停止錄影·已暫停' : '停止錄影'} {formatDuration(recSec)}
                   </button>
                 </>
               ) : (
                 <button
                   className="btn-outline shrink-0 text-xs"
-                  title="開啟攝影機錄下你的演出；浮層對錄影隱形（可在設定 → 提詞浮層用「分享前模擬測試」親眼驗證），建議搭配浮層的貼鏡模式"
+                  title="錄下你的演出；浮層不會被錄進去（可用「分享前模擬測試」驗證）"
                   onClick={() => void startRecLaunch()}
                   disabled={!draft.content.trim()}
                 >
