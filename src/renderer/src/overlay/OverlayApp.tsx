@@ -1925,7 +1925,7 @@ export default function OverlayApp(): JSX.Element {
               className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
             >
               {/* 實心暗底圓(無陰影):截圖發現數字直接疊在正文上難讀 */}
-              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-studio-950/85 text-6xl font-bold tabular-nums text-amber-300">
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-studio-950/85 text-6xl font-bold tabular-nums text-warn-300">
                 {playCd}
               </span>
             </div>

@@ -625,10 +625,14 @@ export default function Scripts({
 
   /** 每稿匯出:內文本身已含章節標記(#),存成 Markdown 就是可攜的講稿檔。 */
   const exportScript = async (): Promise<void> => {
-    const saved = await window.api.exportFile({ defaultName: `${normalizeScriptTitle(draft.title)}.md`, content: draft.content })
-    if (saved.ok) toast.success(`講稿已匯出${saved.filePath ? `：${saved.filePath}` : ''}。`)
-    else if (saved.error && saved.error !== 'canceled') toast.error(`講稿匯出失敗。${saved.error}`)
-    // error:'canceled' = 使用者在存檔對話框按了取消(main 端契約永遠帶 error)— 不打擾
+    try {
+      const saved = await window.api.exportFile({ defaultName: `${normalizeScriptTitle(draft.title)}.md`, content: draft.content })
+      if (saved.ok) toast.success(`講稿已匯出${saved.filePath ? `：${saved.filePath}` : ''}。`)
+      else if (saved.error && saved.error !== 'canceled') toast.error(`講稿匯出失敗。${saved.error}`)
+      // error:'canceled' = 使用者在存檔對話框按了取消(main 端契約永遠帶 error)— 不打擾
+    } catch (err) {
+      toast.error(`講稿匯出失敗。${describeError(err)}`)
+    }
   }
 
   const exportSrt = async (): Promise<void> => {
@@ -1435,7 +1439,6 @@ export default function Scripts({
                     if (srtBusy) {
                       srtClientRef.current?.dispose()
                       srtClientRef.current = null
-                      toast.info('已取消逐字稿轉錄。')
                     }
                     if (preview.isBlob) URL.revokeObjectURL(preview.url)
                     setPreview(null)
@@ -1497,7 +1500,6 @@ export default function Scripts({
                     if (srtBusy) {
                       srtClientRef.current?.dispose()
                       srtClientRef.current = null
-                      toast.info('已取消逐字稿轉錄。')
                     }
                     if (preview.isBlob) URL.revokeObjectURL(preview.url)
                     setPreview(null)

@@ -83,6 +83,9 @@ export function sanitizeSettingsPatch(patch: unknown): Record<string, unknown> |
     for (const [k, v] of Object.entries(value)) {
       if (!(k in model)) continue // 未知鍵丟棄
       if (typeof v === 'string' && v.length > MAX_SETTING_STRING_LEN) continue // 超長丟棄
+      // 新欄位寫入路徑也夾限(與 mergeLoadedSettings 同一張桌子)
+      if (k === 'letterSpacing' && typeof v === 'number') { cleaned[k] = Math.max(0, Math.min(0.2, v)); continue }
+      if (k === 'timedScrollMin' && typeof v === 'number') { cleaned[k] = Math.max(0, Math.min(30, Math.round(v))); continue }
       cleaned[k] = v
     }
     out[section] = cleaned
