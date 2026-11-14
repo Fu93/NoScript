@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.exe binary
+*.dmg binary
+*.webm binary
+*.wav binary
+*.png binary
+*.ico binary
+*.icns binary
+*.task binary
