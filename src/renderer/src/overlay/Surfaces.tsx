@@ -187,7 +187,7 @@ export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean })
           fontSize: '0.6em',
           lineHeight: 1.4,
           letterSpacing: '0.16em',
-          opacity: 0.62,
+          opacity: 0.7,
           marginTop: '1.6em',
           marginBottom: '0.5em'
         }}
@@ -516,7 +516,7 @@ export function LensSurface({
           </div>
         )}
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }} title={`下一點：${next?.title ?? '（結束）'}`}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.7 }} title={`下一點：${next?.title ?? '（結束）'}`}>
             下一點：{next?.title ?? '（結束）'}
           </div>
         )}
@@ -551,7 +551,7 @@ export function LensSurface({
           ))}
         </div>
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }} title={`下一詞組：${nextChunk ?? '（結束）'}`}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.7 }} title={`下一詞組：${nextChunk ?? '（結束）'}`}>
             下一詞組：{nextChunk ?? '（結束）'}
           </div>
         )}
@@ -577,7 +577,7 @@ export function LensSurface({
     <div className="flex min-h-0 flex-1 flex-col px-4 pt-1.5 select-none">
       <div
         className="min-h-[23px] truncate leading-snug text-studio-300 reading-shadow"
-        style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.38 }}
+        style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.5 }}
         title={prevSentence ?? undefined}
       >
         {prevSentence}
@@ -608,7 +608,7 @@ export function LensSurface({
       {!suppressBottom && (
         <div
           className="truncate pb-1.5 leading-snug text-studio-300 reading-shadow"
-          style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.62 }}
+          style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.7 }}
           title={nextSentence ? `下一句：${nextSentence}` : undefined}
         >
           下一句：{nextSentence ?? '—'}
@@ -647,7 +647,7 @@ export function KaraokeSurface({
               key={i}
               className={cn('transition-colors duration-100', tokenGapAt(spacing, i + 1) && 'mr-2')}
               style={{
-                color: active ? '#fff' : done ? 'var(--color-studio-400)' : 'var(--color-studio-600)',
+                color: active ? '#fff' : done ? 'var(--color-studio-400)' : 'var(--color-studio-400)',
                 textShadow: active
                   ? '0 0 12px rgba(255,255,255,0.35), 0 1px 6px rgba(0,0,0,0.85)'
                   : undefined

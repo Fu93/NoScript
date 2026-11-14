@@ -375,11 +375,18 @@ export default function OverlayApp(): JSX.Element {
     [content, chapters, model]
   )
   /** 各章在 scroll 容器內的像素位置(需要 DOM;無章節時不量) */
+  // 快取:5Hz render 每次都重走全樹 TreeWalker + getClientRects 是最大的非幀熱點
+  // 結果只依賴 DOM 佈局(章節數、量測狀態、內容),不依賴播放位置
+  const chapterTopsCache = useRef<{ key: string; value: number[] | null } | null>(null)
   const chapterScrollTops = (): number[] | null => {
+    const cacheKey = `${chapters.length}|${measured}`
+    if (chapterTopsCache.current?.key === cacheKey) return chapterTopsCache.current.value
     const el = scrollRef.current
     if (!el || chapters.length === 0) return null
     const tops = chapters.map((c) => topForCharOffset(el, c.offset))
-    return tops.every((t): t is number => t !== null) ? tops : null
+    const result = tops.every((t): t is number => t !== null) ? tops : null
+    chapterTopsCache.current = { key: cacheKey, value: result }
+    return result
   }
   // 判斷本體在 lib/teleprompter/chapterPosition(純函式、有單元測試);DOM 量測留在這裡
   const currentChapter = locateChapter({

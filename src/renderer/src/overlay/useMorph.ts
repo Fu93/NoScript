@@ -139,11 +139,14 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
     []
   )
 
+  const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
   const morphSize = useCallback(
     (
       toW: number,
       toH: number,
       isOpening: boolean,
+
       settleSize: { w: number; h: number },
       capsule: boolean,
       fromCapsule: boolean,
@@ -190,6 +193,14 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
         return
       }
 
+      if (prefersReducedMotion) {
+        // reduced-motion:跳過動畫直接定案(與不需要動畫的早退同一條路)
+        runRef.current = null
+        springs.w.stop(); springs.h.stop(); springs.shape.stop()
+        settle()
+        setMorphing(false)
+        return
+      }
       settledSizeRef.current = null
       springs.w.setTarget(toW, sizeCfg(isOpening))
       springs.h.setTarget(toH, sizeCfg(isOpening))

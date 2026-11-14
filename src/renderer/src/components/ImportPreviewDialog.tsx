@@ -33,12 +33,25 @@ export function ImportPreviewDialog({
   // 開啟時把焦點放進對話框(取消鈕,破壞性操作不讓 Enter 直達「匯入」):
   // 沒有這步的話,Tab 從背景元素起跳,aria-modal 對鍵盤使用者是假的。
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     cancelRef.current?.focus()
+    // focus trap(與 ConfirmDialog 同契約):Tab 循環留在 dialog 內
+    const trap = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab') return
+      const focusable = dialogRef.current?.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      if (!focusable || focusable.length === 0) return
+      const first = focusable[0] as HTMLElement
+      const last = focusable[focusable.length - 1] as HTMLElement
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', trap, true)
+    return () => document.removeEventListener('keydown', trap, true)
   }, [])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6" data-import-preview="1" data-modal-backdrop="1">
-      <div role="dialog" aria-modal="true" aria-label="匯入預覽" className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-rule bg-ink-850 p-5 text-sm text-ink-200">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="匯入預覽" className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-rule bg-ink-850 p-5 text-sm text-ink-200">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 font-medium text-ink-100">
             <FileText size={16} className="shrink-0 text-ink-300" />
