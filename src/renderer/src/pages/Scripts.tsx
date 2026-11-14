@@ -284,6 +284,8 @@ export default function Scripts({
   }
 
   const select = async (s: Script): Promise<void> => {
+    // 倒數中換稿:取消倒數(舊閉包會用選錯的稿開錄)
+    cancelCountdown()
     // 點目前這篇不應重新載入清單快照。清單列的 s 來自點擊前的 render；
     // 若先沖刷 dirty 草稿，再用這份舊 s 回填編輯器，畫面會倒退到舊版。
     if (s.id === selectedId) return

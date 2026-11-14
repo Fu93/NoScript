@@ -1584,7 +1584,9 @@ export default function OverlayApp(): JSX.Element {
               // 換算成 paceCpm 存 useState — 與設定頁互相覆蓋、重開浮層即忘。
               const presets = [0, 1, 2, 3, 5, 10, 15, 20]
               const cur = o.timedScrollMin > 0 ? o.timedScrollMin : 0
-              const next = presets[(presets.indexOf(cur) + 1) % presets.length]
+              // 非格點值(± 鈕產生的 7 分等):找下一個更大的 preset,超過尾端回 0
+              const idx = presets.indexOf(cur)
+              const next = idx >= 0 ? presets[(idx + 1) % presets.length] : (presets.find((p2) => p2 > cur) ?? 0)
               void patchOverlay({ timedScrollMin: next })
               setFollowNotice(next === 0 ? '定時捲動已關閉。' : `定時捲動：${next} 分鐘捲完全稿，速度自動換算。`)
             },

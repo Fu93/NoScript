@@ -302,7 +302,13 @@ export function registerIpc(): void {
    */
   ipcMain.handle(IPC.OverlaySync, (_e, payload: OverlayShowPayload) => {
     if (!canSyncOverlayScript(state.lastOverlayPayload, payload)) return false
-    const { sync: _ignored, ...rest } = payload
+    // 與 OverlayShow 同一標準夾限:超大內容經存檔同步灌進浮層會造成
+    // 凍結→崩潰→reload→再灌入的循環(紅隊第十一輪發現 1)
+    const clamped: OverlayShowPayload = {}
+    if (payload.title) clamped.title = payload.title.slice(0, 200)
+    if (payload.content) clamped.content = payload.content.slice(0, 4_000_000)
+    if (payload.scriptId != null) clamped.scriptId = payload.scriptId
+    const { sync: _ignored, ...rest } = clamped
     state.lastOverlayPayload = rest
     const win = state.overlayWindow
     // isDestroyed 守衛:存檔是日常操作,而浮層視窗關閉/重建之間是有空窗的,

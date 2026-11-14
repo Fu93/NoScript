@@ -38,7 +38,7 @@ export function sanitizeFileName(raw: unknown, fallback: string): string {
   if (name.length > 120) {
     const dot = name.lastIndexOf('.')
     const ext = dot > 0 && name.length - dot <= 10 ? name.slice(dot) : ''
-    name = name.slice(0, 120 - ext.length) + ext
+    name = Array.from(name).slice(0, 120 - ext.length).join('') + ext
   }
   return name
 }
