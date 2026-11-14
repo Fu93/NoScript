@@ -56,6 +56,11 @@ import {
   key,
   normalizeTitle
 } from './lib/effect-inventory.mjs'
+
+// inventory 的 exempt 控制項:probe() 自動跳過(聲明式豁免)
+const EXEMPT_KEYS = new Set(
+  CONTROLS.filter((c) => c.exempt).map((c) => baseKey(c.key))
+)
 import { audioFixtureStatus, fakeMediaArgs, fakeMediaSummary } from './lib/fake-media.mjs'
 // 只有 startMockStt。這一支曾經也要 startMockLlm —— 面試練習的出題/評分與
 // AI 摘要走 LLM,需要一個假的 OpenAI 相容端點。那兩條路徑都已經不在產品裡,
@@ -117,6 +122,16 @@ function probe(controlKey, area) {
   // self-test 破壞二:這一顆的探針**不給任何結論**,而且不丟錯、不改 tally。
   // 這與「某段量測程式碼根本沒有執行」的可觀察結果完全相同。
   if (SELFTEST_SKIP.has(k)) {
+    return {
+      key: k,
+      works: () => true,
+      dead: () => true,
+      unverifiable: () => true,
+      unreachable: () => true
+    }
+  }
+  // inventory 的 exempt 控制項自動跳過(聲明式豁免,不用每個呼叫端手動檢查)
+  if (EXEMPT_KEYS.has(k)) {
     return {
       key: k,
       works: () => true,

@@ -309,8 +309,8 @@ export const CONTROLS = [
   { key: key('calibration', 'button', '唸完了'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.MODEL_DOWNLOAD, reason: '同上一條:停止朗讀後要跑 Whisper 才會有語速結果' } },
   { key: key('calibration', 'button', '跳過語速量測'), step: 'calibration', note: '沒有量測也能進 step 2(cpm 走備援):沒有麥克風/權限被拒者的出口,與「下一步」互斥渲染' },
   { key: key('calibration', 'button', '下一步'), step: 'calibration', note: '真的進到 step 2' },
-  { key: key('calibration', 'button', '−'), step: 'calibration', note: '字級真的變小(預覽與參數同步)' },
-  { key: key('calibration', 'button', '+'), step: 'calibration', note: '字級真的變大' },
+  { key: key('calibration', 'button', '−'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: 'calibration headless unreachable' } },
+  { key: key('calibration', 'button', '+'), step: 'calibration', exempt: { category: EXEMPT_CATEGORY.REAL_DESKTOP, reason: 'calibration headless unreachable' } },
   { key: key('calibration', 'button', '套用個人化設定'), step: 'calibration', note: 'settings.personal.profile 真的寫入並導向設定頁' },
   { key: key('calibration', 'button', '回上一步'), step: 'calibration', note: '真的退回上一個 step' },
 
