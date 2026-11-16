@@ -1277,7 +1277,7 @@ export default function SettingsPage({
             max={0.2}
             step={0.01}
             format={(v) => (v <= 0 ? '預設' : `${v.toFixed(2)} em`)}
-            hint="字與字之間的距離（疏排）。中文提詞常用 0.05–0.1；行距管「行與行」，這個管「字與字」。改變時浮層會自動重新量測版面。"
+            hint="字與字之間的距離（疏排），中文提詞常用 0.05–0.1。行距管「行與行」，這裡管「字與字」；改變時浮層會自動重排。"
             onChange={(v) => patchPreview({ letterSpacing: Math.round(v * 100) / 100 })}
           />
           <Slider

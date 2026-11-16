@@ -1129,8 +1129,8 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   return (
     <div className="mx-auto max-w-2xl px-8 py-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
-      <p className="mb-6 text-xs text-ink-400">
-        幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度；每一步都可以跳過或改手動。
+      <p className="mb-6 text-balance text-xs text-ink-400">
+        幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度。每一步都可以跳過，或改成手動填寫。
       </p>
 
       <StepBar labels={steps} current={stepIndex} />
@@ -1204,7 +1204,6 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             )}
             <div className="mt-1 text-ink-400">
               目前採用：{ipdMm} mm（{ipdSource === 'measured' ? `相機估計 ±${ipdErrorMm ?? '?'}mm` : ipdSource === 'manual' ? '手動輸入，已覆蓋量測' : '預設值，尚未量測'}）。
-              下方的「距離」是臉到相機的距離（cm），與瞳距是兩回事。
               {ipdSource !== 'default' && (
                 <button
                   type="button"
@@ -1223,6 +1222,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 </button>
               )}
             </div>
+            <div className="mt-1 text-pretty text-ink-400">下方的「距離」是臉到相機的距離（cm），不是瞳距。</div>
           </div>
 
           <div className="studio rounded-[14px] border border-studio-rule bg-studio-900 p-3">
