@@ -47,9 +47,9 @@ describe('安裝檔內容', () => {
   })
 
   it('Chromium 語言包只留介面用得到的(55 個 .pak 約 48 MB)', () => {
-    const m = /^electronLanguages:\n((?:  - .+\n)+)/m.exec(yml)
+    const m = /^electronLanguages:\n((?: {2}- .+\n)+)/m.exec(yml)
     expect(m).not.toBeNull()
-    const langs = m![1].split('\n').filter(Boolean).map((l) => l.replace(/^  - /, ''))
+    const langs = m![1].split('\n').filter(Boolean).map((l) => l.replace(/^ {2}- /, ''))
     expect(langs).toEqual(expect.arrayContaining(['en-US', 'zh-TW']))
     expect(langs.length).toBeLessThanOrEqual(4)
   })
