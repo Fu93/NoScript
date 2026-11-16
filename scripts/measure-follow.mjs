@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 process.env.AI_TP_E2E_DISPLAY ??= 'external'
 process.env.AI_TP_E2E_NO_GLOBAL_HOTKEYS ??= '1'
+process.env.AI_TP_E2E_FAKE_MEDIA ??= '1'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const AUDIO = arg('audio'); const ENGINE = arg('engine', 'local'); const MODEL = arg('model', 'base')
 const END = Number(arg('speech-end', '6'))
