@@ -81,6 +81,8 @@ export const BLOCKING_SPECS = [
   // 錄影提詞原本一道守衛都沒有(關窗/離頁/退出前 flush/阻擋睡眠全部缺席),
   // 而它的資料是整段攢在記憶體裡的 —— 見 e2e/video-recording.spec.ts 檔頭
   'video-recording.spec.ts',
+  // 第十一輪:裝置錯誤在倒數前就說、文案不借校準頁、取消倒數會關相機
+  'recording-start.spec.ts',
   'blindspot.spec.ts',
   'calibration-escape.spec.ts',
   // 校準旅程的失敗必須進得了診斷報告:五個失敗點原本全是 bare toast/inline,
