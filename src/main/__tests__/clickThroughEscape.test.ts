@@ -15,16 +15,20 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { DEFAULT_SETTINGS, IPC } from '@shared/types'
 
-/** 落盤走 mock:這一組要驗的是「有沒有要求落盤」,不是檔案內容(而且不該在測試裡寫磁碟)。 */
+/** 落盤走 mock:這一組要驗的是「有沒有要求落盤」,不是檔案內容(而且不該在測試裡寫磁碟)。
+ *  releaseClickThrough 走節流版(事件路徑不能同步 throw,見 windows.ts);退出時
+ *  will-quit 的 flushSettingsSave 會把 pending 沖出去,「活過重啟」的不變量不變。 */
 const saveSettingsMock = vi.fn()
+const saveSettingsThrottledMock = vi.fn()
 vi.mock('../settings', () => ({
   saveSettings: (s: unknown) => saveSettingsMock(s),
-  saveSettingsThrottled: vi.fn()
+  saveSettingsThrottled: (s: unknown) => saveSettingsThrottledMock(s)
 }))
 
 beforeEach(() => {
   vi.resetModules()
   saveSettingsMock.mockReset()
+  saveSettingsThrottledMock.mockReset()
 })
 
 /**
@@ -145,8 +149,10 @@ describe('穿透的出口:把浮層藏起來或叫出來都取回滑鼠', () => 
 
     windows.setOverlayVisible(false)
 
-    expect(saveSettingsMock).toHaveBeenCalledTimes(1)
-    const saved = saveSettingsMock.mock.calls[0][0] as { overlay: { clickThrough: boolean } }
+    // 走節流版(事件路徑不能同步 throw);pending 由 will-quit 的 flushSettingsSave 沖出,
+    // 所以「會落盤」的斷言對象是節流呼叫本身,值語意不變。
+    expect(saveSettingsThrottledMock).toHaveBeenCalledTimes(1)
+    const saved = saveSettingsThrottledMock.mock.calls[0][0] as { overlay: { clickThrough: boolean } }
     expect(saved.overlay.clickThrough).toBe(false)
   })
 

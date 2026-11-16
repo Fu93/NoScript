@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { useEffect, useState } from 'react'
-import { Check, Eye, Play, Ruler, Sparkles } from 'lucide-react'
+import { Loader2, Check, Eye, Play, Ruler, Sparkles } from 'lucide-react'
 import { db } from '../lib/db'
 import type { Script } from '@shared/types'
 import { formatDateTime } from '../lib/utils'
@@ -25,7 +25,10 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
   const [loaded, setLoaded] = useState(false)
   /** 範例稿建立中:擋連點(建立講稿 + 開浮層是兩次 IPC,連點會建出兩份) */
   const [demoBusy, setDemoBusy] = useState(false)
-  const { settings, overlayVisible } = useSettings()
+  // 欄位選擇器而不是整包解構:store 任何欄位變化(含 overlayVisible 開/關)
+  // 都會讓整頁重渲染,而這一頁有熱鍵列表與多張卡片。
+  const settings = useSettings((s) => s.settings)
+  const overlayVisible = useSettings((s) => s.overlayVisible)
   /** 註冊失敗的全域熱鍵(見 lib/hotkeys.ts 檔頭) */
   const conflicts = useHotkeyConflicts()
   const hasProfile = !!settings?.personal?.profile
@@ -48,18 +51,26 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
    * 開浮層的唯一入口:總覽頁的「開始提詞」與清單每列的「提詞」行為必須一致。
    * 空稿不開空浮層,引導回講稿頁先寫內容。
    */
-  const launchScript = async (s: Script): Promise<void> => {
+  const launchScript = async (s: Script): Promise<boolean> => {
     if (!s.content.trim()) {
       toast.info('這份講稿還是空的——先到「提詞講稿」寫點內容再開始提詞。')
       onNavigate('scripts')
-      return
+      return false
     }
-    await db.scripts.update(s.id!, { lastUsedAt: Date.now() })
+    try {
+      await db.scripts.update(s.id!, { lastUsedAt: Date.now() })
+      // 即時收勾:快速上手第三步按了就要讓清單知道 — 不重查 DB,只更新 state
+      setScripts((prev) => prev.map((x) => (x.id === s.id ? { ...x, lastUsedAt: Date.now() } : x)))
+    } catch (err) {
+      // 最近使用時間只是排序資訊；寫入失敗不能阻止已存在的講稿開啟浮層。
+      reportError('最近使用時間無法更新', err, { event: 'storage_write_failed', quiet: true })
+    }
     try {
       await window.api.overlayShow({ scriptId: s.id, title: s.title, content: s.content })
+      return true
     } catch (err) {
       reportError('無法開啟提詞浮層', err, { event: 'overlay_show_failed' })
-      return
+      return false
     }
   }
 
@@ -75,7 +86,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         createdAt: now,
         updatedAt: now
       })
-      await launchScript({
+      const opened = await launchScript({
         id,
         title: DEMO_SCRIPT_TITLE,
         content: DEMO_SCRIPT_CONTENT,
@@ -83,7 +94,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         updatedAt: now
       })
       onNavigate('scripts')
-      toast.info('已建立範例講稿，可以直接改成你自己的內容。')
+      if (opened) toast.info('已建立範例講稿 —— 可以直接改成你自己的內容。')
     } catch (err) {
       reportError('無法建立範例講稿', err, { event: 'storage_write_failed' })
     } finally {
@@ -99,15 +110,15 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
   const latest = scripts[0]
 
   return (
-    <div className="mx-auto max-w-4xl px-8 py-10">
+    <div className="mx-auto max-w-4xl px-8 py-8">
       <header className="flex items-end justify-between gap-6">
         <div>
           {/* 這裡原本有一個 eyebrow 寫著「Workspace」—— 它重複了下面那行標題、
               不承載任何資訊,是生成頁面最常見的裝飾之一(.eyebrow 現在只留給
               真正的區塊標籤)。 */}
-          <h1 className="text-3xl font-semibold tracking-tight">總覽</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">總覽</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-400">
-            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : '還沒有講稿。先載入範例稿，看看提詞浮層怎麼運作。'}
+            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : '還沒有講稿。'}
           </p>
         </div>
         {/* 浮層真的顯示著 = 這一刻有一個 on-air 的狀態,所以它用全系統唯一的彩色
@@ -150,7 +161,8 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
                 disabled={demoBusy}
                 onClick={() => void loadDemoScript()}
               >
-                <Sparkles size={14} /> 載入範例講稿
+                {demoBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                {demoBusy ? '建立中…' : '用範例稿試提詞'}
               </button>
             </div>
           )}
@@ -175,7 +187,13 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
           (() => {
             const steps = [
               { label: '建立或載入一份講稿', done: hasContentScript, cta: '到講稿頁', go: () => onNavigate('scripts') },
-              { label: '校準視距與語速', done: hasProfile, cta: '前往校準', go: () => onNavigate('calibration') },
+              {
+                label: '校準視距與語速',
+                hint: '量語速需要麥克風與一次性模型下載；沒有也能只校準距離（之後可跳過語速）。',
+                done: hasProfile,
+                cta: '前往校準',
+                go: () => onNavigate('calibration')
+              },
               {
                 label: '試跑一次提詞',
                 done: hasPrompted,
@@ -204,7 +222,12 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
                           {i + 1}
                         </span>
                       )}
-                      <span className={`flex-1 text-xs ${s.done ? 'text-ink-400' : 'text-ink-200'}`}>{s.label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-xs ${s.done ? 'text-ink-400' : 'text-ink-200'}`}>{s.label}</span>
+                        {'hint' in s && s.hint && !s.done && (
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-500">{s.hint}</span>
+                        )}
+                      </span>
                       {!s.done && (
                         <button className="btn-ghost shrink-0 text-xs" disabled={s.disabled} onClick={s.go}>
                           {s.cta}

@@ -13,10 +13,11 @@ import {
   backupFileName,
   buildBackup,
   parseBackup,
-  importBackup,
+  restoreBackup,
   serializeBackup,
   currentCounts
 } from './lib/backup'
+import { useSettings } from './lib/store'
 import { isOverlayWindow } from './lib/windowRole'
 import '@fontsource-variable/noto-sans-tc'
 import './styles/global.css'
@@ -89,7 +90,7 @@ registerAuditControl('backup.restore', async (arg) => {
   // 控制項自己帶一個會被外層的 ok 蓋掉(外層看「回傳的不是 false」就當成功)。
   // 丟出去走的是橋既有的失敗路徑,{ ok:false, error } 才會真的成立。
   const b = parseBackup(text)
-  const r = await importBackup(b)
+  const r = await restoreBackup(b, () => window.api.getSettings(), (patch) => useSettings.getState().update(patch))
   return { counts: r.counts, after: await currentCounts() }
 })
 

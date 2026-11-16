@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    # 工作實際發生在 work 分支(平常不開 PR);不列進來 push 就完全不會跑 CI。
+    branches: [master, work]
   pull_request:
 
 # 最小權限:預設只讀;需要更多的 job 自己宣告
@@ -94,11 +95,12 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps
 
-      # 假麥克風 fixture 不入庫(.gitignore),而 practice-generation.spec.ts 靠
-      # voice-2seg.wav 讓 VAD 自然切出兩段 —— 沒有它,那條 spec 會**永遠 skip**,
-      # 於是「多了一條測試」與「多了一條永遠綠的空測試」長得一模一樣。
+      # 假麥克風 fixture 不入庫(.gitignore)。practice-generation.spec.ts(唯一的
+      # 消費者)已刪除,這一步目前**沒有** e2e 依賴 —— 保留是給未來的 VAD 測試
+      # (voice-2seg.wav 是「VAD 自然切兩段」的唯一可重現輸入,見 make-audio-fixture.mjs
+      # 檔內說明);確認不再需要時,這一步與兩段式生成一起刪。
       # 與 audit job 的同一步驟對稱;離線產生(有 SAPI 用真語音,沒有用合成波形)。
-      - name: Generate audio fixture (required by practice-generation e2e)
+      - name: Generate audio fixture (no current e2e consumer; kept for future VAD tests)
         run: npm run make-audio-fixture
 
       # 封鎖套件的清單在 e2e/manifest.mjs —— 單一來源。CI 與本地閘門

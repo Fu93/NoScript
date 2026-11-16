@@ -28,10 +28,9 @@ test('有影無臉 8 秒 → 顯示提示並凸顯手動輸入距離', async () 
       if (cand && (await cand.evaluate(() => !!document.querySelector('aside')).catch(() => false))) main = cand
       await new Promise((r) => setTimeout(r, 250))
     }
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('校準'))
-      btn?.click()
-    })
+    // 原本是 evaluate + `btn?.click()`：按鈕還沒渲染時那是**靜默 no-op**，後面的
+    // expect 會在錯的頁面上等不到「開啟攝影機偵測」。locator 自動等待、失敗會報。
+    await main.locator('button', { hasText: '校準' }).first().click()
     const open = main.locator('button', { hasText: '開啟攝影機偵測' })
     await expect(open).toBeVisible({ timeout: 10_000 })
     await open.click()

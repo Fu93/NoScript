@@ -60,5 +60,5 @@ export const APP_RECORD_ORIGIN = `${APP_SCHEME}://${APP_RECORD_HOST}`
  * 形狀與兩個副檔名),這裡不重複驗 —— 兩處都驗會讓人以為其中一處可以拿掉。
  */
 export function appRecordUrl(basename: string): string {
-  return `${APP_RECORD_ORIGIN}/${basename}`
+  return `${APP_RECORD_ORIGIN}/${encodeURIComponent(basename)}`
 }

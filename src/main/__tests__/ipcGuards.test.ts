@@ -103,3 +103,17 @@ describe('isInsideDir:路徑包含判斷(防前綴字串誤判與 ..)', () => {
     expect(isInsideDir(root, root + sep + '..' + sep + 'other')).toBe(false)
   })
 })
+describe('sanitizeFileName 長檔名截斷(碼點安全)', () => {
+  it('70 個 emoji + .txt:不重複副檔名、不超過 120 個 UTF-16 單位、不切壞代理對', () => {
+    const name = sanitizeFileName('😀'.repeat(70) + '.txt', 'x.txt')
+    expect(name.endsWith('.txt')).toBe(true)
+    expect(name.endsWith('.txt.txt')).toBe(false)
+    expect(name.length).toBeLessThanOrEqual(120)
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(name)).toBe(false)
+  })
+  it('很長的 emoji 檔名仍保留副檔名且在上限內', () => {
+    const name = sanitizeFileName('講'.repeat(50) + '😀'.repeat(200) + '.md', 'x.md')
+    expect(name.endsWith('.md')).toBe(true)
+    expect(name.length).toBeLessThanOrEqual(120)
+  })
+})

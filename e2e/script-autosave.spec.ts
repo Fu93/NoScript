@@ -67,9 +67,14 @@ async function openEditor(main: Page): Promise<void> {
   await expect(main.getByRole('button', { name: '新講稿', exact: true })).toBeVisible({
     timeout: 15_000
   })
+  // 清單是非同步載入的(載入中顯示「載入講稿中…」、空狀態按鈕尚未出現)。
+  // 先等「編輯器或空狀態按鈕」其中之一出現,再決定要不要按 —— 瞬時的 isVisible
+  // 會在載入途中讀到 false,於是跳過建立、編輯器永遠不出現。
+  const title = main.locator('input[placeholder="講稿標題"]')
   const empty = main.getByRole('button', { name: '建立第一份講稿', exact: true })
+  await expect(title.or(empty)).toBeVisible({ timeout: 15_000 })
   if (await empty.isVisible().catch(() => false)) await empty.click()
-  await expect(main.locator('input[placeholder="講稿標題"]')).toBeVisible({ timeout: 10_000 })
+  await expect(title).toBeVisible({ timeout: 10_000 })
 }
 
 /** 直接讀 IndexedDB —— 這是「有沒有真的寫進去」的唯一可信來源。 */
@@ -205,6 +210,60 @@ test('Ctrl+S 立刻走完整儲存那一條路（不是安靜寫入）', async (
     // 而它仍遠小於 1500ms 的 debounce —— 所以「其實是 autosave 補上的」在這裡
     // 不成立,這才是「立刻」真正被量到的地方。
     expect(Date.now() - pressedAt, 'Ctrl+S 必須立刻回應').toBeLessThan(1_000)
+  } finally {
+    await launched.app.close().catch(() => undefined)
+    rmSync(pinnedUserData, { recursive: true, force: true })
+  }
+})
+
+test('自動儲存後切到別篇再切回，編輯器不得從舊清單快照載入舊內容', async () => {
+  test.setTimeout(120_000)
+  const pinnedUserData = join(tmpdir(), `ai-tp-autosave-switch-${Date.now()}`)
+  const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }
+  const launched = await launchApp(env)
+  try {
+    await openEditor(launched.main)
+    await launched.main.locator('input[placeholder="講稿標題"]').fill('甲稿')
+    await launched.main.locator('textarea').fill('甲稿已自動存下的新內容')
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+    await expect(launched.main.getByRole('button', { name: '已儲存', exact: true })).toBeVisible({ timeout: 10_000 })
+    expect((await readScripts(launched.main)).find((s) => s.title === '甲稿')?.content).toBe('甲稿已自動存下的新內容')
+
+    await launched.main.getByRole('button', { name: '新講稿', exact: true }).click()
+    await expect(launched.main.locator('textarea')).toHaveValue('')
+    await launched.main.locator('textarea').fill('乙稿內容')
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+    await expect(launched.main.getByRole('button', { name: '已儲存', exact: true })).toBeVisible({ timeout: 10_000 })
+
+    await launched.main.locator('[data-effect-id="script-row"]', { hasText: '甲稿' }).click()
+    await expect(launched.main.locator('textarea')).toHaveValue('甲稿已自動存下的新內容')
+  } finally {
+    await launched.app.close().catch(() => undefined)
+    rmSync(pinnedUserData, { recursive: true, force: true })
+  }
+})
+
+test('未存稿點選目前清單列：畫面與落盤內容都不能退回舊快照', async () => {
+  test.setTimeout(90_000)
+  const pinnedUserData = join(tmpdir(), `ai-tp-autosave-same-row-${Date.now()}`)
+  const env = { ...process.env, AI_TP_E2E: '1', AI_TP_AUDIT: '1', AI_TP_E2E_USERDATA: pinnedUserData }
+  const launched = await launchApp(env)
+  try {
+    await openEditor(launched.main)
+    const editor = launched.main.locator('textarea')
+    const currentRow = launched.main.locator('[data-effect-id="script-row"]').first()
+    const latest = '剛輸入且尚未到自動存檔時間的新內容'
+    expect((await readScripts(launched.main))[0]?.content, '新稿開始時資料庫內容為空').toBe('')
+    await editor.fill(latest)
+    await expect(launched.main.getByRole('button', { name: '儲存', exact: true })).toBeVisible()
+
+    await currentRow.click()
+    await expect(editor).toHaveValue(latest)
+    await expect.poll(async () => (await readScripts(launched.main))[0]?.content, { timeout: 10_000 }).toBe(latest)
+
+    // 點列後繼續編輯，確保後續自動存檔也不會從舊文字覆蓋新版本。
+    await editor.fill(`${latest}，接續的一句`)
+    await expect.poll(async () => (await readScripts(launched.main))[0]?.content, { timeout: 10_000 }).toBe(`${latest}，接續的一句`)
   } finally {
     await launched.app.close().catch(() => undefined)
     rmSync(pinnedUserData, { recursive: true, force: true })

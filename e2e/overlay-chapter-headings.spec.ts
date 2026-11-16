@@ -11,6 +11,10 @@ const CONTENT = '# 開場\n大家好,歡迎來到今天的分享。先講結論:
 async function pause(ov: Page): Promise<void> {
   const btn = ov.locator('[data-toolbar-shell] button[title^="暫停"]')
   if (await btn.count()) await btn.first().click()
+  // 滑鼠留在工具列鈕上時,底欄被說明列佔用、章節徽章依設計讓位(底部帶互斥)。
+  // 這組測的是徽章本身,把游標移到正文區,模擬「按完暫停、眼睛回到稿子」。
+  const box = await ov.locator('[data-toolbar-shell]').first().boundingBox()
+  if (box) await ov.mouse.move(box.x + box.width / 2, box.y + box.height + 80)
 }
 const bigText = (ov: Page): Promise<string> =>
   ov.evaluate(() => (document.querySelector('.flex-wrap.font-semibold') as HTMLElement | null)?.textContent ?? '')

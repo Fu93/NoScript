@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { summarizeProdAudit, checkVersionConsistency } from './lib/release-checks.mjs'
+import { summarizeProdAudit, checkVersionConsistency, checkReleaseTag } from './lib/release-checks.mjs'
 
 const ROOT = process.cwd()
 const problems = []
@@ -41,6 +41,7 @@ if (audit.status !== 0 && !audit.stdout) {
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'))
 const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf-8')
 problems.push(...checkVersionConsistency(pkg.version, changelog))
+problems.push(...checkReleaseTag(process.env.RELEASE_TAG, pkg.version))
 
 if (problems.length > 0) {
   console.error('\n發布前檢查未通過:')

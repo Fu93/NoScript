@@ -124,7 +124,7 @@ export function ToastHost(): JSX.Element | null {
             // 這個宣告就該拿掉,而不是靠它把問題藏起來。
             data-overlay-card="1"
             className="toast-item glass pointer-events-auto flex w-[380px] max-w-[86vw] items-start gap-2.5 rounded-[14px] px-3.5 py-2.5"
-            style={{ transform: `scale(${1 - i * 0.05})` }}
+            style={{ ['--toast-scale' as never]: 1 - i * 0.05 } as React.CSSProperties}
             onMouseEnter={() => setPaused(t.id, true)}
             onMouseLeave={() => setPaused(t.id, false)}
           >
@@ -151,7 +151,7 @@ export function ToastHost(): JSX.Element | null {
               // (稽核的 small-tap-target 在每一個 toast 狀態都報到它)。
               // 圖示維持 13px 不變,只把命中區放大 —— 放大的視覺影響用 -mr 吸收,
               // 否則 toast 會整個變寬 11px,那是在改一個不是問題的版面。
-              className="-mr-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
+              className="-mr-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-100"
               onClick={() => dismiss(t.id)}
               title="關閉"
               aria-label="關閉通知"

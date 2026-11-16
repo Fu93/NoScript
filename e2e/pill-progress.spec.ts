@@ -80,8 +80,8 @@ test('藥丸換稿不會被誤標成播畢，展開後重新量測並繼續播',
 
     // 2) 播放中收合成藥丸:量測值留在同一顆引擎上 → 線可見、填充有進度、仍在播
     await overlay.locator('[title*="收合成藥丸"]').click()
-    await overlay.waitForTimeout(1_500)
-    expect(await winSize(overlay)).toBe('320x48')
+    // 原本死等 1_500ms 後同步讀視窗尺寸 → 改輪詢等藥丸收合尺寸 320x48(5s)
+    await expect.poll(() => winSize(overlay), { timeout: 5_000 }).toBe('320x48')
     const collapsed = await pillProbe(overlay)
     expect(collapsed.dot).toBe('播放中')
     expect(collapsed.opacity).toBeGreaterThan(0.9)
@@ -97,13 +97,20 @@ test('藥丸換稿不會被誤標成播畢，展開後重新量測並繼續播',
 
     // 4) 展開:容器回來 → 重新量測 → 計時器繼續倒數(修正前是 0:00 / -0:00 卡死)
     await overlay.locator('[title="展開完整面板"]').click()
-    await overlay.waitForTimeout(1_800)
-    expect(await winSize(overlay)).toBe('720x260')
+    // 原本死等 1_800ms 後同步讀視窗尺寸 → 改輪詢等展開面板尺寸 720x260(5s)
+    await expect.poll(() => winSize(overlay), { timeout: 5_000 }).toBe('720x260')
+    // 點完「展開」游標還停在工具列上:停留一下就會亮起按鈕說明,而說明列與時間列
+    // 共用底欄(說明優先),時間列會被換掉 —— Windows CI 曾因此在輪詢成功後的下一次
+    // 讀取拿到 null。把游標移到講稿區,讓底欄確定屬於時間列。
+    await overlay.mouse.move(360, 200)
     // 時間列的格式在 2026-10 改過:原本是 `0:00 / -1:48`(播完時顯示 `-0:00`),
     // 現在是 `已播 0:00 · 剩 1:48`(播完是 `已播 5:00 · 已播畢`)。
     // 這一條測的意圖不變:時鐘要**在倒數**,而不是卡在 0。
     const clock = (): Promise<string | null> =>
       overlay.evaluate(() => document.body.innerText.match(/已播 \d+:\d\d · 剩 \d+:\d\d/)?.[0] ?? null)
+    // 視窗尺寸到位與展開態工具列掛上之間隔著一次設定廣播(IPC 往返);單次讀取會
+    // 讀到還沒換手的那一幀。輪詢等時間列出現(上限 5s),斷言意圖不變。
+    await expect.poll(clock, { timeout: 5_000 }).not.toBeNull()
     const clock1 = await clock()
     expect(clock1).not.toBeNull()
     // 剩餘不是 0 = 引擎量到真實高度後真的在捲(修正前這裡恆為 0:00 / -0:00)

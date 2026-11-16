@@ -60,9 +60,14 @@ export interface DisplaySizeResult {
 }
 
 let cache: Raw | null = null
+/** 快取壽命:模組級快取原本永不失效 —— 使用者換螢幕/改解析度後在同一 session 重跑
+ *  「個人化校準」,拿到的是舊螢幕的實體尺寸,眼距與字級會靜默錯誤。校準是使用者
+ *  主動動作、15 秒一次的 PowerShell 查詢也不貴,短 TTL 就夠。 */
+const EDID_CACHE_MS = 30_000
+let cacheAt = 0
 
 function runPs(): Promise<Raw | null> {
-  if (cache) return Promise.resolve(cache)
+  if (cache && Date.now() - cacheAt < EDID_CACHE_MS) return Promise.resolve(cache)
   return new Promise((resolve) => {
     execFile(
       'powershell.exe',
@@ -72,6 +77,7 @@ function runPs(): Promise<Raw | null> {
         if (err) return resolve(null)
         try {
           cache = JSON.parse(stdout) as Raw
+          cacheAt = Date.now()
           resolve(cache)
         } catch {
           resolve(null)

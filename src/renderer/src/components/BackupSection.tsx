@@ -22,10 +22,11 @@ import {
   backupFileName,
   buildBackup,
   currentCounts,
-  importBackup,
   parseBackup,
+  restoreBackup,
   serializeBackup
 } from '../lib/backup'
+import { useSettings } from '../lib/store'
 
 type Busy = 'export' | 'import' | null
 
@@ -58,8 +59,10 @@ export function BackupSection(): JSX.Element {
         // 成功也要記事件:診斷報告若只有失敗紀錄,「他說他按了匯出但沒反應」
         // 與「他從來沒按過」在報告裡長得一樣 —— 而回報者提供的正是前者。
         reportEvent('backup_exported', { metrics: { ...backup.counts } })
+      } else if (res.error && res.error !== 'canceled') {
+        reportError('備份匯出失敗', res.error, { event: 'backup_failed' })
       }
-      // res.ok 為 false 時是使用者按取消 —— 那不是錯誤,不該跳紅色錯誤 toast。
+      // 只有 canceled 是使用者自己的選擇；其他失敗必須顯示。
     } catch (err) {
       reportError('備份匯出失敗', err, { event: 'backup_failed', prefix: '備份匯出失敗' })
     } finally {
@@ -85,35 +88,37 @@ export function BackupSection(): JSX.Element {
       const backup = parseBackup(picked.text ?? '')
 
       const existing = await readCounts()
-      const hasExisting = existing.scripts > 0
       const total = backup.counts.scripts
 
-      if (hasExisting) {
-        const ok = await confirmDialog({
-          title: '這會取代現有的資料',
-          body: [
-            `備份裡有 ${backup.counts.scripts} 份講稿。`,
-            `這台電腦目前有 ${existing.scripts} 份講稿。`,
-            '',
-            '還原是「取代」不是「合併」：還原完之後，這台電腦上不在備份裡的內容會全部消失。',
-            '',
-            `備份時間：${new Date(backup.exportedAt).toLocaleString('zh-TW')}`,
-            '不確定的話先按上面「匯出備份」存一份現在的。'
-          ].join('\n'),
-          confirmLabel: '取代並還原',
-          variant: 'danger'
-        })
-        if (!ok) return
-      }
+      // 即使這台電腦沒有講稿，還原仍會覆蓋設定；每一次都要先讓使用者確認。
+      const ok = await confirmDialog({
+        title: '這會取代現有的資料與設定',
+        body: [
+          `備份裡有 ${backup.counts.scripts} 份講稿。`,
+          `這台電腦目前有 ${existing.scripts} 份講稿。`,
+          '',
+          '還原會取代這台電腦上的講稿，並套用備份中的設定；本機 API Key 會保留。',
+          '',
+          `備份時間：${new Date(backup.exportedAt).toLocaleString('zh-TW')}`,
+          '不確定的話先按上面「匯出備份」存一份現在的。'
+        ].join('\n'),
+        confirmLabel: '取代並還原',
+        variant: 'danger'
+      })
+      if (!ok) return
 
-      const res = await importBackup(backup)
+      const res = await restoreBackup(
+        backup,
+        () => window.api.getSettings(),
+        (patch) => useSettings.getState().update(patch)
+      )
       await readCounts()
       toast.success(`已還原 ${res.counts.scripts} 份講稿`)
       reportEvent('backup_imported', { metrics: { ...res.counts } })
 
       if (total === 0) {
-        // 靜悄悄地還原 0 筆資料,看起來跟成功一樣。使用者會以為資料回來了。
-        toast.info('提醒：這份備份裡沒有任何資料，可能是匯出當下就是空的。')
+        // 設定可能已還原，但這份備份確實沒有講稿；避免把兩種資料混為一談。
+        toast.info('提醒：這份備份沒有講稿。')
       }
     } catch (err) {
       // 還原失敗是最嚴重的一條:使用者已經是「拿著備份準備重灌」的狀態,
@@ -149,7 +154,7 @@ export function BackupSection(): JSX.Element {
             這台電腦目前有 {counts.scripts} 份講稿。
           </div>
         )}
-        <div>           備份是一個 JSON 檔，包含全部講稿，以及個人化校準與浮層設定。
+        <div>備份是一個 JSON 檔，包含全部講稿，以及個人化校準與浮層設定。
           <span className="mt-0.5 block text-warn-600">
             <AlertTriangle size={10} className="mr-1 inline align-[-1px] text-warn-500" />
             API Key 不會寫進備份。備份可以安心寄給自己或放進雲端，金鑰不會跟著走。

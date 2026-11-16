@@ -24,6 +24,8 @@ const m = vi.hoisted(() => ({
   sent: [] as Array<{ channel: string; payload: unknown }>,
   ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   fakeWin: {
+    // broadcastSettings 會查 isDestroyed(防「已銷毀視窗」競態,見 state.ts)
+    isDestroyed: (): boolean => false,
     webContents: {
       send: (channel: string, payload: unknown): void => {
         m.sent.push({ channel, payload })
@@ -111,7 +113,7 @@ describe('SettingsSet 的原生視窗套用閘', () => {
     ]
     for (const k of windowKeys) {
       m.apply.mockClear()
-      callSettingsSet({ overlay: { [k]: true } })
+      callSettingsSet({ overlay: { [k]: ['pillScale', 'width', 'height'].includes(k) ? 1 : true } })
       expect(m.apply, `overlay.${k} 影響原生視窗,必須套用`).toHaveBeenCalledTimes(1)
     }
   })

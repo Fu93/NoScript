@@ -40,19 +40,19 @@ async function launch(): Promise<{ app: ElectronApplication; main: Page }> {
   return { app, main }
 }
 
+/**
+ * 兩個 helper 都從 evaluate + `btn?.click()` 改成 locator：按鈕還沒渲染時那是
+ * **靜默 no-op**，症狀會在三十秒後以「下一個元素等不到」的形式指向錯誤的地方。
+ * locator 自動等元素出現、可點，失敗時直接指著「按不到這顆按鈕」
+ * （寫法同 blindspot.spec.ts 的 navTo）。
+ */
 const navTo = async (main: Page, label: string): Promise<void> => {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(400)
 }
 
 const clickByText = async (main: Page, text: string): Promise<void> => {
-  await main.evaluate((t) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(t))
-    btn?.click()
-  }, text)
+  await main.locator('button', { hasText: text }).first().click()
   await main.waitForTimeout(300)
 }
 
@@ -98,15 +98,18 @@ test('未存變更的確認（匯入覆蓋）用 App 內對話框，且 Esc 等�
 
     // 用「匯入覆蓋同一列」觸發 → 應該被對話框攔下來,而不是原生 confirm
     await importOverwrite(main, '# 匯入進來的內容')
-    const dialog = main.locator('[role="dialog"]')
+    // 注意:匯入預覽的 dialog 在確認後仍掛在 DOM(work commit 加了 role="dialog"),
+    // 裸的 [role="dialog"] 會 strict-mode 撞到兩個 —— 指名確認對話框本身。
+    const dialog = main.locator('[role="dialog"][aria-labelledby="confirm-title"]')
     await expect(dialog).toBeVisible({ timeout: 5_000 })
     await expect(dialog).toContainText('未儲存的修改')
 
     // 預設焦點在「取消」:破壞性操作不該讓 Enter 直接生效
-    const focused = await main.evaluate(() =>
-      (document.activeElement as HTMLElement | null)?.getAttribute('data-confirm')
-    )
-    expect(focused).toBe('cancel')
+    // ConfirmDialog 在下一個 animation frame 才把焦點放到「取消」(見 ConfirmDialog.tsx),
+    // 對話框可見與焦點到位之間隔一幀 —— 輪詢而不是單次讀取。
+    await expect
+      .poll(() => main.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('data-confirm') ?? null), { timeout: 2_000 })
+      .toBe('cancel')
 
     // Esc = 取消:對話框消失,而且內容還在(匯入沒有真的發生)
     await main.keyboard.press('Escape')
@@ -130,7 +133,9 @@ test('Tab 焦點鎖在對話框內，不會跑到背後的側欄', async () => {
   try {
     await makeDirty(main)
     await importOverwrite(main, '# 匯入進來的內容')
-    const dialog = main.locator('[role="dialog"]')
+    // 注意:匯入預覽的 dialog 在確認後仍掛在 DOM(work commit 加了 role="dialog"),
+    // 裸的 [role="dialog"] 會 strict-mode 撞到兩個 —— 指名確認對話框本身。
+    const dialog = main.locator('[role="dialog"][aria-labelledby="confirm-title"]')
     await expect(dialog).toBeVisible({ timeout: 5_000 })
 
     // 對話框裡的兩個按鈕來回循環:連按三次 Tab 應該還是在對話框內

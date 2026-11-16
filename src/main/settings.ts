@@ -3,6 +3,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSy
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
 import { snapPace } from '@shared/scrollPace'
+import { validateSettingsPatch } from '@shared/settingsPatch'
+export { validateSettingsPatch } from '@shared/settingsPatch'
+export { sanitizeSettingsPatch } from '@shared/settingsPatch'
 import { MAC_HOTKEY_DEFAULTS } from '@shared/platform'
 import { logMain } from './logging'
 
@@ -10,56 +13,6 @@ type Plain = Record<string, unknown>
 
 function isPlainObject(v: unknown): v is Plain {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
-
-/** 設定的四個頂層區塊。每一個都必須是物件,不會是 null/陣列/字串。 */
-const SETTINGS_SECTIONS = ['overlay', 'stt', 'hotkeys', 'personal'] as const
-
-/**
- * 型別上是「物件或 null」的巢狀欄位。null 在哪裡是合法語意,必須逐一列出 ——
- * 一律禁止的規則會誤傷「重設校準」與「清除凝視錨點」這兩條正常路徑。
- */
-const NESTED_OBJECT_FIELDS: Array<{ section: string; key: string; nullable: boolean }> = [
-  { section: 'overlay', key: 'gazeAnchor', nullable: true },
-  { section: 'stt', key: 'cloud', nullable: false },
-  { section: 'personal', key: 'profile', nullable: true }
-]
-
-/**
- * 檢查一份設定 patch 的**容器形狀**:回 null = 可以合併,回字串 = 拒絕理由。
- *
- * 為什麼需要它(真實缺陷,不是推論):`SettingsSet` 只擋了「頂層不是物件」的
- * patch,接著把整包交給 `deepMerge`;而 `deepMerge` 對「base 是物件、patch 是
- * null/陣列/字串」的處理是**原樣取代**。於是 `{ overlay: null }` 會讓
- * `state.settings.overlay` 變成 null,下一行(`overlay.paceCpm = snapPace(...)`)
- * 丟 TypeError —— IPC reject,而 `state.settings` 已經換成半毀的那一份。
- *
- * 修法的位置很關鍵:判斷必須在**任何賦值之前**,而且是**合併的同一張桌子**
- * (載入與寫入都走這一個函式)。寫在 renderer 或 handler 的頭幾行都不夠 ——
- * 下一個呼叫端還是繞得過去,而載入路徑(手改的 settings.json)根本不會經過 IPC。
- *
- * 只檢查容器、不檢查純量:純量錯型別(例如 `paceCpm: "abc"`)在讀取端都有
- * 夾限/回退(`clampPace`、`snapPace`),不會讓 main 的狀態變成無法解參考的值;
- * 容器錯型別則會讓整個子樹變成 null/陣列,後果是丟例外或靜默落盤損壞的設定。
- */
-export function validateSettingsPatch(patch: unknown): string | null {
-  if (!isPlainObject(patch)) return '設定必須是一個物件'
-  for (const section of SETTINGS_SECTIONS) {
-    const v = patch[section]
-    // undefined = 「這次不改這一區」,deepMerge 也是這樣讀的
-    if (v !== undefined && !isPlainObject(v)) return `設定「${section}」必須是一個物件`
-  }
-  for (const { section, key, nullable } of NESTED_OBJECT_FIELDS) {
-    const parent = patch[section]
-    if (!isPlainObject(parent)) continue
-    const v = parent[key]
-    if (v === undefined) continue
-    if (v === null && nullable) continue
-    if (!isPlainObject(v)) {
-      return `設定「${section}.${key}」必須是${nullable ? '物件或 null' : '一個物件'}`
-    }
-  }
-  return null
 }
 
 export type SettingsPatchResult =
@@ -143,6 +96,10 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   // value 吸附到最近格點),按一次「←」讀數還變大。在載入時修一次,
   // 之後寫入端(IPC/SettingsSet、校準、滑桿)都只會產生格點值。
   merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
+  // 新欄位與 snapPace 同一張桌子:settings.json 可能被手改,帶外值會讓
+  // 滑桿 thumb 與讀數各說各話(letterSpacing 負數甚至讓正文疊字不可讀)。
+  merged.overlay.letterSpacing = Math.max(0, Math.min(0.2, Number(merged.overlay.letterSpacing) || 0))
+  merged.overlay.timedScrollMin = Math.max(0, Math.min(30, Math.round(Number(merged.overlay.timedScrollMin) || 0)))
   return merged
 }
 
@@ -250,6 +207,8 @@ export function saveSettings(settings: AppSettings): void {
 
 /** 節流視窗:排程後 500ms 沒有新寫入就落盤;退出時由 flushSettingsSave 立刻沖刷。 */
 export const SETTINGS_SAVE_DELAY_MS = 500
+/** 寫入失敗後最多重試三次；連續調整滑桿仍由上面的 trailing debounce 合併。 */
+export const SETTINGS_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const
 
 export interface SettingsThrottle {
   /** 排程一次落盤(重設 timer,永遠以最新的一份為準) */
@@ -272,20 +231,42 @@ export interface SettingsThrottle {
  * 活下來」,那條路徑不能只靠 e2e 才驗得到(quitGuard 抽成 deps 工廠是同一個理由)。
  */
 export function createSettingsThrottle(
-  persist: (settings: AppSettings) => void,
+  persist: (settings: AppSettings) => boolean | void,
   delayMs: number = SETTINGS_SAVE_DELAY_MS
 ): SettingsThrottle {
   let timer: ReturnType<typeof setTimeout> | null = null
   let queued: AppSettings | null = null
+  let retriesUsed = 0
+  const attempt = (allowRetry: boolean): void => {
+    const snapshot = queued
+    if (snapshot === null) return
+    let saved = false
+    try {
+      saved = persist(snapshot) !== false
+    } catch {
+      // 計時器中的例外不能炸掉 main；保留 queued 供重試或退出時最後一次嘗試。
+    }
+    if (saved) {
+      if (queued === snapshot) queued = null
+      retriesUsed = 0
+      return
+    }
+    if (allowRetry && retriesUsed < SETTINGS_RETRY_DELAYS_MS.length) {
+      const waitMs = SETTINGS_RETRY_DELAYS_MS[retriesUsed++]
+      timer = setTimeout(() => {
+        timer = null
+        attempt(true)
+      }, waitMs)
+    }
+  }
   return {
     schedule(settings: AppSettings): void {
       queued = settings
+      retriesUsed = 0
       if (timer !== null) clearTimeout(timer)
       timer = setTimeout(() => {
         timer = null
-        const s = queued
-        queued = null
-        if (s !== null) persist(s)
+        attempt(true)
       }, delayMs)
     },
     flush(): void {
@@ -293,9 +274,7 @@ export function createSettingsThrottle(
         clearTimeout(timer)
         timer = null
       }
-      const s = queued
-      queued = null
-      if (s !== null) persist(s)
+      attempt(false)
     },
     pending(): boolean {
       return queued !== null
@@ -319,17 +298,19 @@ export function setPersistFailureNotifier(fn: ((message: string) => void) | null
   persistFailureNotifier = fn
 }
 
-function persistCaught(settings: AppSettings): void {
+function persistCaught(settings: AppSettings): boolean {
   try {
     saveSettings(settings)
     persistFailing = false
+    return true
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)
     logMain('WARN', `設定落盤失敗：${detail}`)
     if (!persistFailing) {
       persistFailing = true
-      persistFailureNotifier?.(`設定無法存檔（${detail}）。這次的變更在關閉 App 後會遺失 —— 請確認磁碟空間與資料夾權限。`)
+      persistFailureNotifier?.(`設定暫時無法存檔（${detail}），正在重試。若問題持續，關閉 App 後變更會遺失；請確認磁碟空間與資料夾權限。`)
     }
+    return false
   }
 }
 

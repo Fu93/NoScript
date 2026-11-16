@@ -112,25 +112,86 @@ export interface PptxResult {
   slidesWithNotes: number
 }
 
+const num = (n: string): number => parseInt(/(\d+)\.xml$/.exec(n)?.[1] ?? '0', 10)
+
+/** 把 .rels 的 Target(如 ../notesSlides/notesSlide2.xml)對 baseDir(如 ppt/slides)做詞法解析。 */
+function resolveRelsTarget(baseDir: string, target: string): string {
+  const parts: string[] = []
+  for (const seg of `${baseDir}/${target}`.split('/')) {
+    if (seg === '..') parts.pop()
+    else if (seg !== '.' && seg !== '') parts.push(seg)
+  }
+  return parts.join('/')
+}
+
+/** 從一份 .rels 內容收集 Id → 解析後的套件內路徑。 */
+function relsTargets(baseDir: string, xml: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const tag of xml.match(/<Relationship\b[^>]*>/g) ?? []) {
+    const id = /\bId="([^"]+)"/.exec(tag)?.[1]
+    const target = /\bTarget="([^"]+)"/.exec(tag)?.[1]
+    if (id && target) out.set(id, resolveRelsTarget(baseDir, target))
+  }
+  return out
+}
+
 export function pptxToText(data: Uint8Array): PptxResult {
-  const files = safeUnzip(data, (n) => /^ppt\/(slides\/slide|notesSlides\/notesSlide)\d+\.xml$/.test(n))
-  const num = (n: string): number => parseInt(/(\d+)\.xml$/.exec(n)?.[1] ?? '0', 10)
-  const slideNames = Object.keys(files)
-    .filter((n) => n.startsWith('ppt/slides/'))
-    .sort((a, b) => num(a) - num(b))
-  if (slideNames.length === 0) throw new ImportError('corrupt', '這不是有效的 .pptx（找不到任何投影片）。')
+  const files = safeUnzip(
+    data,
+    (n) =>
+      /^ppt\/(slides\/slide|notesSlides\/notesSlide)\d+\.xml$/.test(n) ||
+      // 展示順序與備忘稿配對的權威來源,見 orderedSlides 與 noteFor
+      n === 'ppt/presentation.xml' ||
+      n === 'ppt/_rels/presentation.xml.rels' ||
+      /^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(n)
+  )
+  const slideFiles = Object.keys(files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+  if (slideFiles.length === 0) throw new ImportError('corrupt', '這不是有效的 .pptx（找不到任何投影片）。')
+
+  /**
+   * 投影片的**展示順序**由 ppt/presentation.xml 的 <p:sldIdLst>(經 rels 解出檔名)決定;
+   * slideN 的 N 是**建立**序號 —— 在既有簡報中間插頁時,PowerPoint 取下一個空號當檔名,
+   * 卻插在前面的順位,按檔名排序會整份靜默錯序。解析失敗(缺檔/畸形)就退回檔名序,
+   * 行為同舊版;sldIdLst 沒涵蓋到的頁照檔名序接在後面,保證不漏頁。
+   */
+  const orderedSlides = (): string[] => {
+    const byNum = [...slideFiles].sort((a, b) => num(a) - num(b))
+    const pres = files['ppt/presentation.xml']
+    const rels = files['ppt/_rels/presentation.xml.rels']
+    if (!pres || !rels) return byNum
+    const targets = relsTargets('ppt', td.decode(rels))
+    const ordered: string[] = []
+    for (const tag of td.decode(pres).match(/<(?:[\w.]+:)?sldId\b[^>]*>/g) ?? []) {
+      const rid = /\br:id="([^"]+)"/.exec(tag)?.[1]
+      const name = rid ? targets.get(rid) : undefined
+      if (name && slideFiles.includes(name)) ordered.push(name)
+    }
+    for (const n of byNum) if (!ordered.includes(n)) ordered.push(n)
+    return ordered
+  }
+
   const paraLines = (xml: string, dropPlaceholders: boolean): string[] => {
     let x = xml.replace(/<a:fld\b[\s\S]*?<\/a:fld>/g, '') // 頁碼/日期欄位
     if (dropPlaceholders) x = x.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<p:ph\s+type="(?:sldNum|hdr|ftr|dt|sldImg)"[\s\S]*?<\/p:sp>/g, '')
     const ps = x.match(/<a:p[ >][\s\S]*?<\/a:p>/g) ?? []
     return ps.map((p) => paragraphText(p, 't', 'a').replace(/\n/g, ' ').trim()).filter(Boolean)
   }
+  /** 備忘稿由每張 slide 自己的 rels 指向(權威);關係檔缺席/畸形時退回檔名配對(舊行為)。 */
+  const noteFor = (name: string): Uint8Array | undefined => {
+    const relsFile = files[`ppt/slides/_rels/${name.slice('ppt/slides/'.length)}.rels`]
+    if (relsFile) {
+      for (const resolved of relsTargets('ppt/slides', td.decode(relsFile)).values()) {
+        if (/^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(resolved) && files[resolved]) return files[resolved]
+      }
+    }
+    return files[`ppt/notesSlides/notesSlide${num(name)}.xml`]
+  }
+  const slideNames = orderedSlides()
   const blocks: string[] = []
   let withNotes = 0
   slideNames.forEach((name, idx) => {
-    const n = num(name)
     const slide = paraLines(td.decode(files[name]), false)
-    const noteFile = files[`ppt/notesSlides/notesSlide${n}.xml`]
+    const noteFile = noteFor(name)
     const notes = noteFile ? paraLines(td.decode(noteFile), true) : []
     const title = slide[0] ?? `投影片 ${idx + 1}`
     const body = notes.length > 0 ? notes : slide.slice(1)

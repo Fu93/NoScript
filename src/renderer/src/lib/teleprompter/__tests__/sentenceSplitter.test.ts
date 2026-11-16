@@ -23,6 +23,19 @@ describe('splitIntoSentences — 基本斷句', () => {
     expect(splitIntoSentences('Hello world. This is fun! Is it?')).toEqual(['Hello world.', 'This is fun!', 'Is it?'])
   })
 
+  it('半形 ! ? 後接 emoji 或全形開引號也斷句(舊條件只認漢字)', () => {
+    expect(splitIntoSentences('太好了!🎉我們開始。真的嗎?「引句」內容。')).toEqual([
+      '太好了!',
+      '🎉我們開始。',
+      '真的嗎?',
+      '「引句」內容。'
+    ])
+  })
+
+  it('半形 ! ? 黏著小寫英數/等號的形狀不誤切(數學 3!5、程式 a!=b)', () => {
+    expect(splitIntoSentences('if (a!=b) return')).toEqual(['if (a!=b) return'])
+  })
+
   it('保留內嵌數字與小數點不誤切', () => {
     const out = splitIntoSentences('Pi is 3.14 ok. Next here.')
     expect(out.length).toBe(2)

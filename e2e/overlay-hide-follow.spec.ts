@@ -52,12 +52,23 @@ test('浮層隱藏時自動停止語音跟讀，並在重新顯示時說明', as
       ([title, content]) => window.api.overlayShow({ title, content }),
       [TITLE, CONTENT] as const
     )
-    await overlay.waitForTimeout(1_500)
-
-    // 預設形態可能是上次留下的藥丸/貼鏡(設定會跨啟動保留)→ 先明確展開
+    // 預設形態可能是上次留下的藥丸/貼鏡(設定會跨啟動保留)→ 先明確展開。
+    // 原本死等 1_500ms 後用 count()===0 判斷形態(count() 不等待,內容未渲染會誤判):
+    // 改成輪詢等「跟讀鈕(已展開)或展開鈕(藥丸形態)」其一出現再判斷(5s)。
+    await expect
+      .poll(
+        async () =>
+          (await overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]').count()) +
+          (await overlay.locator('[title="展開完整面板"]').count()),
+        { timeout: 5_000 }
+      )
+      .toBeGreaterThan(0)
     if ((await overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]').count()) === 0) {
       await overlay.locator('[title="展開完整面板"]').click()
-      await overlay.waitForTimeout(1_400)
+      // 原本死等 1_400ms 不驗收 → 改輪詢等視窗回到展開面板尺寸 720x260(5s)
+      await expect
+        .poll(() => overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`), { timeout: 5_000 })
+        .toBe('720x260')
     }
 
     // 在浮層裡記錄 main 廣播過來的可見性事件

@@ -31,6 +31,8 @@ const m = vi.hoisted(() => ({
   sent: [] as Array<{ channel: string; payload: unknown }>,
   ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   fakeWin: {
+    // broadcastSettings 會查 isDestroyed(防「已銷毀視窗」競態,見 state.ts)
+    isDestroyed: (): boolean => false,
     webContents: {
       send: (channel: string, payload: unknown): void => {
         m.sent.push({ channel, payload })
@@ -92,7 +94,12 @@ describe('SettingsSet:壞掉的子區塊必須在賦值之前被拒絕', () => {
     ['overlay 被換成字串', { overlay: 'compact' }],
     ['stt.cloud 被換成 null', { stt: { cloud: null } }],
     ['personal.profile 被換成字串', { personal: { profile: 'oops' } }],
-    ['overlay.gazeAnchor 被換成字串', { overlay: { gazeAnchor: 'x' } }]
+    ['overlay.gazeAnchor 被換成字串', { overlay: { gazeAnchor: 'x' } }],
+    ['overlay.paceCpm 被換成非數字', { overlay: { paceCpm: '很快' } }],
+    ['overlay.x 被換成非數字', { overlay: { x: '左邊' } }],
+    ['personal.profile 裡有非數字樣本', { personal: { profile: { rateSamples: [{ chars: '多', secs: 5 }] } } }],
+    ['personal.profile 缺少必要數值', { personal: { profile: { ipdMm: 63 } } }],
+    ['overlay.gazeAnchor 缺少座標', { overlay: { gazeAnchor: { cameraLabel: 'cam' } } }],
   ]
 
   for (const [label, patch] of malformed) {
@@ -110,6 +117,24 @@ describe('SettingsSet:壞掉的子區塊必須在賦值之前被拒絕', () => {
       expect(m.sent, '沒有任何變更就不該 broadcast(renderer 會以為寫成功了)').toHaveLength(0)
     })
   }
+
+  // ── prototype pollution(2026-11-08 行為變更:sanitize 剝除惡意鍵後放行剩餘部分)──
+  // 舊行為:整包退回(狀態參照不變)。新行為:sanitizeSettingsPatch 剝除 __proto__
+  // 等不在 model 裡的鍵,剩餘合法鍵照常走 mergeSettingsPatch — 對 __proto__ 專攻
+  // 而言剝掉之後是空 patch,所以內容不變、但參照會換(deepMerge 的 spread)。
+  it('原型污染鍵被 sanitize 剝除:fontSize 不會被改到 99', () => {
+    const before = JSON.stringify(state.settings)
+    expect(() => callSettingsSet(JSON.parse('{"overlay":{"__proto__":{"fontSize":99}}}'))).not.toThrow()
+    // 惡意值沒有進來
+    expect(state.settings.overlay.fontSize).not.toBe(99)
+    // 內容實質不變(剝掉後是空 patch)
+    expect(JSON.stringify(state.settings)).toBe(before)
+  })
+
+  it('頂層原型鍵被 sanitize 剝除:overlay 不會被換成 null', () => {
+    expect(() => callSettingsSet(JSON.parse('{"__proto__":{"overlay":null}}'))).not.toThrow()
+    expect(state.settings.overlay).not.toBeNull()
+  })
 
   it('拒絕之後仍然可用:下一個合法的 patch 照常套用並廣播', () => {
     callSettingsSet({ overlay: null })
@@ -166,6 +191,14 @@ describe('validateSettingsPatch:載入與寫入共用同一個形狀判斷', () 
     expect(validateSettingsPatch({ overlay: null })).toContain('overlay')
     expect(validateSettingsPatch({ stt: { cloud: null } })).toContain('cloud')
     expect(validateSettingsPatch({ personal: { profile: [] } })).toContain('profile')
+  })
+
+  it('拒絕循環參照，但允許可序列化的共用物件', () => {
+    const shared = { note: '可寫入 JSON' }
+    expect(validateSettingsPatch({ first: shared, second: shared })).toBeNull()
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    expect(validateSettingsPatch({ extra: circular })).toContain('循環參照')
   })
 
   /**

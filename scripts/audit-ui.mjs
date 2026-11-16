@@ -200,8 +200,11 @@ main()
   // 必須把問題數帶到 exit code。在這之前這裡是無條件 process.exit(0) ——
   // 意思是 `npm run audit` 抓到 50 筆問題在 CI 裡一樣是綠的。
   // 稽核的存在理由就是「紅燈要擋住人」,exit 0 等於那個理由不存在。
-  .then((problems) => process.exit(problems.length ? 1 : 0))
+  // 用 exitCode 而非 process.exit:問題清單剛印完、正接在管線後面,exit 會截斷緩衝。
+  .then((problems) => {
+    process.exitCode = problems.length ? 1 : 0
+  })
   .catch((e) => {
     console.error('ABORT:', e.stack || e.message)
-    process.exit(1)
+    process.exitCode = 1
   })

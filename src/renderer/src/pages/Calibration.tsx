@@ -77,7 +77,7 @@ import { PACE_STEP_CPM, scrollLayout, snapPace, speedFromPace } from '@shared/sc
  */
 const DEFAULT_CHARS_PER_MIN = PHRASE_BASELINE_CHARS_PER_MIN
 
-import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
+import { WhisperClient, WHISPER_MODELS, type WhisperModelKey } from '../lib/audio/whisperClient'
 import { createModelProgressTracker } from '../lib/audio/modelProgress'
 import { toast } from '../lib/toast'
 import { reportError, reportEvent } from '../lib/reportError'
@@ -109,7 +109,9 @@ function clearTimerRef(ref: { current: ReturnType<typeof setTimeout> | null }): 
 type Step = 0 | 1 | 2
 
 export default function Calibration({ onDone }: { onDone: () => void }): JSX.Element {
-  const { settings, update } = useSettings()
+  // 欄位選擇器(理由同其他頁):校準頁的 rAF 偵測迴圈與 store 廣播不該互相放大。
+  const settings = useSettings((s) => s.settings)
+  const update = useSettings((s) => s.update)
   const [step, setStep] = useState<Step>(0)
 
   /**
@@ -120,13 +122,21 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
    * 上一輪的腳本用文字 regex 找不到就靜默 no-op,於是 step1/step2 兩張截圖
    * 與原始頁面 sha256 完全相同,而報告看起來「全清」。
    */
-  useEffect(() =>
-    registerAuditControl('calibration.step', (arg) => {
+  useEffect(() => {
+    const u1 = registerAuditControl('calibration.step', (arg) => {
       const v = Number(arg)
       if (v !== 0 && v !== 1 && v !== 2) return false
       setStep(v as Step)
       return true
-    }), [])
+    })
+    const u2 = registerAuditControl('calibration.finalPhase', (arg) => {
+      const v = Number(arg)
+      if (v !== 0 && v !== 1 && v !== 2) return false
+      setFinalPhase(v)
+      return true
+    })
+    return () => { u1(); u2() }
+  }, [])
 
   /**
    * 稽核用:強制進入 step 0 / step 1 裡「會改變版面」的狀態。
@@ -1050,6 +1060,9 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
       return
     }
     reportEvent('calibration_succeeded', { message: '校準完成，已套用個人化設定', fields: { step: 'apply' } })
+    // 完成後回**總覽**(原先是設定頁頁首 —— 旅程終點是死路,剛配好的字級與
+    // 「下一步去試」之間沒有任何線),並用帶數值的 toast 把價值時刻說出來。
+    toast.success(`已套用個人化設定：字級 ${baseFontSize}px、語速 ${appliedPace} 字/分 —— 到「提詞講稿」開始試跑一次提詞。`)
     onDone()
   }
 
@@ -1117,7 +1130,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     <div className="mx-auto max-w-2xl px-8 py-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
       <p className="mb-6 text-xs text-ink-400">
-        兩個小測驗量出你的眼距與語速，自動產出最適合你的提詞字級與滾動速度。
+        幾個小測驗量出你的眼距、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度；每一步都可以跳過或改手動。
       </p>
 
       <StepBar labels={steps} current={stepIndex} />
@@ -1393,7 +1406,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 type="button"
                 disabled={recording || transcribing}
                 aria-pressed={passageLang === l}
-                className={cn('rounded-md border px-2 py-0.5', passageLang === l ? 'border-ink-100 text-ink-100' : 'border-rule text-ink-400')}
+                className={cn('rounded-md border px-2 py-1 min-h-[28px]', passageLang === l ? 'border-ink-100 text-ink-100' : 'border-rule text-ink-400')}
                 onClick={() => {
                   passageLangTouched.current = true
                   setPassageLang(l)
@@ -1421,8 +1434,22 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           )}
           {modelProgress != null && (
             <div>
-              <div className="mb-1.5 flex items-center gap-2 text-xs text-ink-300">
-                <Download size={12} /> 下載語音模型 {modelProgress.toFixed(0)}%（只需一次）
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-ink-300">
+                <span className="flex items-center gap-2">
+                  <Download size={12} /> 下載語音模型 {modelProgress.toFixed(0)}%（只需一次）
+                </span>
+                {/* 取消 = 停在這一步、下次從頭下載(模型下載沒有續傳,如實標注);
+                    不共用「跳過語速量測」—— 那顆的語意是「這一步整個不要了」。 */}
+                <button
+                  className="btn-outline shrink-0 px-2 py-1 text-[11px] min-h-[28px]"
+                  onClick={() => {
+                    cancelReading()
+                    setModelProgress(null)
+                    toast.info('已取消下載。需要時再按「開始朗讀」—— 下次會從頭下載。')
+                  }}
+                >
+                  取消下載
+                </button>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-ink-800">
                 <div className="h-full bg-ink-100 transition-[width]" style={{ width: `${modelProgress}%` }} />
@@ -1503,6 +1530,14 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             </div>
           )}
 
+          {/* F6:145MB 的一次性下載是這一步最大的意外 —— 按下去之前就說清楚
+              大小、一次性、之後離線,與「沒有網路」的退出條(跳過 + 設定可換 tiny)。 */}
+          {!recording && rateResult == null && (
+            <p className="text-[11px] leading-relaxed text-ink-400">
+              首次朗讀前會先下載語音模型（約 {Math.round(WHISPER_MODELS[modelKey].bytes / 1024 / 1024)}MB，只需一次，之後完全離線）；
+              沒有網路或不想等，可以「跳過語速量測」，之後可在設定改用更小的模型。
+            </p>
+          )}
           <div className="flex gap-2">
             {!recording ? (
               <button className="btn-primary flex-1" onClick={startReading} disabled={transcribing}>

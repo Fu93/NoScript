@@ -26,6 +26,18 @@ export interface OverlaySettings {
   pillScale: number
   fontSize: number
   lineHeight: number
+  /**
+   * 字間距(em,0–0.2;0 = 不加)。中文提詞常見的疏排需求 —— 行高管「行與行」,
+   * 這個管「字與字」。只作用在正文(.tp-text),不影響工具列與徽章。
+   * CSS letter-spacing 會改變 scrollHeight,引擎的 ResizeObserver 會自動重量測。
+   */
+  letterSpacing: number
+  /**
+   * 定時捲動的目標時長(分鐘,0 = 關閉):給了就以「可捲動距離 ÷ 時長」反推
+   * 速度,蓋過語速推導 —— 「十分鐘報告就是十分鐘」。中途改稿會自然重算
+   * (速度每 tick 讀一次)。未量測(藥丸/貼鏡)時退回一般速度。
+   */
+  timedScrollMin: number
   /** 閱讀線(焦點線):只在「連續捲動」顯示;逐句/逐詞/要點本身就把焦點放在畫面中央,不需要。 */
   guideLine: boolean
   /** 閱讀線位置,佔浮層文字區高度的比例(0.15–0.6;業界建議在上三分之一) */
@@ -180,6 +192,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     pillScale: 1,
     fontSize: 30,
     lineHeight: 1.7,
+    letterSpacing: 0,
+    timedScrollMin: 0,
     guideLine: false,
     guideLinePos: 0.33,
     guideLineWidth: 2,

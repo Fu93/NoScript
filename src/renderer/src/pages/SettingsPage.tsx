@@ -41,7 +41,9 @@ import { currentCounts } from '../lib/backup'
 import { localWipeContextMessage, wipeRendererLocalData } from '../lib/wipeLocalData'
 import { DENSITY_MODE_LABEL, suggestDisplayMode } from '../lib/densityAdvice'
 import { SETTINGS_SECTIONS } from '../lib/settingsSections'
-import { replayTour } from '../lib/tour'
+import { replayTour, TOUR_KEY } from '../lib/tour'
+import { REC_COUNTDOWN_OFF_KEY } from '../lib/oneTimeHints'
+import { OVERLAY_HINT_OFF_KEY } from '../lib/overlayHint'
 import { captureProtectionNote, displayAccelerator, shareTestNote } from '@shared/platform'
 import { rendererPlatform } from '../lib/rendererPlatform'
 import { MAC_CAPTURE_BETA_LABEL, MAC_CAPTURE_BETA_WARNING, describeMacCapture, type MacCaptureStatus } from '@shared/macCapture'
@@ -352,7 +354,10 @@ export default function SettingsPage({
    */
   focusSection?: { id: string; at: number } | null
 }): JSX.Element {
-  const { settings, update } = useSettings()
+  // 欄位選擇器:兩百多個控制項的長頁,store 任何欄位(含 overlayVisible)變化
+  // 都會重渲染整頁。update 是 store 上的穩定函式參照,分開訂閱。
+  const settings = useSettings((s) => s.settings)
+  const update = useSettings((s) => s.update)
   // 更新待安裝的橫幅已經搬到 App 層(見 App.tsx 的 UpdateBanner 與 lib/update.ts):
   // 它原本只長在這裡,而使用者幾乎不會為了「看看有沒有更新」進設定頁 ——
   // 提示長在他不會去的地方,與靜默安裝是同一件事。
@@ -434,9 +439,13 @@ export default function SettingsPage({
    * 區塊像素數最多一個;真的一個都沒有時(例如高速捲動的畫面中間)**不歸零** ——
    * 指示器閃一下再回來比短暫停在上一區更難看,而它只是方向感,不是狀態。
    */
+  // 只在「settings 從無到有」時建立一次:樂觀合併讓每次 patch 都換新根物件,
+  // 把 settings 物件放進依賴的話,拖任何一顆滑桿都會拆掉重建 observer +
+  // 全頁 getBoundingClientRect 掃描,而這裡只需要「區塊已經渲染出來」這個事實。
+  const sectionsReady = settings != null
   useEffect(() => {
     // 區塊要等 settings 載入之後才在畫面上(在那之前整頁是「載入中…」)
-    if (!settings) return
+    if (!sectionsReady) return
     const els = SETTINGS_SECTIONS.map((s) => document.getElementById(s.id)).filter(
       (e): e is HTMLElement => e !== null
     )
@@ -478,7 +487,7 @@ export default function SettingsPage({
     )
     els.forEach((e) => io.observe(e))
     return () => io.disconnect()
-  }, [settings])
+  }, [sectionsReady])
 
   /**
    * 從別頁指定的「帶我去這一區」(見 props 的 focusSection)。
@@ -596,8 +605,9 @@ export default function SettingsPage({
    *   一句看得出來、也驗得出來的話 —— 而不是「依賴兩個欄位、內文卻讀整個物件」。
    */
   const sttKeyFallback = settings?.stt.cloud.apiKey
-  /** 設定還沒回來之前不讀金鑰(與原本的 if (!settings) return 同一個條件)。 */
-  const settingsLoaded = settings !== undefined
+  /** 設定還沒回來之前不讀金鑰。store 初始是 `null` 不是 `undefined`
+   *  (見 lib/store.ts),寫 `!== undefined` 會讓守衛永遠為真 —— 那是死碼。 */
+  const settingsLoaded = settings != null
 
   useEffect(() => {
     if (!settingsLoaded) return
@@ -1243,18 +1253,42 @@ export default function SettingsPage({
           hint="只在「逐句短語」「逐詞高亮」與貼鏡模式有效（1× ＝ 你的個人語速，未校準時以 120 WPM 為基準）。連續捲動是固定節奏、重點要點是手動翻頁。"
           onChange={(v) => patchO({ rate: Math.round(v * 10) / 10 })}
         />
-        <Slider label="行距" value={o.lineHeight} min={1.1} max={2.4} step={0.1} onChange={(v) => patchPreview({ lineHeight: v })} />
         <Slider label="不透明度" value={o.opacity} min={0.15} max={1} step={0.01} onChange={(v) => patchPreview({ opacity: v })} />
         {/* 版面:行距 / 欄寬 / 閱讀線 / 播放倒數(顯示模式的周邊,依 docs/research/display-modes-benchmark.md) */}
         <div data-settings="display-layout" className="space-y-3">
           <Slider
             label="行距"
             value={o.lineHeight}
-            min={1.2}
+            min={1.1}
             max={2.4}
             step={0.1}
             format={(v) => v.toFixed(1)}
-            onChange={(v) => patchO({ lineHeight: Math.round(v * 10) / 10 })}
+            // 走 patchPreview(字級/不透明度同一待遇):行距是即時看得到的視覺屬性,
+            // 預覽要跟著動。這是原本區塊外的舊「行距」滑桿(不吸附、無 format)合併
+            // 進來的結果 —— 同名兩顆會讓螢幕閱讀器與使用者各調到不同的那一顆。
+            // min 保留 1.1(不用 display-layout 的 1.2):既有使用者可能存過 1.1,
+            // 設定驗證不夾範圍,min 1.2 會讓 thumb 視覺位置與實際值各說各話。
+            onChange={(v) => patchPreview({ lineHeight: Math.round(v * 10) / 10 })}
+          />
+          <Slider
+            label="字間距"
+            value={o.letterSpacing}
+            min={0}
+            max={0.2}
+            step={0.01}
+            format={(v) => (v <= 0 ? '預設' : `${v.toFixed(2)} em`)}
+            hint="字與字之間的距離（疏排）。中文提詞常用 0.05–0.1；行距管「行與行」，這個管「字與字」。改變時浮層會自動重新量測版面。"
+            onChange={(v) => patchPreview({ letterSpacing: Math.round(v * 100) / 100 })}
+          />
+          <Slider
+            label="定時捲動（目標時長）"
+            value={o.timedScrollMin}
+            min={0}
+            max={30}
+            step={1}
+            format={(v) => (v <= 0 ? '關閉' : `${Math.round(v)} 分鐘`)}
+            hint="給了目標時長，連續捲動的速度就以「可捲動距離 ÷ 時長」反推（蓋過字/分與語速倍率）；十分鐘報告就是十分鐘。中途改稿會自動重算。0 = 關閉。"
+            onChange={(v) => patchO({ timedScrollMin: Math.round(v) })}
           />
           <Slider
             label="欄寬（每行最多幾個字）"
@@ -1290,7 +1324,7 @@ export default function SettingsPage({
           </div>
         </div>
         <Switch label="鏡像模式" hint="透過反射罩拍攝時使用（左右翻轉）" checked={o.mirror} onChange={(v) => patchO({ mirror: v })} />
-        <Switch label="螢幕擷取隱形" hint="開啟後，多數視訊軟體的分享畫面與錄影看不到浮層（各軟體差異見下方說明）" checked={o.captureProtected} onChange={(v) => window.api.overlaySetCaptureProtection(v)} />
+        <Switch label="螢幕擷取隱形" hint="開啟後，多數視訊軟體的分享畫面與錄影看不到浮層（各軟體差異見下方說明）" checked={o.captureProtected} onChange={(v) => void window.api.overlaySetCaptureProtection(v).catch((e) => toast.error(`擷取隱形設定失敗：${describeError(e)}`))} />
         <p data-capture-note={captureProtectionNote(rendererPlatform()).level} className="text-xs opacity-70">
           {captureProtectionNote(rendererPlatform()).text}
         </p>
@@ -1378,9 +1412,18 @@ export default function SettingsPage({
                 <span className="text-[11px] text-ink-400">縮圖只在記憶體裡，不寫入磁碟、不上傳；關閉即丟棄。</span>
                 <button className="btn-outline text-xs" onClick={() => setSimShots(null)}>關閉並刪除</button>
               </div>
-              <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
-                {shareTestNote(rendererPlatform()).pass}
-              </div>
+              {/* 結論跟著保護狀態走:保護關閉(或不支援的平台)時,縮圖裡看得到浮層
+                  是**預期行為**,不能再給無條件的綠色「沒有看到」—— 信任功能在失敗
+                  情境說謊一次,全部信任作廢。 */}
+              {o.captureProtected && rendererPlatform() === 'win32' ? (
+                <div className="bg-ok-100 px-3 py-1.5 text-[11px] text-ok-600">
+                  {shareTestNote(rendererPlatform()).pass}
+                </div>
+              ) : (
+                <div className="bg-bad-100 px-3 py-1.5 text-[11px] text-bad-600">
+                  {shareTestNote(rendererPlatform()).fail}
+                </div>
+              )}
               {simShots.length > 1 && (
                 <div className="px-3 py-1.5 text-[11px] text-ink-400">
                   已拍下全部 {simShots.length} 個螢幕，浮層所在的螢幕排第一；請逐張確認浮層沒有出現。
@@ -1395,7 +1438,7 @@ export default function SettingsPage({
           label="滑鼠穿透"
           hint={clickThroughSwitchHint(clickThroughKeys)}
           checked={o.clickThrough}
-          onChange={(v) => window.api.overlaySetClickThrough(v)}
+          onChange={(v) => void window.api.overlaySetClickThrough(v).catch((e) => toast.error(`穿透設定失敗：${describeError(e)}`))}
         />
         {noEscapeHotkey && (
           // 一句「開關按了會跳回來」的說明還不夠:這裡必須說出**下一步**。
@@ -1723,6 +1766,25 @@ export default function SettingsPage({
             }}
           >
             重播新手引導
+          </button>
+          <button
+            className="btn-outline text-xs"
+            title="把「這次之後不再顯示」類的勾選全部還原：錄影前倒數、浮層入口提示（新手引導用右邊的「重播新手引導」）"
+            onClick={() => {
+              // 三個一次性提示的 localStorage 鍵(出處:oneTimeHints.ts、overlayHint.ts、tour.ts)。
+              // 之十八 B 曾做過這顆按鈕,後來的整理把它弄丟了 — 勾選「不再顯示」
+              // 從此沒有回頭路,與產品其他地方消滅單向門的原則矛盾。
+              try {
+                localStorage.removeItem(REC_COUNTDOWN_OFF_KEY)
+                localStorage.removeItem(OVERLAY_HINT_OFF_KEY)
+                localStorage.removeItem(TOUR_KEY)
+              } catch {
+                /* localStorage 不可用時,「不再顯示」本來就存不進去,沒有東西可重設 */
+              }
+              toast.info('已重設：錄影前倒數與浮層入口提示會在下一次出現。')
+            }}
+          >
+            重設一次性提示
           </button>
           <button className="btn-outline text-xs" onClick={() => void window.api.openLogDir()}>
             開啟記錄資料夾

@@ -25,30 +25,28 @@ async function launchApp(): Promise<{ app: Awaited<ReturnType<typeof launchMain>
   return { app, main }
 }
 
-function navTo(main: Page, label: string): void {
-  void main.evaluate((l) => {
-    const nav = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    nav?.click()
-  }, label)
+/**
+ * 側欄切頁。原本是 `void main.evaluate` + `nav?.click()`：不 await、按鈕還沒
+ * 渲染時靜默 no-op，雙重問題 —— 點擊可能整個沒發生，後面的步驟全在錯的頁面上。
+ * 用真的 locator 會自動等元素出現、可點，失敗時直接指著「按不到這顆按鈕」。
+ */
+async function navTo(main: Page, label: string): Promise<void> {
+  await main.locator('button', { hasText: label }).first().click()
 }
 
 test('藥丸折射 + 輪廓光截圖', async () => {
   const { app, main } = await launchApp()
   test.setTimeout(60_000)
   try {
-    navTo(main, '提詞講稿')
+    await navTo(main, '提詞講稿')
     await main.waitForTimeout(500)
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('新講稿'))
-      btn?.click()
-    })
+    // locator 自動等待:evaluate + `btn?.click()` 在按鈕未渲染時是靜默 no-op
+    await main.locator('button', { hasText: '新講稿' }).first().click()
     await main.waitForTimeout(300)
     await main.locator('textarea').fill('大家好,今天想跟大家分享三個重點。第一是我們的進度,第二是遇到的挑戰,第三是接下來的計畫。')
     await main.waitForTimeout(200)
-    await main.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('開始提詞'))
-      btn?.click()
-    })
+    // locator 自動等待:evaluate + `btn?.click()` 在按鈕未渲染時是靜默 no-op
+    await main.locator('button', { hasText: '開始提詞' }).first().click()
     await main.waitForTimeout(2000)
 
     const overlay = app.windows().find((w) => w !== main)

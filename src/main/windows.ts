@@ -4,12 +4,13 @@ import { pathToFileURL } from 'url'
 import { IPC } from '@shared/types'
 import { isAppUrl, type AppUrlContext } from './appUrl'
 import { EXPANDED_MIN, overlayShapeDesignSize, overlayShapeMin, overlayShapeOf } from '@shared/overlayShapes'
-import { saveSettings, saveSettingsThrottled } from './settings'
+import { saveSettingsThrottled } from './settings'
 import { pickTestDisplay, placeOnDisplay } from './testDisplay'
 import { logMain } from './logging'
 import { trayIconPath } from './tray'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
+import { finalizeInterruptedVideoRecording } from './videoRecording'
 
 const isDev = !app.isPackaged
 
@@ -94,7 +95,21 @@ function watchRendererHealth(win: BrowserWindow, label: string): void {
     // 浮層掛掉時主視窗還活著,重載是無感的;主視窗掛掉時使用者只會看到一片空白,
     // 而 state.closeBlocker 還留在記憶體裡 —— 重新載入後的錯誤邊界讀得到它,
     // 於是復原畫面能說出「你剛剛正在錄音」而不是一句通用話。
-    win.reload()
+    if (label !== 'main' || state.mainWindow !== win) {
+      win.reload()
+      return
+    }
+    // 錄影 stream 在 main 裡，renderer 死掉後不會再送 finish。先關檔再重載，
+    // 否則新頁面首次查詢 orphan 時會錯過這一段，使用者當次工作階段看不到救援入口。
+    void finalizeInterruptedVideoRecording()
+      .catch((err: unknown) => {
+        logMain('ERROR', `renderer 中斷後錄影關檔失敗：${err instanceof Error ? err.message : String(err)}`)
+      })
+      .finally(() => {
+        if (state.mainWindow !== win) return
+        state.isRecording = false
+        if (!win.isDestroyed()) win.reload()
+      })
   })
 }
 
@@ -424,7 +439,11 @@ function moveOverlayToDisplay(win: BrowserWindow, display: Electron.Display): vo
   const [x, y] = win.getPosition()
   state.settings.overlay.x = x
   state.settings.overlay.y = y
-  saveSettings(state.settings)
+  // 節流而非同步落盤:本函式掛在 display-removed / 熱鍵 / setOverlayVisible 上,
+  // 磁碟滿時同步 writeSettingsFileAtomic 會 throw 成 uncaughtException = 對話框 + 整個
+  // app 退出(與下方 'moved' handler 同一個教訓);節流版有 persistCaught 兜底。退出時
+  // will-quit 的 flushSettingsSave 仍會把最後一筆沖出去。
+  saveSettingsThrottled(state.settings)
 }
 
 /**
@@ -593,7 +612,8 @@ export function createOverlayWindow(): void {
 export function releaseClickThrough(): void {
   if (!state.settings.overlay.clickThrough) return
   state.settings.overlay.clickThrough = false
-  saveSettings(state.settings)
+  // 節流而非同步落盤,理由同 moveOverlayToDisplay(熱鍵/系統匣路徑,磁碟滿不能變成退出)。
+  saveSettingsThrottled(state.settings)
   applyOverlayWindowSettings()
   broadcastSettings()
 }
@@ -637,7 +657,11 @@ export function notifySystemResumed(): void {
 }
 
 export function notifyOverlayVisibility(visible: boolean): void {
-  state.mainWindow?.webContents.send(IPC.OverlayVisibilityChanged, visible)
+  // 兩邊都要查 isDestroyed:hide/show 事件與主視窗銷毀交錯時(關主視窗的同時
+  // 熱鍵藏浮層),對已銷毀 webContents.send 會丟例外並沿事件 handler 直上退出。
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send(IPC.OverlayVisibilityChanged, visible)
+  }
   if (state.overlayWindow && !state.overlayWindow.isDestroyed()) {
     state.overlayWindow.webContents.send(IPC.OverlayVisibilityChanged, visible)
   }

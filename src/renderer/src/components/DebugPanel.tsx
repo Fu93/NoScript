@@ -594,7 +594,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
                   active={o?.captureProtected}
                   onClick={() => {
                     // 浮層截圖/像素量測的前提:開了防擷取只會拍到背景(稽核腳本也踩過)
-                    void window.api.overlaySetCaptureProtection(!(o?.captureProtected ?? true))
+                    void window.api.overlaySetCaptureProtection(!(o?.captureProtected ?? true)).catch((e) => console.error('debug: captureProtection:', e))
                     debugLog('debug', `captureProtected → ${!(o?.captureProtected ?? true)}`)
                   }}
                 >
@@ -602,7 +602,7 @@ function DebugPanel({ app }: { app: AppInfo | null }): JSX.Element | null {
                 </Btn>
                 <Btn
                   active={o?.clickThrough}
-                  onClick={() => void window.api.overlaySetClickThrough(!(o?.clickThrough ?? false))}
+                  onClick={() => void window.api.overlaySetClickThrough(!(o?.clickThrough ?? false)).catch((e) => console.error('debug: clickThrough:', e))}
                 >
                   滑鼠穿透
                 </Btn>

@@ -25,7 +25,8 @@ export function stripSubtitles(raw: string): string {
     if (TIME_LINE.test(lines[i + 1] ?? '') && !TIME_LINE.test(line)) continue
     const cleaned = t
       .replace(/<[^>]+>/g, '') // <i> <b> <c.x> <00:00:01.000>
-      .replace(/\{\\an?\d+\}/g, '') // ASS 殘留 {\an8}
+      .replace(/\{\\[^{}]*\}/g, '') // ASS/SSA 覆寫區塊:{\an8}、{\i1}、{\pos(192,10)}、{\fad(200,200)} ——
+      // 只剝 {\anN} 的話,其餘覆寫標籤會以字面進提詞機,逐句/重點的切段也被雜訊干擾
       .replace(/&nbsp;/g, ' ')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')

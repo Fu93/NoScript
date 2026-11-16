@@ -42,11 +42,13 @@ async function launch(): Promise<{ app: ElectronApplication; main: Page }> {
   return { app, main }
 }
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：側欄還沒渲染時那是**靜默 no-op**，
+ * 測試會接著在錯的頁面上量備份斷言。用真的 locator 自動等元素出現、可點，
+ * 失敗時直接指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 const navTo = async (main: Page, label: string): Promise<void> => {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('aside button')).find((b) => b.textContent?.includes(l)) as HTMLElement | undefined
-    btn?.click()
-  }, label)
+  await main.locator('aside button', { hasText: label }).first().click()
   await main.waitForTimeout(500)
 }
 
@@ -154,6 +156,7 @@ test.describe('資料備份', () => {
     try {
       await navTo(main, '設定')
       await seedScripts(main, ['原本的講稿 1', '原本的講稿 2'])
+      await main.evaluate(() => window.api.setSettings({ overlay: { fontSize: 35 } }))
       const { text } = await buildBackupText(main, false)
       const outPath = join(workDir, 'roundtrip.json')
       writeFileSync(outPath, text, 'utf-8')
@@ -161,6 +164,7 @@ test.describe('資料備份', () => {
       // 破壞現況:清空後放一份「不在備份裡」的講稿
       await clearScripts(main)
       await seedScripts(main, ['還原之後不該留下來的'])
+      await main.evaluate(() => window.api.setSettings({ overlay: { fontSize: 26 }, stt: { cloud: { apiKey: '本機金鑰' } } }))
       expect(await listScriptTitles(main)).toEqual(['還原之後不該留下來的'])
 
       // 走 main 的讀檔 IPC 的下半段:原生開檔對話框無法自動操作,
@@ -178,6 +182,9 @@ test.describe('資料備份', () => {
       const titles = await listScriptTitles(main)
       expect(titles.sort(), '不在備份裡的資料必須真的消失（取代不是合併）').toEqual(['原本的講稿 1', '原本的講稿 2'])
       expect(titles.some((t) => t.includes('還原之後不該留下來的'))).toBe(false)
+      const settings = await main.evaluate(() => window.api.getSettings())
+      expect(settings.overlay.fontSize).toBe(35)
+      expect(settings.stt.cloud.apiKey, '備份沒有金鑰，不應清掉本機現有金鑰').toBe('本機金鑰')
     } finally {
       await app.close()
     }

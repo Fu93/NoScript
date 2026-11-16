@@ -9,7 +9,7 @@
  * 跑在 Node 上(沒有 jsdom):Dexie 在 Node 需要 fake-indexeddb,
  * 而這條測試刻意避開 DOM —— 備份的本質是資料往返,不是畫面。
  */
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 
 // fake-indexeddb 必須在 db.ts 被 import 之前掛上去
 import 'fake-indexeddb/auto'
@@ -24,10 +24,11 @@ import {
   currentCounts,
   importBackup,
   parseBackup,
+  restoreBackup,
   serializeBackup,
   stripSecrets
 } from '../backup'
-import type { Script } from '@shared/types'
+import { DEFAULT_SETTINGS, type Script } from '@shared/types'
 
 const SCRIPT: Script = {
   id: 1,
@@ -86,6 +87,70 @@ describe('backup', () => {
     const settings = { personal: { fontSize: 31, charsPerMin: 180 }, overlay: { pillScale: 1.25 } }
     const backup = await buildBackup({ appVersion: '0.2.0', settings })
     expect(backup.settings).toEqual(settings)
+  })
+
+  it('還原時設定與講稿都回來，資料庫寫入失敗時回復原設定', async () => {
+    await db.scripts.add(SCRIPT)
+    const savedSettings = structuredClone(DEFAULT_SETTINGS)
+    savedSettings.overlay.fontSize = 42
+    const backup = parseBackup(serializeBackup(await buildBackup({ appVersion: '0.3.0', settings: savedSettings })))
+    await clearAll()
+
+    let current = structuredClone(DEFAULT_SETTINGS)
+    current.overlay.fontSize = 18
+    const read = async () => structuredClone(current)
+    const apply = async (patch: Record<string, unknown>) => {
+      current = { ...current, ...patch } as typeof current
+    }
+    await restoreBackup(backup, read, apply)
+    expect(current.overlay.fontSize).toBe(42)
+    expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
+
+    current.overlay.fontSize = 18
+    const failure = vi.spyOn(db, 'transaction').mockRejectedValueOnce(new Error('資料庫無法寫入'))
+    try {
+      await expect(restoreBackup(backup, read, apply)).rejects.toThrow('資料庫無法寫入')
+      expect(current.overlay.fontSize).toBe(18)
+    } finally {
+      failure.mockRestore()
+    }
+  })
+
+  it('還原保留這台電腦的金鑰，且設定寫入報錯時仍嘗試回復原設定', async () => {
+    const backup = parseBackup(serializeBackup(await buildBackup({
+      appVersion: '0.3.0',
+      settings: { stt: { cloud: { apiKey: '來源電腦金鑰', model: 'new-model' } } }
+    })))
+    expect(serializeBackup(backup)).not.toContain('來源電腦金鑰')
+
+    const current = structuredClone(DEFAULT_SETTINGS)
+    current.stt.cloud.apiKey = '本機金鑰'
+    current.stt.cloud.model = 'old-model'
+    const read = async () => structuredClone(current)
+    const apply = vi.fn(async (patch: Record<string, unknown>) => {
+      const stt = patch.stt as { cloud?: { apiKey?: string; model?: string } } | undefined
+      if (stt?.cloud?.apiKey !== undefined) current.stt.cloud.apiKey = stt.cloud.apiKey
+      if (stt?.cloud?.model !== undefined) current.stt.cloud.model = stt.cloud.model
+    })
+    await restoreBackup(backup, read, apply)
+    expect(current.stt.cloud).toMatchObject({ apiKey: '本機金鑰', model: 'new-model' })
+    expect((apply.mock.calls[0][0].stt as { cloud: object }).cloud).not.toHaveProperty('apiKey')
+
+    current.stt.cloud.model = 'old-model'
+    const partiallyFailingApply = vi.fn(async (patch: Record<string, unknown>) => {
+      current.stt.cloud.model = (patch.stt as { cloud: { model: string } }).cloud.model
+      if (partiallyFailingApply.mock.calls.length === 1) throw new Error('設定寫入中斷')
+    })
+    await expect(restoreBackup(backup, read, partiallyFailingApply)).rejects.toThrow('設定寫入中斷')
+    expect(current.stt.cloud.model).toBe('old-model')
+    expect(partiallyFailingApply).toHaveBeenCalledTimes(2)
+  })
+
+  it('不完整的校準資料在取代現有講稿前就被拒絕', async () => {
+    await db.scripts.add(SCRIPT)
+    const backup = await buildBackup({ appVersion: '0.3.0', settings: { personal: { profile: { ipdMm: 63 } } } })
+    expect(() => parseBackup(serializeBackup(backup))).toThrow(/personal.profile.calibratedAt/)
+    expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
   })
 
   it('還原是取代:不在備份裡的舊資料會真的消失', async () => {
@@ -174,6 +239,71 @@ describe('backup', () => {
     it('data 缺欄位', () => {
       const broken = JSON.stringify({ format: BACKUP_FORMAT, version: 1, data: {} })
       expect(() => parseBackup(broken)).toThrow(/缺少資料內容/)
+    })
+
+    it('壞講稿在取代現有資料前被拒絕', async () => {
+      await db.scripts.add(SCRIPT)
+      const broken = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        appVersion: '0.3.0',
+        exportedAt: new Date().toISOString(),
+        counts: { scripts: 1 },
+        data: { scripts: [{ content: '缺少標題', createdAt: 1, updatedAt: 1 }] },
+        settings: {}
+      })
+
+      expect(() => parseBackup(broken)).toThrow(BackupError)
+      expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
+    })
+
+    it('即使呼叫端略過解析，壞講稿也不能清空原資料', async () => {
+      await db.scripts.add(SCRIPT)
+      const malformed = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        appVersion: '0.3.0',
+        exportedAt: new Date().toISOString(),
+        counts: { scripts: 1 },
+        data: { scripts: [{ title: '沒有內容' }] },
+        settings: {}
+      }
+      await expect(importBackup(malformed as unknown as Parameters<typeof importBackup>[0])).rejects.toThrow(BackupError)
+      expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
+    })
+
+    it('備份宣稱的筆數與內容不一致時，在確認取代前拒絕', () => {
+      const broken = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        counts: { scripts: 99 },
+        data: { scripts: [SCRIPT] }
+      })
+      expect(() => parseBackup(broken)).toThrow(/筆數與資料不符/)
+    })
+
+    it('設定容器損毀時在取代前拒絕', () => {
+      const broken = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        counts: { scripts: 0 },
+        data: { scripts: [] },
+        settings: { overlay: null }
+      })
+      expect(() => parseBackup(broken)).toThrow(/設定「overlay」/)
+    })
+
+    it('備份設定中的原型鍵在取代講稿前被拒絕', async () => {
+      await db.scripts.add(SCRIPT)
+      const poisoned = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        counts: { scripts: 0 },
+        data: { scripts: [] },
+        settings: JSON.parse('{"overlay":{"__proto__":{"fontSize":99}}}')
+      })
+      expect(() => parseBackup(poisoned)).toThrow(/__proto__/)
+      expect((await db.scripts.toArray()).map((s) => s.title)).toEqual(['季度簡報'])
     })
 
     it('錯誤訊息是中文句子,不是 error code', () => {

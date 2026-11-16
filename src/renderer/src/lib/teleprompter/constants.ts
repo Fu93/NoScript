@@ -38,8 +38,9 @@ export const PhraseChunkingRules = {
   MIN_WORDS_PER_PHRASE: 2,
   MAX_WORDS_PER_PHRASE: 4,
 
-  /** 斷句標點(中英全半形、破折號、刪節號、CJK 引號) */
-  PUNCTUATION_BREAKS: /[,.，。！!？?；;：:—–\-…」』》】]/,
+  /** 斷句標點(中英全半形、破折號、刪節號、CJK 引號)。頓號「、」是繁中列舉最常用的停頓,
+   *  缺了它,「蘋果、香蕉、芭樂」這類列舉只能靠 maxWords 硬切,斷點會落在詞中間。 */
+  PUNCTUATION_BREAKS: /[,.，。、！!？?；;：:—–\-…」』》】]/,
 
   CONJUNCTIONS_BEFORE: [
     'but', 'and', 'so', 'because', 'although', 'though',

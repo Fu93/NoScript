@@ -59,6 +59,22 @@ async function expectWinSize(
   expected: { w: number; h: number },
   tolerance = 1
 ): Promise<void> {
+  // 原本由呼叫端死等 1_200~1_400ms 後在這裡同步讀一次尺寸;現在 helper 自己
+  // 輪詢等視窗尺寸(±tolerance 內)到位,最多 5s。斷言本身(逐向 ±tolerance
+  // 與失敗訊息)維持不變。
+  await expect
+    .poll(
+      () =>
+        overlay
+          .evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }))
+          .then(
+            (a) =>
+              Math.abs(a.w - expected.w) <= tolerance &&
+              Math.abs(a.h - expected.h) <= tolerance
+          ),
+      { timeout: 5_000, message: `視窗尺寸遲遲沒有變成 ${expected.w}x${expected.h}(±${tolerance})` }
+    )
+    .toBe(true)
   const actual = await overlay.evaluate(() => ({
     w: window.innerWidth,
     h: window.innerHeight
@@ -84,18 +100,13 @@ test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一�
     await overlay.waitForTimeout(1_500)
     // 預設形態是展開 → 明確收合成藥丸,尺寸才會由 pillScale 決定
     await overlay.locator('[title*="收合成藥丸"]').click()
-    await overlay.waitForTimeout(1_400)
-
+    // 原本死等 1_400ms 後同步讀視窗尺寸 → 改由 expectWinSize 輪詢等收合尺寸到位(5s)
     await expectWinSize(overlay, { w: 320, h: 48 })
 
     // 側欄 → 設定頁
-    await main.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button'))
-      const hit =
-        btns.find((b) => (b.textContent || '').trim() === '設定') ??
-        btns.find((b) => (b.textContent || '').includes('設定'))
-      hit?.click()
-    })
+    // 原本是 evaluate + `hit?.click()`：按鈕還沒渲染時那是**靜默 no-op**，後面的
+    // slider 斷言會等不到元素。locator 自動等待、失敗指著「按不到這顆按鈕」。
+    await main.locator('button', { hasText: '設定' }).first().click()
     await main.waitForTimeout(500)
 
     const slider = main.locator('input[type=range][aria-label="藥丸大小"]')
@@ -108,23 +119,26 @@ test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一�
     // 真實鍵盤操作(不是直接寫設定):4 格 → 1.2×
     await slider.focus()
     for (let i = 0; i < 4; i++) await main.keyboard.press('ArrowRight')
-    await overlay.waitForTimeout(1_200)
+    // 原本死等 1_200ms 後同步讀滑桿/說明/設定/視窗 → 改由 expectWinSize 輪詢等視窗
+    // 尺寸到位(5s);尺寸生效代表設定已套用並廣播,之後的同步讀值不會再讀到舊值
+    await expectWinSize(overlay, { w: 384, h: 58 })
     expect(await slider.inputValue()).toBe('1.2')
     expect(await helpText()).toContain('384×58')
     expect((await main.evaluate(() => window.api.getSettings())).overlay.pillScale).toBe(1.2)
-    await expectWinSize(overlay, { w: 384, h: 58 })
 
     // 上端 1.3×
     for (let i = 0; i < 4; i++) await main.keyboard.press('ArrowRight')
-    await overlay.waitForTimeout(1_200)
-    expect(await slider.inputValue()).toBe('1.3')
+    // 原本死等 1_200ms 後同步讀滑桿/視窗 → 改由 expectWinSize 輪詢等視窗尺寸到位(5s),
+    // 尺寸生效後再讀受控的滑桿值,不會讀到 React 還沒重繪的舊值
     await expectWinSize(overlay, { w: 416, h: 62 })
+    expect(await slider.inputValue()).toBe('1.3')
 
     // 下端 0.8×:圓角要跟著倍率等比縮小(不是固定 14px,也不是變回膠囊)
     for (let i = 0; i < 10; i++) await main.keyboard.press('ArrowLeft')
-    await overlay.waitForTimeout(1_200)
-    expect(await slider.inputValue()).toBe('0.8')
+    // 原本死等 1_200ms 後同步讀滑桿/視窗 → 改由 expectWinSize 輪詢等視窗尺寸到位(5s),
+    // 尺寸生效後再讀受控的滑桿值,不會讀到 React 還沒重繪的舊值
     await expectWinSize(overlay, { w: 256, h: 38 })
+    expect(await slider.inputValue()).toBe('0.8')
     const geo = await overlay.evaluate(() => {
       const el = document.querySelector('[data-overlay-surface="pill"]')
       if (!el) return null

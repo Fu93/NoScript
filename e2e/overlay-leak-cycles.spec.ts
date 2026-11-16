@@ -25,7 +25,17 @@ test('浮層開關 52 次 + 切講稿 52 次（四模式輪流，結束在同一
       await main.evaluate(() => window.api.overlayToggle())
       await ov.waitForTimeout(300)
       if (process.env.LEAK_DEBUG) console.log('[gc]')
-      await Promise.race([cdp.send('HeapProfiler.collectGarbage'), new Promise((r) => setTimeout(r, 5000))])
+      let gcTimeout: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          cdp.send('HeapProfiler.collectGarbage'),
+          new Promise<never>((_, reject) => {
+            gcTimeout = setTimeout(() => reject(new Error('CDP garbage collection timed out; heap comparison would be invalid')), 15_000)
+          })
+        ])
+      } finally {
+        if (gcTimeout) clearTimeout(gcTimeout)
+      }
       if (process.env.LEAK_DEBUG) console.log('[gc done]')
       await ov.waitForTimeout(200)
       const { metrics: ms } = await cdp.send('Performance.getMetrics')

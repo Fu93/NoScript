@@ -366,15 +366,17 @@ test('校準 + 貼鏡 盲區巡檢', async () => {
 
     await revealMore(overlay)
     await overlay.locator('[title^="貼鏡模式"]').click()
-    await overlay.waitForTimeout(1_200)
+    // 原本死等 1_200ms 後同步讀視窗尺寸 → 改輪詢等視窗變成貼鏡設計尺寸(5s)
+    await expect
+      .poll(() => overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`), { timeout: 5_000 })
+      .toBe(`${LENS_SIZE.w}x${LENS_SIZE.h}`)
     // 進貼鏡:設計尺寸(640×170)、lens 工具列存在
-    const size = await overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`)
-    expect(size).toBe(`${LENS_SIZE.w}x${LENS_SIZE.h}`)
     await expect(overlay.locator('[title="退出貼鏡模式"]')).toHaveCount(1)
     await overlay.locator('[title="退出貼鏡模式"]').click()
-    await overlay.waitForTimeout(1_200)
-    const back = await overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`)
-    expect(back).not.toBe(`${LENS_SIZE.w}x${LENS_SIZE.h}`)
+    // 原本死等 1_200ms 後同步讀視窗尺寸 → 改輪詢等視窗離開貼鏡設計尺寸(5s)
+    await expect
+      .poll(() => overlay.evaluate(() => `${window.innerWidth}x${window.innerHeight}`), { timeout: 5_000 })
+      .not.toBe(`${LENS_SIZE.w}x${LENS_SIZE.h}`)
   } finally {
     mockStt?.close()
     await app.close()

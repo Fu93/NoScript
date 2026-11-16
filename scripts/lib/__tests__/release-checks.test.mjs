@@ -7,7 +7,7 @@
  * 每條規則都有負向案例:把它寫成「永遠通過」的版本,這些測試當場就紅。
  */
 import { describe, expect, it } from 'vitest'
-import { summarizeProdAudit, checkVersionConsistency } from '../release-checks.mjs'
+import { summarizeProdAudit, checkVersionConsistency, checkReleaseTag } from '../release-checks.mjs'
 
 describe('summarizeProdAudit', () => {
   it('production 依賴乾淨時回 0(現在的真實狀態)', () => {
@@ -68,5 +68,18 @@ describe('checkVersionConsistency', () => {
 
   it('CHANGELOG 內容損壞時不會誤判成通過', () => {
     expect(checkVersionConsistency('0.2.0', '').length).toBeGreaterThan(0)
+  })
+})
+
+describe('checkReleaseTag', () => {
+  it('只有 tag 與套件版本完全一致才放行', () => {
+    expect(checkReleaseTag('v0.3.0-beta.1', '0.3.0-beta.1')).toEqual([])
+    expect(checkReleaseTag('v0.3.0', '0.3.0-beta.1')).toHaveLength(1)
+    expect(checkReleaseTag('v0.3.0-beta.1-extra', '0.3.0-beta.1')).toHaveLength(1)
+  })
+
+  it('手動與本地建置沒有 tag 時不阻擋', () => {
+    expect(checkReleaseTag('', '0.3.0-beta.1')).toEqual([])
+    expect(checkReleaseTag(undefined, '0.3.0-beta.1')).toEqual([])
   })
 })

@@ -24,7 +24,7 @@
  *   (沒有監聽器的 'error' 事件) —— 上面第 2 點就是這樣死的。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -39,6 +39,7 @@ interface FakeStream {
 const h = vi.hoisted(() => ({
   tempDir: '',
   streams: [] as unknown[],
+  keepDialogCancelId: null as number | null,
   behavior: {
     /** 開檔即失敗(權限/目錄不存在) */
     failOpen: false,
@@ -46,8 +47,15 @@ const h = vi.hoisted(() => ({
     writeReturns: [] as boolean[],
     /** 第幾片(1 起算)的 write 之內同步送出錯誤 —— 模擬平台同步回報的 ENOSPC */
     syncErrorOn: [] as number[],
+    /** 關檔時才回報的磁碟錯誤 */
+    failEnd: false,
+    failUnlink: false,
+    failDefaultDir: false,
+    raceUniqueDestination: false,
     /** 存檔對話框要回哪個路徑;null = 使用者按取消 */
     saveTo: null as string | null,
+    failSaveDialog: false,
+    failKeepDialog: false,
     /** 取消之後那個「要保留嗎」對話框要按哪一顆(0 = 存到預設資料夾、1 = 放棄) */
     keepResponse: 1
   }
@@ -56,9 +64,15 @@ const h = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getPath: (n: string) => (n === 'temp' ? h.tempDir : `${h.tempDir}-userData`) },
   dialog: {
-    showSaveDialog: () =>
-      Promise.resolve(h.behavior.saveTo ? { canceled: false, filePath: h.behavior.saveTo } : { canceled: true }),
-    showMessageBox: () => Promise.resolve({ response: h.behavior.keepResponse })
+    showSaveDialog: () => h.behavior.failSaveDialog
+      ? Promise.reject(new Error('EIO: save dialog failed'))
+      : Promise.resolve(h.behavior.saveTo ? { canceled: false, filePath: h.behavior.saveTo } : { canceled: true }),
+    showMessageBox: (...args: unknown[]) => {
+      h.keepDialogCancelId = (args.at(-1) as { cancelId: number }).cancelId
+      return h.behavior.failKeepDialog
+        ? Promise.reject(new Error('EIO: keep dialog failed'))
+        : Promise.resolve({ response: h.behavior.keepResponse })
+    }
   }
 }))
 
@@ -86,6 +100,10 @@ vi.mock('fs', async (importOriginal) => {
     }
     end(cb?: () => void): void {
       this.ended = true
+      if (h.behavior.failEnd) {
+        setImmediate(() => this.emit('error', new Error('ENOSPC: no space left on device')))
+        return
+      }
       cb?.()
     }
     destroy(): void {
@@ -105,6 +123,27 @@ vi.mock('fs', async (importOriginal) => {
       })
       return s
     }
+  }
+})
+
+vi.mock('fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('fs/promises')>()
+  const { join: pathJoin } = await import('node:path')
+  return {
+    ...real,
+    mkdir: (...args: Parameters<typeof real.mkdir>) => h.behavior.failDefaultDir && args[0] === pathJoin(`${h.tempDir}-userData`, 'ScriptZen')
+      ? Promise.reject(new Error('EACCES: default videos directory unavailable'))
+      : real.mkdir(...args),
+    link: async (src: string, dst: string) => {
+      if (h.behavior.raceUniqueDestination) {
+        h.behavior.raceUniqueDestination = false
+        await real.writeFile(dst, Buffer.from('別人的影片'))
+      }
+      return real.link(src, dst)
+    },
+    unlink: (filePath: string) => h.behavior.failUnlink
+      ? Promise.reject(new Error('EACCES: permission denied'))
+      : real.unlink(filePath)
   }
 })
 
@@ -139,10 +178,17 @@ async function recordOnce(): Promise<void> {
 beforeEach(async () => {
   vi.resetModules()
   h.streams.length = 0
+  h.keepDialogCancelId = null
   h.behavior.failOpen = false
   h.behavior.writeReturns = []
   h.behavior.syncErrorOn = []
+  h.behavior.failEnd = false
+  h.behavior.failUnlink = false
+  h.behavior.failDefaultDir = false
+  h.behavior.raceUniqueDestination = false
   h.behavior.saveTo = null
+  h.behavior.failSaveDialog = false
+  h.behavior.failKeepDialog = false
   h.behavior.keepResponse = 1
   h.tempDir = await mkdtemp(join(tmpdir(), 'ai-tp-videorec-'))
 })
@@ -256,6 +302,17 @@ describe('videoRecording — 寫入失敗', () => {
     // 已經寫進去的位元組數還是要報出來 —— 那是「留下多少」的依據
     expect(fin.bytes).toBe(2)
   })
+
+  it('關檔時才發生的寫入錯誤不能被回報成成功', async () => {
+    const { beginVideoRecording, appendVideoChunk, finishVideoRecording } = await loadModule()
+    await beginVideoRecording()
+    await appendVideoChunk(new Uint8Array([1, 2]))
+    h.behavior.failEnd = true
+
+    const fin = await finishVideoRecording()
+    expect(fin.ok).toBe(false)
+    expect(fin.error).toContain('ENOSPC')
+  })
 })
 
 describe('videoRecording — 存檔與預覽旗標', () => {
@@ -288,6 +345,13 @@ describe('videoRecording — 存檔與預覽旗標', () => {
       outside.previewable,
       '根目錄之外不能標成可預覽 —— 那會擺出一個永遠轉不出畫面的 player'
     ).toBe(false)
+
+    await recordOnce()
+    const siblingRoot = join(h.tempDir, 'ai-teleprompter-recordings-extra', 'done.webm')
+    h.behavior.saveTo = siblingRoot
+    const sibling = await saveVideoRecording('done.webm')
+    expect(sibling.ok).toBe(true)
+    expect(sibling.previewable, '根目錄的相鄰資料夾不能被誤判為可預覽').toBe(false)
   })
 
   it('使用者取消另存時不丢檔:問一次「要保留嗎」,選保留就進預設資料夾', async () => {
@@ -301,6 +365,91 @@ describe('videoRecording — 存檔與預覽旗標', () => {
     expect(res.autoSaved).toBe(true)
     expect(res.filePath).toContain('ScriptZen')
   })
+
+  it('預設影片資料夾不可用時，仍可另存到使用者選的路徑', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    const source = lastStream().filePath
+    const destination = join(h.tempDir, '其他資料夾', 'custom.webm')
+    h.behavior.failDefaultDir = true
+    h.behavior.saveTo = destination
+
+    const result = await saveVideoRecording('meeting.webm')
+    expect(result).toMatchObject({ ok: true, filePath: destination })
+    expect(await readFile(destination)).toEqual(Buffer.from([1, 2, 3]))
+    expect(await readdir(join(h.tempDir, 'ai-teleprompter-recordings'))).not.toContain(source.split(/[\\/]/).at(-1))
+  })
+
+  it('按 Esc 或關閉保留確認視窗時不能當成明確放棄錄影', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    const source = lastStream().filePath
+    await writeFile(source, Buffer.from([1, 2, 3]))
+    h.behavior.keepResponse = -1 // 某些平台關閉對話框會回傳非按鈕值
+
+    const res = await saveVideoRecording('escape.webm')
+    expect(h.keepDialogCancelId).toBe(0) // Esc 對應「保留」，而非「放棄」
+    expect(res).toMatchObject({ ok: true, autoSaved: true })
+    expect(await readFile(res.filePath!)).toEqual(Buffer.from([1, 2, 3]))
+  })
+
+  it('預設資料夾的檔名在選好後被佔用，仍不能覆寫別人的影片', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    const source = lastStream().filePath
+    await writeFile(source, Buffer.from([1, 2, 3]))
+    h.behavior.keepResponse = 0
+    h.behavior.raceUniqueDestination = true
+
+    const res = await saveVideoRecording('meeting.webm')
+    expect(res).toMatchObject({ ok: true, autoSaved: true })
+    const dir = join(`${h.tempDir}-userData`, 'ScriptZen')
+    expect(await readFile(join(dir, 'meeting.webm'))).toEqual(Buffer.from('別人的影片'))
+    expect(res.filePath).toBe(join(dir, 'meeting-1.webm'))
+    expect(await readFile(res.filePath!)).toEqual(Buffer.from([1, 2, 3]))
+  })
+
+  it('原生存檔對話框失敗後，保留暫存檔並可在同一次啟動重試', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    h.behavior.failSaveDialog = true
+    const first = await saveVideoRecording('retry.webm')
+    expect(first.ok).toBe(false)
+    expect(first.error).toContain('save dialog failed')
+
+    h.behavior.failSaveDialog = false
+    h.behavior.saveTo = join(h.tempDir, 'retry.webm')
+    const retry = await saveVideoRecording('retry.webm')
+    expect(retry.ok).toBe(true)
+  })
+
+  it('取消另存後的保留對話框失敗，仍可重試存檔', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    h.behavior.failKeepDialog = true
+    const first = await saveVideoRecording('retry.webm')
+    expect(first.ok).toBe(false)
+    expect(first.error).toContain('keep dialog failed')
+
+    h.behavior.failKeepDialog = false
+    h.behavior.saveTo = join(h.tempDir, 'retry.webm')
+    expect((await saveVideoRecording('retry.webm')).ok).toBe(true)
+  })
+
+  it('取消另存後放棄若刪檔失敗，不應回報 discarded，且仍可重試', async () => {
+    const { saveVideoRecording } = await loadModule()
+    await recordOnce()
+    h.behavior.saveTo = null
+    h.behavior.keepResponse = 1
+    h.behavior.failUnlink = true
+    const first = await saveVideoRecording('retry.webm')
+    expect(first.ok).toBe(false)
+    expect(first.error).toContain('EACCES')
+
+    h.behavior.failUnlink = false
+    h.behavior.saveTo = join(h.tempDir, 'retry.webm')
+    expect((await saveVideoRecording('retry.webm')).ok).toBe(true)
+  })
 })
 
 describe('videoRecording — 放棄', () => {
@@ -310,5 +459,75 @@ describe('videoRecording — 放棄', () => {
     await appendVideoChunk(new Uint8Array([1]))
     await abortVideoRecording()
     expect((await appendVideoChunk(new Uint8Array([2]))).ok).toBe(false)
+  })
+})
+
+describe('videoRecording — 未完成錄影', () => {
+  it('renderer 崩潰時由 main 關檔，重載頁面第一次掃描就能看見救援片段', async () => {
+    const { beginVideoRecording, appendVideoChunk, finalizeInterruptedVideoRecording, listOrphanRecordings } = await loadModule()
+    await beginVideoRecording()
+    await appendVideoChunk(new Uint8Array([1, 2, 3]))
+    const path = lastStream().filePath
+    await writeFile(path, Buffer.from([1, 2, 3]))
+
+    expect(await listOrphanRecordings()).toEqual([])
+    expect(await finalizeInterruptedVideoRecording()).toBe(true)
+    expect(lastStream().ended).toBe(true)
+    expect((await listOrphanRecordings()).map((o) => o.path)).toEqual([path])
+    expect(await finalizeInterruptedVideoRecording()).toBe(false)
+  })
+
+  it('renderer 重載後再開始錄影，上一段已寫入的內容要留下供救援', async () => {
+    const { beginVideoRecording, appendVideoChunk, listOrphanRecordings } = await loadModule()
+    expect((await beginVideoRecording()).ok).toBe(true)
+    await appendVideoChunk(new Uint8Array([1, 2, 3]))
+    const firstPath = lastStream().filePath
+    await writeFile(firstPath, Buffer.from([1, 2, 3]))
+
+    expect((await beginVideoRecording()).ok).toBe(true)
+    expect(await readFile(firstPath)).toEqual(Buffer.from([1, 2, 3]))
+    expect((await listOrphanRecordings()).map((o) => o.path)).toEqual([firstPath])
+    expect((await appendVideoChunk(new Uint8Array([4]))).ok).toBe(true)
+  })
+
+  it('正在寫入的錄影不能出現在 orphan 清單，也不能被放棄操作刪掉', async () => {
+    const { beginVideoRecording, appendVideoChunk, listOrphanRecordings, resolveOrphanRecordings } = await loadModule()
+    await beginVideoRecording()
+    await appendVideoChunk(new Uint8Array([1, 2, 3]))
+    const path = lastStream().filePath
+    await writeFile(path, Buffer.from([1, 2, 3]))
+
+    expect(await listOrphanRecordings()).toEqual([])
+    expect((await resolveOrphanRecordings('discard')).ok).toBe(true)
+    expect(await readFile(path)).toEqual(Buffer.from([1, 2, 3]))
+    expect((await appendVideoChunk(new Uint8Array([4]))).ok).toBe(true)
+  })
+
+  it('暫存檔刪不掉時回報失敗，讓畫面保留救援提示', async () => {
+    const { resolveOrphanRecordings } = await loadModule()
+    const dir = join(h.tempDir, 'ai-teleprompter-recordings')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'rec-stuck.webm'), Buffer.from([1, 2, 3]))
+    h.behavior.failUnlink = true
+
+    const result = await resolveOrphanRecordings('discard')
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('EACCES')
+  })
+
+  it('保留與清除同時送達時只執行第一個決定，錄影片段仍被保留', async () => {
+    const { resolveOrphanRecordings, listOrphanRecordings } = await loadModule()
+    const dir = join(h.tempDir, 'ai-teleprompter-recordings')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'rec-race.webm'), Buffer.from([1, 2, 3]))
+
+    const keep = resolveOrphanRecordings('keep')
+    const discard = await resolveOrphanRecordings('discard')
+    expect(discard).toMatchObject({ ok: false, error: expect.stringContaining('正在處理') })
+    expect(await keep).toMatchObject({ ok: true, moved: 1 })
+    expect(await listOrphanRecordings()).toEqual([])
+    const files = await readdir(join(`${h.tempDir}-userData`, 'ScriptZen'))
+    expect(files).toHaveLength(1)
+    expect(await readFile(join(`${h.tempDir}-userData`, 'ScriptZen', files[0]))).toEqual(Buffer.from([1, 2, 3]))
   })
 })

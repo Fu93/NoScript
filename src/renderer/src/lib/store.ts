@@ -25,7 +25,8 @@ let visibilityBroadcastVersion = 0
  * 下一次按鍵(或按住方向鍵的自動重複、快速拖曳)便從舊值算起 —— **步進被吃掉**。
  * 完整 e2e 負載下 IPC 變慢,10 次 ArrowLeft 只走了 9 格(1.3 → 0.85,不是 0.8)。
  * 修正:先把 patch 樂觀合併進本地狀態;有更新在途時忽略廣播(它們是途中的舊快照),
- * 最後一個回覆抵達時才以 main 的權威值為準(含 main 端夾限/其他來源的變更)。
+ * 全部寫入結束後重新讀取 main 的權威值(含 main 端夾限/其他來源的變更)。
+ * IPC 回覆可能亂序;最後抵達的回覆不一定包含最後送出的修改。
  */
 let pendingUpdates = 0
 
@@ -89,17 +90,18 @@ export const useSettings = create<SettingsState>((set) => ({
     pendingUpdates += 1
     set((state) => (state.settings ? { settings: mergeSettingsPatch(state.settings, patch) } : {}))
     try {
-      const settings = await window.api.setSettings(patch)
-      if (pendingUpdates === 1) set({ settings })
-    } catch (err) {
-      // 失敗:回到 main 的真實狀態,不讓樂觀值留在畫面上
-      if (pendingUpdates === 1) {
-        const settings = await window.api.getSettings().catch(() => null)
-        if (settings) set({ settings })
-      }
-      throw err
+      await window.api.setSettings(patch)
     } finally {
       pendingUpdates -= 1
+      if (pendingUpdates === 0) {
+        // 最後抵達的 setSettings 回覆可能是較早的請求。等全部結束後讀一次
+        // main 狀態;讀取期間若又有更新或廣播,舊快照不能蓋回畫面。
+        const version = settingsBroadcastVersion
+        const settings = await window.api.getSettings().catch(() => null)
+        if (settings && pendingUpdates === 0 && settingsBroadcastVersion === version) {
+          set({ settings })
+        }
+      }
     }
   },
 

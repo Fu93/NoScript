@@ -1,6 +1,6 @@
 /**
- * overlay-speed-hotkey.spec.ts — 工具列上每一顆 ± 按鈕的 title 宣告的那顆全域熱鍵,
- * 必須真的做「那顆按鈕做的事」。
+ * overlay-speed-hotkey.spec.ts — 驗證速度熱鍵進入浮層後的處理函式，
+ * 與工具列上對應按鈕的行為一致；OS 熱鍵註冊與回調另由 main 單元測試覆蓋。
  *
  * ── 為什麼需要這條 ──
  *   浮層工具列的 title 會把捷徑寫進括號裡(`速度 +(Alt+Up)`、
@@ -57,7 +57,7 @@ async function waitForOverlay(app: ElectronApplication, main: Page): Promise<Pag
   throw new Error('浮層視窗(或稽核橋)沒有出現')
 }
 
-test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± 鈕」做的事', async () => {
+test('速度熱鍵的浮層處理函式在各顯示模式下執行對應操作', async () => {
   test.setTimeout(120_000)
   const { app, main } = await launchApp(e2eEnv({ audit: true }))
   try {
@@ -140,7 +140,7 @@ test('全域語速熱鍵在每一種顯示模式下都做「畫面上那顆 ± �
 
     const pageOf = (): Promise<{ index: number; total: number } | null> =>
       overlay.evaluate(() => {
-        const m = (document.body?.textContent || '').match(/(\d+)\s*\/\s*(\d+)\s*・/)
+        const m = document.querySelector('[data-bullet-page]')?.textContent?.match(/(\d+)\s*\/\s*(\d+)\s*・/)
         return m ? { index: Number(m[1]), total: Number(m[2]) } : null
       })
     const p0 = await pageOf()

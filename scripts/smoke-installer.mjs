@@ -36,7 +36,7 @@ const inst = spawnSync(join(dist, setup), ['/S', `/D=${installDir}`], { stdio: '
 log(inst.status === 0, `靜默安裝結束碼 ${inst.status}`)
 const exe = join(installDir, 'ScriptZen.exe')
 log(existsSync(exe), `安裝後主程式存在:${exe}`)
-for (const f of ['resources/app.asar', 'resources/icon.ico', 'resources/tray-icon.png', 'resources/tray-recording.png', 'resources/packs']) {
+for (const f of ['resources/app.asar', 'resources/icon.ico', 'resources/tray-icon.png', 'resources/tray-recording.png']) {
   log(existsSync(join(installDir, f)), `打包資源存在:${f}`)
 }
 
@@ -107,6 +107,7 @@ if (portable) {
 
 // 4) 解除安裝
 const un = join(installDir, 'Uninstall ScriptZen.exe')
+log(existsSync(un), '安裝包包含解除安裝程式')
 if (existsSync(un)) {
   const r = spawnSync(un, ['/S', `_?=${installDir}`], { stdio: 'inherit' })
   log(r.status === 0, `靜默解除安裝結束碼 ${r.status}`)

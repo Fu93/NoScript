@@ -14,6 +14,6 @@
  */
 const OVERLAY_HASH = /^#\/?overlay\/?$/i
 
-export function isOverlayWindow(hash: string = window.location.hash): boolean {
+export function isOverlayWindow(hash: string = window.location?.hash ?? ''): boolean {
   return OVERLAY_HASH.test(hash)
 }

@@ -38,6 +38,15 @@ export async function pdfToText(data: Uint8Array): Promise<PdfResult> {
     let out = ''
     let truncated = false
     for (let i = 1; i <= doc.numPages; i++) {
+      // 單頁即時檢查,不等整頁累加完:getTextContent() 會把整頁的文字項一次性
+      // 建進記憶體,pdfjs worker 端的 inflate 對惡意/損毀檔沒有等價於 zip 炸彈
+      // 四重檢查的防線(見 ooxml.ts)—— 上限檢查每多晚一行,就多餵它一行。
+      // (worker 端單頁內部的膨脹仍無法完全約束,這裡收的是「我們這一側」的界。)
+      if (out.length > MAX_EXTRACTED_CHARS) {
+        out = out.slice(0, MAX_EXTRACTED_CHARS)
+        truncated = true
+        break
+      }
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
       let line = ''
@@ -48,11 +57,10 @@ export async function pdfToText(data: Uint8Array): Promise<PdfResult> {
       }
       out += line.trim() + '\n\n'
       page.cleanup()
-      if (out.length > MAX_EXTRACTED_CHARS) {
-        out = out.slice(0, MAX_EXTRACTED_CHARS)
-        truncated = true
-        break
-      }
+    }
+    if (out.length > MAX_EXTRACTED_CHARS) {
+      out = out.slice(0, MAX_EXTRACTED_CHARS)
+      truncated = true
     }
     return { text: out.replace(/\n{3,}/g, '\n\n').trim(), pages: doc.numPages, truncated }
   } finally {

@@ -10,6 +10,7 @@ import {
   CONNECTORS_ZH,
   CONNECTORS_EN
 } from '../semanticChunker'
+import { buildScriptModel } from '../scriptModel'
 
 const zh = (opts?: { targetSize?: number; minWords?: number; maxWords?: number }) =>
   createSemanticChunker(opts)
@@ -40,6 +41,15 @@ describe('SemanticChunker.chunk (基本)', () => {
     const c = zh()
     const out = c.chunk('今天天氣很好我們出去走走')
     expect(out.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('頓號「、」是斷短語邊界:繁中列舉不在詞中間被硬切', () => {
+    // 走 buildScriptModel(與產品同一路徑):chunker 斷在頓號之後,
+    // attachLeadingPunct 把掛在下一短語開頭的「、」收回前一短語尾巴。
+    const m = buildScriptModel('蘋果、香蕉、芭樂和鳳梨')
+    const ps = m.phrases.flat()
+    expect(ps.length).toBeGreaterThanOrEqual(2)
+    expect(ps[0].text.endsWith('、')).toBe(true)
   })
 })
 

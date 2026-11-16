@@ -32,9 +32,10 @@ afterEach(() => {
 })
 
 const saveSettingsMock = vi.fn()
+const saveSettingsThrottledMock = vi.fn()
 vi.mock('../settings', () => ({
   saveSettings: (s: unknown) => saveSettingsMock(s),
-  saveSettingsThrottled: vi.fn()
+  saveSettingsThrottled: (s: unknown) => saveSettingsThrottledMock(s)
 }))
 
 const logMock = vi.fn()
@@ -46,6 +47,7 @@ vi.mock('../logging', () => ({
 
 beforeEach(() => {
   saveSettingsMock.mockReset()
+  saveSettingsThrottledMock.mockReset()
   logMock.mockReset()
 })
 
@@ -445,7 +447,9 @@ describe('匣選單真的接到穿透的出口(端到端:選單 → 設定 → �
       setIgnoreMouseEvents: { mock: { calls: unknown[][] } }
     }).setIgnoreMouseEvents.mock.calls
     expect(latching[latching.length - 1][0], '旗標關了但沒告訴 Windows,滑鼠還是穿透的').toBe(false)
-    expect(saveSettingsMock, '取回滑鼠這件事要活過重啟').toHaveBeenCalled()
+    // 走節流版(事件路徑不能同步 throw);pending 由 will-quit 的 flushSettingsSave 沖出,
+    // 「活過重啟」的不變量不變 —— 斷言對象是節流呼叫本身。
+    expect(saveSettingsThrottledMock, '取回滑鼠這件事要活過重啟').toHaveBeenCalled()
     expect(
       (win.instances[0] as unknown as { webContents: { send: { mock: { calls: unknown[][] } } } }).webContents.send
         .mock.calls.length,

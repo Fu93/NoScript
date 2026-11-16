@@ -14,6 +14,27 @@ directories:
 files:
   - out/**
 asar: true
+# ---- Electron fuses(只在打包產物生效;dev 與 e2e 跑未打包版,不受影響)----
+# 無簽章 App 成本最低的一道縱深:關掉「把這顆 exe 當純 Node runtime 用」的三條路
+# (ELECTRON_RUN_AS_NODE / NODE_OPTIONS / --inspect),任何能在使用者機器上設這些
+# 環境變數再起這顆 exe 的程式,原本等於繞過整個 app 層。
+# - onlyLoadAppFromAsar:app 只准從 asar 載入(防原地改 out/ 後重跑)。
+# - resetAdHocDarwinSignature:**mac 必要** —— arm64 mac 在改 binary 的 fuse 之後,
+#   原本的 ad-hoc 簽章失效、沒人重簽就會拒絕啟動(未簽章 dmg 也一樣)。
+# - enableEmbeddedAsarIntegrityValidation **刻意不開**:mac 的驗證資料掛在 code
+#   signature 上,未簽章時保護力為零且可能拒啟動;等 WIN_CSC_LINK / CSC_LINK 設了再開。
+# 鍵名是 electron-builder 26 的 FuseOptionsV1(與 @electron/fuses 的短名不同:
+# nodeOptions → enableNodeOptionsEnvironmentVariable、nodeCliInspect → enableNodeCliInspectArguments)。
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  # --inspect 這條**刻意留著**:Playwright 的 electron.launch 靠 --inspect=0 接上主行程,
+  # 關掉後 smoke:installer(release.yml 的安裝前冒煙)、smoke-unpacked(mac CI)與
+  # measure-installed 對打包版一律逾時 —— 2026-11-16 在 linux dir 打包版上實測:false 逾時、true 通過。
+  # 另兩條(runAsNode / NODE_OPTIONS)仍關,onlyLoadAppFromAsar 仍開。
+  enableNodeCliInspectArguments: true
+  onlyLoadAppFromAsar: true
+  resetAdHocDarwinSignature: true
 compression: maximum
 extraResources:
   # 系統匣圖示(main/tray.ts)。放在 resources/ 裡的 icon.ico 只給安裝程式/exe 用

@@ -19,7 +19,7 @@ describe('README / 目前有效文件的定位', () => {
     const r = read('README.md')
     expect(r).toMatch(/螢幕錄製創作者/)
     expect(r).toMatch(/學生/)
-    expect(r).toMatch(/Windows[^\n]*可靠/)
+    expect(r).toMatch(/Windows[^\n]*(?:可靠|設計上.*生效)/)
     expect(r).toMatch(/macOS[^\n]*盡力而為/)
     expect(r).toMatch(/Beta/)
     expect(r).toMatch(/未實機驗證/)

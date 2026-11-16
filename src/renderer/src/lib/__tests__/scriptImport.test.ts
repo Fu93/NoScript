@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { MAX_SCRIPT_IMPORT_BYTES, describeImportTooLarge } from '../scriptImport'
+import { maxImportBytesForName } from '../import'
 
 const MB = 1024 * 1024
 
@@ -14,6 +15,15 @@ describe('describeImportTooLarge', () => {
     expect(describeImportTooLarge(0)).toBeNull()
     expect(describeImportTooLarge(120 * 1024)).toBeNull()
     expect(describeImportTooLarge(MAX_SCRIPT_IMPORT_BYTES)).toBeNull()
+  })
+
+  it('DOCX/PPTX/PDF 使用解析入口同一個 25MB 上限，文字仍是 2MB', () => {
+    for (const name of ['稿.docx', '簡報.pptx', '講義.PDF']) {
+      expect(maxImportBytesForName(name)).toBe(25 * MB)
+      expect(describeImportTooLarge(10 * MB, name)).toBeNull()
+      expect(describeImportTooLarge(26 * MB, name)).toContain('25.0 MB')
+    }
+    expect(describeImportTooLarge(3 * MB, '稿.txt')).toContain('2.0 MB')
   })
 
   it('超過上限要擋下,而且說得出大小與上限(使用者要能自己判斷是不是選錯檔)', () => {

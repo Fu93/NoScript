@@ -28,11 +28,13 @@ async function launch(): Promise<{ app: ElectronApplication; main: Page }> {
   return { app, main }
 }
 
+/**
+ * 側欄切頁。原本是 evaluate + `btn?.click()`：按鈕還沒渲染時那是**靜默 no-op**，
+ * 後面的步驟會在錯的頁面上等不到元素。locator 自動等元素出現、可點，
+ * 失敗時直接指著「按不到這顆按鈕」（寫法同 blindspot.spec.ts 的 navTo）。
+ */
 const navTo = async (main: Page, label: string): Promise<void> => {
-  await main.evaluate((l) => {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(l))
-    btn?.click()
-  }, label)
+  await main.locator('button', { hasText: label }).first().click()
   await main.waitForTimeout(500)
 }
 
@@ -68,6 +70,42 @@ test('零講稿時匯入檔案：內容立即出現在編輯器，而且存得�
     await navTo(main, '總覽')
     await navTo(main, '提詞講稿')
     await expect(main.locator('textarea')).toHaveValue(`# ${TALK}`, { timeout: 5_000 })
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+})
+
+test('建立匯入講稿失敗時保留預覽，排除寫入問題後可直接重試', async () => {
+  test.setTimeout(90_000)
+  const { app, main } = await launch()
+  try {
+    await navTo(main, '提詞講稿')
+    await expect(main.locator('text=選擇或建立一份講稿')).toBeVisible({ timeout: 10_000 })
+    await main.locator('input[type=file]').setInputFiles({
+      name: '可重試.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(TALK)
+    })
+    await expect(main.locator('[data-import-confirm]')).toBeVisible()
+
+    await main.evaluate(() => {
+      const holder = window as Window & { __restoreAdd?: typeof IDBObjectStore.prototype.add }
+      holder.__restoreAdd = IDBObjectStore.prototype.add
+      IDBObjectStore.prototype.add = (() => {
+        throw new DOMException('e2e 注入的寫入失敗', 'QuotaExceededError')
+      }) as typeof IDBObjectStore.prototype.add
+    })
+    await main.locator('[data-import-confirm]').click()
+    await expect(main.locator('[data-import-confirm]'), '寫入失敗不能丟掉已解析的匯入內容').toBeVisible()
+    await expect(main.getByText('無法建立匯入講稿', { exact: false })).toBeVisible()
+
+    await main.evaluate(() => {
+      const holder = window as Window & { __restoreAdd?: typeof IDBObjectStore.prototype.add }
+      if (holder.__restoreAdd) IDBObjectStore.prototype.add = holder.__restoreAdd
+      delete holder.__restoreAdd
+    })
+    await main.locator('[data-import-confirm]').click()
+    await expect(main.locator('textarea')).toHaveValue(TALK, { timeout: 5_000 })
   } finally {
     await app.close().catch(() => undefined)
   }

@@ -17,12 +17,15 @@ const argv = process.argv.slice(2)
 const dryRun = argv.includes('--dry-run')
 const olderIdx = argv.indexOf('--older-than-min')
 const olderMin = olderIdx >= 0 ? Number(argv[olderIdx + 1]) : NaN
-const maxAgeMs = Number.isFinite(olderMin) ? olderMin * 60_000 : DEFAULT_MAX_AGE_MS
 
-if (olderIdx >= 0 && !Number.isFinite(olderMin)) {
-  console.error('--older-than-min 需要一個數字(分鐘)')
+if (olderIdx >= 0 && (!Number.isFinite(olderMin) || olderMin < 1)) {
+  // < 1 分鐘沒有正當用途,而它會拆掉這支腳本唯一的安全條件:時間門檻是
+  // 「不需要鎖檔就能辨識正在跑的實例」的全部依據,門檻歸零等於所有隔離根
+  // (包括別人正在跑的那一份)都成為候選。
+  console.error('--older-than-min 需要一個 ≥1 的數字(分鐘)')
   process.exit(2)
 }
+const maxAgeMs = Number.isFinite(olderMin) ? olderMin * 60_000 : DEFAULT_MAX_AGE_MS
 
 const tempDir = tmpdir()
 console.log(`回收 ${tempDir} 之下的 e2e 隔離目錄(門檻 ${Math.round(maxAgeMs / 60_000)} 分鐘)${dryRun ? ' [dry-run]' : ''}…`)

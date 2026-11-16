@@ -235,7 +235,9 @@ async function typeInto(main, placeholderFragment, text) {
 /** 確認對話框的互動斷言:一次量完 focus 落點、Tab 循環、Esc 行為、可見性 */
 async function inspectDialog(main, label, expect) {
   const state = await main.evaluate(() => {
-    const d = document.querySelector('[role="dialog"]')
+    // 指名確認對話框:匯入預覽的 dialog 會與確認對話框疊在 DOM 上
+    // (query 首個永遠抓到預覽,它沒有 confirm-title/[data-confirm] → 空字串)
+    const d = document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')
     if (!d) return { present: false }
     const r = d.getBoundingClientRect()
     const cs = getComputedStyle(d)
@@ -333,7 +335,7 @@ async function phaseDialogs(main, tag) {
     await sleep(300)
     await clickBtn(main, 't=總覽')
     await sleep(900)
-    if (await main.evaluate(() => !!document.querySelector('[role="dialog"]')))
+    if (await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')))
       report.add('nav-asked-when-flushable', label, '切頁時又問了「放棄變更?」—— pending 寫入沖刷得掉,不該問')
     const hash1 = await main.evaluate(() => location.hash)
     if (!hash1.includes('dashboard')) report.add('nav-silent-blocked', label, `hash=${hash1}(預期導航到總覽)`) 
@@ -391,7 +393,7 @@ async function phaseDialogs(main, tag) {
       await main.keyboard.press('Tab').catch(() => {})
       await sleep(200)
       const inside = await main.evaluate(() => {
-        const d = document.querySelector('[role="dialog"]')
+        const d = document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')
         return d ? d.contains(document.activeElement) : null
       })
       if (inside === false)
@@ -399,13 +401,13 @@ async function phaseDialogs(main, tag) {
 
       // Esc 關閉後焦點要回到開啟前的元素,否則鍵盤使用者得從頭 Tab 一次
       const opener = await main.evaluate(() => {
-        const d = document.querySelector('[role="dialog"]')
+        const d = document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')
         return d ? d.getAttribute('data-opener') : null
       })
       void opener
       await main.keyboard.press('Escape').catch(() => {})
       await sleep(700)
-      if (await main.evaluate(() => !!document.querySelector('[role="dialog"]')))
+      if (await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')))
         report.add('dialog-esc-ignored', label, 'Esc 沒有關閉確認對話框')
       // 取消(Esc = 取消)之後那段字必須還在 —— 匯入沒有發生
       const val = await ta.inputValue().catch(() => '')

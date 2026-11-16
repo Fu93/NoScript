@@ -85,6 +85,19 @@ describe('localDataFileTargets —— 刪除範圍', () => {
     expect(targets.some((t) => t.path.endsWith('keep.bin'))).toBe(false)
   })
 
+  it('設定救援副本與原子寫入殘檔也屬於本機資料，不刪其他相似檔名', () => {
+    const oldSettings = seed('userData/settings.corrupt-1760000000000.json', '{"stt":{"cloud":{"apiKey":"legacy"}}}')
+    const settingsTmp = seed('userData/settings.json.tmp', 'partial settings')
+    const keyTmp = seed('userData/keys.enc.tmp-12345678-1234-1234-1234-123456789abc', 'partial cipher')
+    const unrelated = seed('userData/settings.corrupt-not-ours.json', 'keep')
+
+    const outcome = wipeMainLocalData({ userData, logDir })
+    expect(outcome.ok).toBe(true)
+    expect(outcome.removed.sort()).toEqual(['apiKeys', 'settings'])
+    for (const file of [oldSettings, settingsTmp, keyTmp]) expect(existsSync(file)).toBe(false)
+    expect(readFileSync(unrelated, 'utf-8')).toBe('keep')
+  })
+
   it('日誌目錄不存在時不拋例外(全新安裝還沒寫過日誌)', () => {
     expect(() => localDataFileTargets({ userData, logDir }, { readdirSync })).not.toThrow()
     expect(localDataFileTargets({ userData, logDir }, { readdirSync })).toHaveLength(2)

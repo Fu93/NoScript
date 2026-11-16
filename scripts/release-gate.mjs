@@ -187,6 +187,10 @@ const STEPS = [
   // electron-builder 鏈上的 high 目前沒有可用修復版本,設成紅燈只會讓這條
   // 規則永遠紅著(等於沒有規則)。理由見 scripts/lib/release-checks.mjs。
   { name: 'release-checks', cmd: [npm, 'run', 'release:checks'] },
+  // CI 會擋的兩項秒級離線檢查,補進本地閘門:本地過 ≠ CI 會過的漂移,
+  // 與 e2e manifest 消滅的是同一種「對『什麼算通過』有不同答案」(ci.yml secrets-scan、notices:check)。
+  { name: 'scan:secrets', cmd: [npm, 'run', 'scan:secrets'] },
+  { name: 'notices:check', cmd: [npm, 'run', 'notices:check'] },
   { name: 'unit', cmd: [npm, 'run', 'test'] },
   { name: 'audit:ui', cmd: [npm, 'run', 'audit:ui'] },
   { name: 'audit:deep', cmd: [npm, 'run', 'audit:deep'] },
@@ -194,11 +198,12 @@ const STEPS = [
   { name: 'audit:edge', cmd: [npm, 'run', 'audit:edge'] },
   { name: 'audit:journey', cmd: [npm, 'run', 'audit:journey'] },
   { name: 'audit:effects', cmd: [npm, 'run', 'audit:effects'] },
+  // audit:window 刻意不在這裡:它驅動**真實桌面視窗**(PowerShell + 原生視窗形狀),
+  // 需要互動桌面 session,CI 與無人值守環境跑不了;CI 的 audit 也不含它(audit-all.mjs 例外處理)。
   // e2e 走 run-e2e.mjs(讀 e2e/manifest.mjs),不是 npx playwright test。
   // 原先這裡是 `playwright test` = **全部** spec,比 CI 的封鎖清單多一支 ——
   // 本地閘門與 CI 對「什麼算通過」有不同答案,而沒有任何地方寫著這件事。
-  // 那一支不是被刪掉,是移到 advisory:它仍然會跑,只是不擋 merge
-  // (理由見 manifest.mjs 裡那一條)。
+  // (當年多出來的那支 practice-generation 已隨產品收斂刪除,advisory 名單目前為空。)
   { name: 'e2e', cmd: [node, 'scripts/run-e2e.mjs', 'blocking'], special: 'e2e' }
 ]
 
@@ -219,10 +224,21 @@ function fmt(ms) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
 }
 
+/**
+ * Windows 上以 `shell: true` 跑 npx/npm(.cmd 不能無 shell 直接 spawn,Node 18.20+ 會 EINVAL),
+ * 但 Node 在 shell 模式只把 args 用空格串接、**不加引號** —— e2e 的 `--grep` 值是含空格與
+ * `|` 的中文測試標題,會被 cmd.exe 拆成管線,flake 重跑因此從未真正生效。這裡在串接前
+ * 逐參數加上 cmd 的雙引號(內部 `"` 跳成 `""`);引號內的 `|`、`&`、空格都是字面值。
+ * 已知的殘餘缺口:cmd 仍會展開 `%VAR%` 形狀,測試標題不含該形狀,故不處理。
+ */
+function quoteWinArg(a) {
+  return /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a
+}
+
 /** 跑一條命令,串流輸出,回傳 exit code。 */
 function run(cmd, args, opts = {}) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, {
+    const child = spawn(cmd, isWin ? args.map(quoteWinArg) : args, {
       cwd: ROOT,
       stdio: 'inherit',
       shell: isWin,
@@ -316,15 +332,15 @@ export function extraSummary(name) {
  * 與其讓整個閘門跟著紅(然後人開始忽略紅燈),不如把 flake 與回歸分開。
  * 分不開的時候它就是回歸,閘門照樣紅。
  */
-async function runE2E() {
-  const jsonOut = join(ROOT, 'test-results', 'gate-full.json')
-  mkdirSync(join(ROOT, 'test-results'), { recursive: true })
+export async function runE2E(runCommand = run, root = ROOT) {
+  const jsonOut = join(root, 'test-results', 'gate-full.json')
+  mkdirSync(join(root, 'test-results'), { recursive: true })
   rmSync(jsonOut, { force: true })
 
   process.stdout.write(C.dim('  (第一次嘗試,收集失敗清單…)\n'))
   // 直接呼叫 playwright 而不是走 run-e2e.mjs:這裡需要拿到 JSON 報告來
   // 抽出失敗清單做「只重跑失敗的那幾支」。檔案清單仍然來自 manifest。
-  const first = await run(npx, ['playwright', 'test', ...blockingArgs(), '--reporter=list,json'], {
+  const first = await runCommand(npx, ['playwright', 'test', ...blockingArgs(), '--reporter=list,json'], {
     env: { PLAYWRIGHT_JSON_OUTPUT_NAME: jsonOut }
   })
   if (first === 0) return { code: 0, flaky: [] }
@@ -359,9 +375,8 @@ async function runE2E() {
       '\n'
   )
 
-  const second = await run(npx, ['playwright', 'test', ...files, '--grep', grep, '--retries=0'], {
-    env: AUDIT_ENV
-  })
+  // 與第一次使用相同環境；額外開 audit 橋會把真正的回歸誤判成 flake。
+  const second = await runCommand(npx, ['playwright', 'test', ...files, '--grep', grep, '--retries=0'])
   rmSync(jsonOut, { force: true })
 
   if (second === 0) {
@@ -447,10 +462,13 @@ function finish(timings, t0, flaky, failedAt) {
   console.log('')
   if (failedAt) {
     console.log(C.r(C.b(`✗ 閘門未通過 —— 停在 ${failedAt}`)))
-    process.exit(1)
+    // 用 exitCode 而不是 process.exit:stdout 接到管線(CI 日誌、| tee)時是非同步
+    // 寫入,process.exit 會丟掉緩衝區裡的內容 —— 而紅燈的那幾行恰是最需要進日誌的。
+    process.exitCode = 1
+    return
   }
   console.log(C.g(C.b('✓ 全部通過。這個樹可以交出去了。')))
-  process.exit(0)
+  process.exitCode = 0
 }
 
 // 只有被當腳本執行時才啟動。匯入這個模組是為了單獨測 checkAuditBaseline ——

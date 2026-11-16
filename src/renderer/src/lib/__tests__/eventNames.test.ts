@@ -60,8 +60,8 @@ describe('事件名一對一(P1-9,來源合約)', () => {
     ).toEqual(['BackupSection.tsx'])
   })
 
-  it('BackupSection 的三個備份失敗點仍然用 backup_failed', () => {
-    expect(countOf(readRel('components/BackupSection.tsx'), /'backup_failed'/g)).toBe(3)
+  it('BackupSection 的四個備份失敗點仍然用 backup_failed', () => {
+    expect(countOf(readRel('components/BackupSection.tsx'), /'backup_failed'/g)).toBe(4)
   })
 
   it('複製診斷報告的呼叫端仍是一對一的名字', () => {

@@ -64,6 +64,8 @@ export interface PrecheckInputs {
   displays: Array<{ workArea: Rect; primary: boolean }>
   clickThrough: boolean
   sttEngine: 'local' | 'cloud'
+  /** 雲端引擎的端點(Base URL 與模型)是否已填齊;Calibration 對同一組設定 fail-fast */
+  cloudConfigured: boolean
   /** null = 查不到;modelBytes 給文案用 */
   modelCached: boolean | null
   modelLabel: string
@@ -104,7 +106,7 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
   if (!i.captureProtected) {
     out.push({ id: 'capture', title: '擷取隱形', status: 'fail', detail: '「擷取隱形」目前是關閉的 —— 錄影或分享畫面時觀眾會看到浮層。', fix: { id: 'enable-capture-protection', label: '開啟擷取隱形' } })
   } else if (i.platform === 'win32') {
-    out.push({ id: 'capture', title: '擷取隱形', status: 'pass', detail: '已啟用（Windows 的視窗擷取排除）。', guidance: 'App 無法替其他錄影軟體驗證；正式錄影前請用你的軟體預錄 10 秒確認畫面裡沒有浮層。' })
+    out.push({ id: 'capture', title: '擷取隱形', status: 'pass', detail: '已啟用（Windows 的視窗擷取排除）。', guidance: 'App 內建「分享前模擬測試」（設定 → 提詞浮層）可以直接看每一個螢幕的擷取縮圖；正式錄影前再用實際要用的軟體小窗確認一次。' })
   } else if (i.platform === 'darwin') {
     const beta = i.macBeta && i.macBeta.state !== 'off' && i.macBeta.state !== 'unsupported' ? ` 進階擷取排除（私有 API・Beta・未實機驗證）：${describeMacCapture(i.macBeta)}` : ''
     out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: '已啟用，但 macOS 上的效果有限（未實機驗證）。', guidance: `新版 macOS 的 ScreenCaptureKit 螢幕錄影可能仍會拍到浮層。請務必預錄測試；或改用「錄單一視窗」的方式分享。${beta}` })
@@ -186,9 +188,17 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
     }
   }
 
-  // 7 跟讀模型
-  if (i.sttEngine === 'cloud') {
-    out.push({ id: 'model', title: '跟讀模型', status: 'pass', detail: '使用雲端辨識，不需要本機模型。' })
+  // 7 跟讀模型(跟讀管線**一律**載本機 Whisper —— useFollowMode 沒有 engine 分支;
+  // 舊文案「使用雲端辨識,不需要本機模型」是假話,最受害的正是因為下載失敗才改
+  // 雲端的人:自檢全 pass,按跟讀才第一次撞上下載)
+  if (i.sttEngine === 'cloud' && !i.cloudConfigured) {
+    out.push({
+      id: 'model',
+      title: '跟讀模型',
+      status: 'warn',
+      detail: '雲端辨識的端點沒有填齊（Base URL 與模型），轉錄會在開始前被擋下。',
+      guidance: '到設定頁把 Base URL 與模型填齊，或改回本地引擎。'
+    })
   } else if (i.modelCached === true) {
     out.push({ id: 'model', title: '跟讀模型', status: 'pass', detail: `${i.modelLabel} 已下載。` })
   } else if (i.modelCached === false) {

@@ -17,7 +17,10 @@
  *   幾十 MB 很正常,拿講稿的上限去擋它會擋掉真正的備份。兩個入口的合理上限不同,
  *   把它們混成一個共用常數只會讓其中一個錯。
  */
-export const MAX_SCRIPT_IMPORT_BYTES = 2 * 1024 * 1024
+import { maxImportBytesForName } from './import'
+import { MAX_TEXT_BYTES } from './import/limits'
+
+export const MAX_SCRIPT_IMPORT_BYTES = MAX_TEXT_BYTES
 
 /** 人話的檔案大小(使用者看到的是 MB,不是 bytes)。 */
 function mb(bytes: number): string {
@@ -32,10 +35,11 @@ function mb(bytes: number): string {
  */
 export function describeImportTooLarge(
   size: number | undefined,
-  max: number = MAX_SCRIPT_IMPORT_BYTES
+  fileName = ''
 ): string | null {
+  const max = maxImportBytesForName(fileName)
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= max) return null
-  return `這個檔案是 ${mb(size)}，超過講稿匯入的上限 ${mb(max)}。講稿是文字稿 —— 大到這種程度通常不是選錯了檔案（例如影片或資料備份）。請確認後再匯入一次。`
+  return `這個檔案是 ${mb(size)}，超過講稿匯入的上限 ${mb(max)}。大到這種程度可能是選錯了檔案（例如影片或資料備份）。請確認後再匯入一次。`
 }
 
 /** 講稿匯入支援的副檔名(沒有副檔名的純文字檔也放行) */

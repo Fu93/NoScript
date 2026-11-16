@@ -15,8 +15,11 @@ describe('renderer CSP 嚴格度', () => {
     const c = dir('connect-src')
     expect(c.length).toBeGreaterThan(0)
     for (const bad of ['*', 'https:', 'http:', 'ws:', 'wss:']) expect(c).not.toContain(bad)
-    // 只允許:自己、app:、blob/data,與模型下載必要的 HuggingFace / onnxruntime CDN
-    for (const s of c) expect(s).toMatch(/^('self'|app:|blob:|data:|https:\/\/(\*\.)?(huggingface\.co|hf\.co)|https:\/\/cdn\.jsdelivr\.net)$/)
+    // 只允許:自己、app:、blob,與模型下載必要的 HuggingFace / onnxruntime CDN。
+    // data: 刻意**不在** connect-src(2026-11-07 移除):它從初始模板帶進來,
+    // 全 repo 沒有任何消費者 —— transformers.js 的 wasm glue 走 https→blob:,
+    // 模型走 https;留著只會讓被注入的程式碼可以不經網路塞 payload。
+    for (const s of c) expect(s).toMatch(/^('self'|app:|blob:|https:\/\/(\*\.)?(huggingface\.co|hf\.co)|https:\/\/cdn\.jsdelivr\.net)$/)
   })
   it('script-src 不含 unsafe-inline / unsafe-eval / 任意 https', () => {
     const s = dir('script-src')

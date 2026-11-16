@@ -187,7 +187,7 @@ export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean })
           fontSize: '0.6em',
           lineHeight: 1.4,
           letterSpacing: '0.16em',
-          opacity: 0.62,
+          opacity: 0.7,
           marginTop: '1.6em',
           marginBottom: '0.5em'
         }}
@@ -266,7 +266,8 @@ export function ScrollSurface({
           fontSize: settings.fontSize,
           lineHeight: settings.lineHeight,
           textShadow: '0 1px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)',
-          letterSpacing: '0.02em',
+          // 字間距設定走 --tp-letter-spacing(OverlayApp 根);0.02em 是未設定的舊基線
+          letterSpacing: 'var(--tp-letter-spacing, 0.02em)',
           ...(settings.columnChars > 0
             ? { maxWidth: columnMaxWidthPx(settings.columnChars, settings.fontSize), marginInline: 'auto' }
             : {})
@@ -394,6 +395,7 @@ export function PhraseSurface({
     <FitColumn fontSize={fontSize}>
       {/* 行寬鎖 30-35 字(W3C 中文排版甜蜜點),一眼掃完不動頭 */}
       <div
+        data-phrase-text="1"
         className="tp-text flex max-w-[32em] flex-wrap gap-x-3 gap-y-1 font-semibold select-none"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
@@ -428,6 +430,7 @@ export function PhraseSurface({
         <div
           className="mt-3 truncate border-t border-studio-rule pt-2 text-studio-400 select-none"
           style={{ fontSize: fitPx(Math.max(14, fontSize * 0.55)) }}
+          title={nextSentence}
         >
           下一句：{stripHeadingMark(nextSentence)}
         </div>
@@ -458,6 +461,7 @@ export function BulletSurface({
   return (
     <FitColumn fontSize={fontSize * 1.05} className="select-none">
       <div
+        data-bullet-title="1"
         className="font-semibold text-white"
         style={{ fontSize: fitPx(fontSize * 1.05), lineHeight: 1.7, textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
       >
@@ -473,7 +477,7 @@ export function BulletSurface({
           ))}
         </ul>
       )}
-      <div className="mt-3 text-[10px] tabular-nums text-studio-400">
+      <div data-bullet-page="1" className="mt-3 text-[10px] tabular-nums text-studio-400">
         {state.bulletIndex + 1} / {model.bullets.length} ・ ← → 切換
       </div>
     </FitColumn>
@@ -507,12 +511,12 @@ export function LensSurface({
           {bullet?.title ?? '—'}
         </div>
         {bullet && bullet.subPoints.length > 0 && (
-          <div className="mt-0.5 truncate text-[11px] text-studio-400" style={{ opacity: 0.8 }}>
+          <div className="mt-0.5 truncate text-[11px] text-studio-400" style={{ opacity: 0.8 }} title={bullet.subPoints[0]}>
             {bullet.subPoints[0]}
           </div>
         )}
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.7 }} title={`下一點：${next?.title ?? '（結束）'}`}>
             下一點：{next?.title ?? '（結束）'}
           </div>
         )}
@@ -547,7 +551,7 @@ export function LensSurface({
           ))}
         </div>
         {!suppressBottom && (
-          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.62 }}>
+          <div className="mt-auto truncate pb-1.5 text-[11px] text-studio-400" style={{ opacity: 0.7 }} title={`下一詞組：${nextChunk ?? '（結束）'}`}>
             下一詞組：{nextChunk ?? '（結束）'}
           </div>
         )}
@@ -573,7 +577,8 @@ export function LensSurface({
     <div className="flex min-h-0 flex-1 flex-col px-4 pt-1.5 select-none">
       <div
         className="min-h-[23px] truncate leading-snug text-studio-300 reading-shadow"
-        style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.38 }}
+        style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.5 }}
+        title={prevSentence ?? undefined}
       >
         {prevSentence}
       </div>
@@ -603,7 +608,8 @@ export function LensSurface({
       {!suppressBottom && (
         <div
           className="truncate pb-1.5 leading-snug text-studio-300 reading-shadow"
-          style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.62 }}
+          style={{ fontSize: LENS_CONTEXT_FONT_PX, opacity: 0.7 }}
+          title={nextSentence ? `下一句：${nextSentence}` : undefined}
         >
           下一句：{nextSentence ?? '—'}
         </div>
@@ -629,6 +635,7 @@ export function KaraokeSurface({
     <FitColumn fontSize={fontSize} className="select-none">
       {/* 同 LensSurface:詞距只留在原文有空白的邊界(見 karaokeTokenSpacing) */}
       <div
+        data-karaoke-text="1"
         className="tp-text flex flex-wrap gap-y-0.5 font-semibold"
         style={{ fontSize: fitPx(fontSize), lineHeight: PhraseVisuals.LINE_HEIGHT }}
       >
@@ -640,7 +647,7 @@ export function KaraokeSurface({
               key={i}
               className={cn('transition-colors duration-100', tokenGapAt(spacing, i + 1) && 'mr-2')}
               style={{
-                color: active ? '#fff' : done ? 'var(--color-studio-400)' : 'var(--color-studio-600)',
+                color: active ? '#fff' : done ? 'var(--color-studio-400)' : 'var(--color-studio-400)',
                 textShadow: active
                   ? '0 0 12px rgba(255,255,255,0.35), 0 1px 6px rgba(0,0,0,0.85)'
                   : undefined
@@ -667,7 +674,7 @@ export function GuideLine({ pos, width }: { pos: number; width: number }): JSX.E
     <div
       data-guide-line="1"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-6 rounded-full bg-amber-300/70"
+      className="pointer-events-none absolute inset-x-6 rounded-full bg-warn-300/70"
       style={{ top: `${pos * 100}%`, height: width }}
     />
   )

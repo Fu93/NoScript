@@ -135,10 +135,10 @@ describe('scroll 模式', () => {
     expect(engine.tick(1000)).toBe('continuous')
     expect(engine.getState().scrollPos).toBeCloseTo(60, 5)
 
-    // 60px/s × 14s = 840 = max → 完成
+    // 60px/s;max = 1000 - 200 = 800(不再外加尾部緩衝,見 engine.maxScroll)→ 完成
     expect(engine.tick(15000)).toBe('discrete')
     expect(engine.getState().status).toBe('completed')
-    expect(engine.getState().scrollPos).toBe(840)
+    expect(engine.getState().scrollPos).toBe(800)
   })
 
   it('超出邊界的 scrollPos 被夾在最大值', () => {
@@ -149,14 +149,15 @@ describe('scroll 模式', () => {
     )
     engine.play()
     engine.tick(0)
-    engine.tick(5000) // 3000px 遠超 840
-    expect(engine.getState().scrollPos).toBe(840)
+    engine.tick(5000) // 3000px 遠超 800
+    expect(engine.getState().scrollPos).toBe(800)
     expect(engine.getState().status).toBe('completed')
   })
 
   it('尚未量測捲動容器時不完成也不推進(藥丸形態換稿的實測症狀)', () => {
     // 藥丸(收合)沒有捲動容器 → opts 缺 totalH/wrapH。舊行為:maxScroll 退化成
-    // 40px,播放約 600ms 就被標成 completed,展開後也永遠回不來。
+    // 40px(舊版的尾部緩衝),播放約 600ms 就被標成 completed,展開後也永遠回不來。
+    // 現在退化值是 0,同樣會一幀內 completed —— 防線本身仍然必要。
     const engine = new TeleprompterEngine(
       makeModel(),
       { rate: 1, scrollSpeed: 60, maxTickDtMs: 60_000 },
@@ -173,8 +174,10 @@ describe('scroll 模式', () => {
 
   it('內容一頁放得下時不完成也不推進(短稿「秒播畢」的實測症狀)', () => {
     // 預設浮層 720×260 扣掉工具列約 4 行,約 96 字以內的稿開箱即中。
-    // 舊行為:maxScroll = max(0, 180 - 200 + 40) = 40px 全是尾部緩衝,
+    // 舊行為:尾部緩衝讓 maxScroll > 0(40px 全是緩衝),
     // 按「開始提詞」(自動播放)後一幀之內 playing → completed,畫面寫「已播畢」。
+    // 現在 maxScroll = max(0, 180 - 200) = 0,但 hasScrollableOverflow 的行高門檻
+    // 仍必要(只溢出幾 px 的稿同樣不該宣告完成)。
     // 與上一條是**同一個症狀的兩個成因**:那條是「沒量到」,這條是「量到了但本來就短」。
     const engine = new TeleprompterEngine(
       makeModel(),
@@ -220,10 +223,36 @@ describe('scroll 模式', () => {
     expect(engine.scrollable).toBe(true)
     engine.play()
     engine.tick(0)
-    // maxScroll = 245 - 200 + 40 = 85;60px/s → 85/60 s 後完成
+    // maxScroll = 245 - 200 = 45;60px/s → 45/60 s 後完成
     expect(engine.tick(2000)).toBe('discrete')
     expect(engine.getState().status).toBe('completed')
-    expect(engine.getState().scrollPos).toBe(85)
+    expect(engine.getState().scrollPos).toBe(45)
+  })
+
+  it('定時捲動:速度 = maxScroll ÷ 目標時長,蓋過語速推導', () => {
+    const engine = new TeleprompterEngine(
+      makeModel(),
+      { rate: 1, scrollSpeed: 60, paceCpm: 240, totalH: 1000, wrapH: 200, timedScrollSec: 10, maxTickDtMs: 60_000 },
+      'scroll'
+    )
+    expect(engine.scrollable).toBe(true)
+    engine.play()
+    engine.tick(0)
+    // maxScroll = 800(可捲動距離,不含尾端 spacer);10 秒 → 80 px/s,不是 paceCpm 推導值
+    expect(engine.tick(1000)).toBe('continuous')
+    expect(engine.getState().scrollPos).toBeCloseTo(80, 5)
+  })
+
+  it('定時捲動:0 或未量測時退回一般速度', () => {
+    const off = new TeleprompterEngine(
+      makeModel(),
+      { rate: 1, scrollSpeed: 60, totalH: 1000, wrapH: 200, timedScrollSec: 0, maxTickDtMs: 60_000 },
+      'scroll'
+    )
+    off.play()
+    off.tick(0)
+    expect(off.tick(1000)).toBe('continuous')
+    expect(off.getState().scrollPos).toBeCloseTo(60, 5)
   })
 
   it('量測到容器後,播放中的捲動立刻接上', () => {
@@ -320,7 +349,7 @@ describe('查詢介面', () => {
       { rate: 1, scrollSpeed: 60, totalH: 1000, wrapH: 200 },
       'scroll'
     )
-    expect(scroll.getRemainingMs()).toBe((840 / 60) * 1000)
+    expect(scroll.getRemainingMs()).toBe((800 / 60) * 1000)
     expect(scroll.scrollable).toBe(true)
 
     const bullet = new TeleprompterEngine(makeModel(), { rate: 1, scrollSpeed: 60 }, 'bullet')
@@ -368,7 +397,7 @@ describe('暫停期間的手動捲動與 bullet 待機前進', () => {
     engine.seekScroll(-50)
     expect(engine.getState().scrollPos).toBe(0)
     engine.seekScroll(99_999)
-    expect(engine.getState().scrollPos).toBe(840) // 1000 - 200 + 40
+    expect(engine.getState().scrollPos).toBe(800) // 1000 - 200(可表達上限,不再外加緩衝)
   })
 
   it('bullet 模式待機中按「下一個重點」:重點前進且狀態轉為 paused', () => {

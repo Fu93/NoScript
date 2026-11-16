@@ -10,10 +10,11 @@ import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
-import { consumeStartupNotice, mergeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
+import { consumeStartupNotice, mergeSettingsPatch, sanitizeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
+import { writeTextFileAtomically } from './atomicExport'
 import { broadcastSettings, state } from './state'
 import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
@@ -33,6 +34,7 @@ import {
   showMainWindow
 } from './windows'
 import { logFromRenderer, logDir, logMain } from './logging'
+import { redactMessageSecrets } from '@shared/observability'
 import {
   abortVideoRecording,
   appendVideoChunk,
@@ -131,7 +133,9 @@ export function registerHotkeys(): void {
     // 僅測試:AI_TP_E2E_NO_GLOBAL_HOTKEYS=1 時不向 OS 註冊(e2e 走稽核橋觸發同一個處理函式)。
     // 否則測試期間 Alt+←/→/↑/↓、Alt+K 會被整台電腦攔走 —— 使用者在別的程式按 Alt+← 回上一頁會失靈。
     // 一般使用者沒有這個環境變數,行為不變。
-    if (process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] === '1') return
+    // 只在未打包版生效:安裝版殼上殘留這個變數時,所有全域熱鍵(含穿透逃生鍵)會靜默失效,
+    // 且 escapeHotkeyForClickThrough 會因衝突名單為空而誤判逃生鍵可用(isPackaged 是安全邊界)。
+    if (!app.isPackaged && process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] === '1') return
     let ok = false
     try {
       ok = globalShortcut.register(accel, fn)
@@ -222,7 +226,12 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.SettingsGet, () => settings())
 
-  ipcMain.handle(IPC.SettingsSet, (_e, patch: unknown) => {
+  ipcMain.handle(IPC.SettingsSet, (_e, rawPatch: unknown) => {
+    // 紅隊 F1:未知鍵丟棄 + 字串夾 4KB — settings 是唯一無界通道,被控 renderer
+    // 可以塞 100MB junk 進 settings.json 並在重啟後存活。sanitize 在 validate 之前:
+    // 先把不認識的東西剝掉,再做形狀驗證(載入路徑保留未知鍵以兼容舊檔,IPC 寫入不保留)。
+    const patch = sanitizeSettingsPatch(rawPatch)
+    if (patch === null) return false
     /**
      * 形狀不對的 patch 在**任何賦值之前**整包退回去。
      *
@@ -258,7 +267,20 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.OverlayShow, (_e, payload: { title?: string; content?: string }) => {
-    state.lastOverlayPayload = payload ?? {}
+    // 紅隊 F2:payload 來自 renderer(可被 XSS),形狀與大小都要閘 —
+    // main 會長期持有這個物件,且原樣轉發給浮層。只留已知鍵、字串夾長度。
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      const raw = payload as Record<string, unknown>
+      state.lastOverlayPayload = {
+        ...(typeof raw.title === 'string' ? { title: raw.title.slice(0, 200) } : {}),
+        ...(typeof raw.content === 'string' ? { content: raw.content.slice(0, 4_000_000) } : {}),
+        ...(Number.isFinite(raw.scriptId) ? { scriptId: raw.scriptId as number } : {}),
+        ...(typeof raw.lang === 'string' ? { lang: raw.lang.slice(0, 10) } : {}),
+        ...(raw.sync === true ? { sync: true } : {})
+      }
+    } else {
+      state.lastOverlayPayload = {}
+    }
     setOverlayVisible(true)
     state.overlayWindow?.webContents.send(IPC.OverlayLoadScript, state.lastOverlayPayload)
   })
@@ -280,7 +302,15 @@ export function registerIpc(): void {
    */
   ipcMain.handle(IPC.OverlaySync, (_e, payload: OverlayShowPayload) => {
     if (!canSyncOverlayScript(state.lastOverlayPayload, payload)) return false
-    const { sync: _ignored, ...rest } = payload
+    // 與 OverlayShow 同一標準夾限:超大內容經存檔同步灌進浮層會造成
+    // 凍結→崩潰→reload→再灌入的循環(紅隊第十一輪發現 1)
+    const clamped: OverlayShowPayload = {}
+    // typeof 而非 truthy:使用者把稿清空後存檔,content 是 '' —— 也必須同步過去,
+    // 否則浮層會繼續顯示清空前的舊稿。
+    if (typeof payload.title === 'string') clamped.title = payload.title.slice(0, 200)
+    if (typeof payload.content === 'string') clamped.content = payload.content.slice(0, 4_000_000)
+    if (Number.isFinite(payload.scriptId)) clamped.scriptId = payload.scriptId
+    const { sync: _ignored, ...rest } = clamped
     state.lastOverlayPayload = rest
     const win = state.overlayWindow
     // isDestroyed 守衛:存檔是日常操作,而浮層視窗關閉/重建之間是有空窗的,
@@ -297,6 +327,9 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.OverlayIsVisible, () => state.overlayWindow?.isVisible() ?? false)
 
   ipcMain.handle(IPC.OverlaySetClickThrough, (_e, v: boolean) => {
+    // main 不信任 renderer 的形狀:型別錯了就整包忽略,而不是把壞值寫進 settings
+    // (SettingsSet 走 mergeSettingsPatch 先驗形狀;這幾個直寫的 handler 靠這道閘補上同一條紀律)。
+    if (typeof v !== 'boolean') return
     state.settings.overlay.clickThrough = v
     saveSettingsThrottled(state.settings)
     applyOverlayWindowSettings()
@@ -313,6 +346,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.MacCaptureStatus, () => macPrivateCaptureStatus())
 
   ipcMain.handle(IPC.OverlaySetCaptureProtection, (_e, v: boolean) => {
+    if (typeof v !== 'boolean') return
     state.settings.overlay.captureProtected = v
     saveSettingsThrottled(state.settings)
     applyOverlayWindowSettings()
@@ -336,6 +370,10 @@ export function registerIpc(): void {
    *    視窗尺寸本身現在由形態決定，見 applyOverlayWindowSettings。）
    */
   ipcMain.handle(IPC.OverlaySetSize, (_e, w: number, h: number) => {
+    // 壞幀防護:Math.round(NaN)=NaN、Math.max(280,NaN) 仍是 NaN,會以 NaN 寫進 settings,
+    // JSON 序列化成 null → 下次啟動 validateSettingsPatch 拒整份檔 → 全部設定回退預設。
+    // morph 動畫的退化幀真的會送出 NaN(實測過),所以這裡必須在賦值之前擋掉。
+    if (!Number.isFinite(w) || !Number.isFinite(h)) return
     const shape = overlayShapeOf(state.settings.overlay)
     if (shape === 'expanded') {
       state.settings.overlay.width = Math.max(EXPANDED_MIN.w, Math.round(w))
@@ -352,6 +390,8 @@ export function registerIpc(): void {
    *  —— 材質會鋪滿視窗矩形、而且 setBackgroundMaterial 會把底色重設回白色
    *  (兩者都是實測結論,見 windows.ts 的 createOverlayWindow)。 */
   ipcMain.handle(IPC.OverlaySetSizeLive, (_e, w: number, h: number) => {
+    // 同 OverlaySetSize 的壞幀防護:每幀 setSize(NaN) 會讓 morph 動畫以原生例外收場。
+    if (!Number.isFinite(w) || !Number.isFinite(h)) return
     if (state.overlayWindow && !state.overlayWindow.isDestroyed()) {
       // 形態下限必須跟著動畫走,理由見 applyOverlayMinSize 的註解。
       // 這裡不能整包走 applyOverlayWindowSettings:那會每帧做 setContentProtection 與
@@ -454,7 +494,12 @@ export function registerIpc(): void {
   })
   ipcMain.handle(IPC.VideoRecordingChunk, async (_e, bytes: Uint8Array) => {
     try {
-      return await appendVideoChunk(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer))
+      // 紅隊 F4:型別嚴格化 — 原本的 `new Uint8Array(bytes as ArrayBuffer)` 在 bytes
+      // 是數字時會零化分配任意大小記憶體(2GB 分配 = 幾 byte 的 IPC 封包,main 被打掛)。
+      // 只接受 Uint8Array,且單片上限 64MB(錄影分片實際 ~500KB/片,上限只擋攻擊)。
+      if (!(bytes instanceof Uint8Array)) return { ok: false, error: 'invalid-chunk-type' }
+      if (bytes.byteLength > 64 * 1024 * 1024) return { ok: false, error: 'chunk-too-large' }
+      return await appendVideoChunk(bytes)
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -486,7 +531,9 @@ export function registerIpc(): void {
   })
   ipcMain.handle(IPC.VideoRecordingOrphans, () => listOrphanRecordings())
   ipcMain.handle(IPC.VideoRecordingResolveOrphans, (_e, args: { mode: 'keep' | 'discard' }) =>
-    resolveOrphanRecordings(args?.mode === 'keep' ? 'keep' : 'discard')
+    // 驗證失敗的預設方向必須是破壞性較小的 keep:畸形輸入(含 undefined、未來改名)
+    // 若落到 discard,會 unlink 掉所有當機/斷電救回的錄影 —— 那是救援功能的全部價值。
+    resolveOrphanRecordings(args?.mode === 'discard' ? 'discard' : 'keep')
   )
 
   // ---- 分享前模擬測試:回傳全部螢幕的擷取縮圖(擷取保護生效時浮層不會出現)----
@@ -554,7 +601,10 @@ export function registerIpc(): void {
       displayId: screen.getDisplayMatching(win.getBounds()).id,
       cameraLabel: label
     }
-    saveSettings(state.settings)
+    // 節流而非同步落盤(與 moveOverlayToDisplay 同一個教訓):磁碟滿時同步
+    // writeSettingsFileAtomic throw → handler reject → renderer 的 void 呼叫只留
+    // unhandledRejection,「鎖定」靜默失敗。
+    saveSettingsThrottled(state.settings)
     // 廣播兩個消費者:① 貼鏡工具列的「◎ 鎖定」按鈕顏色(已鎖定=綠)② 進貼鏡的
     // 自動停靠讀的是 renderer 側的 o.gazeAnchor —— 不廣播的話,鎖定後要重啟 App
     // 自動停靠才會生效,而那是「按了鎖定卻什麼都沒發生」的最糟版本。
@@ -694,9 +744,11 @@ export function registerIpc(): void {
   // ---- 在檔案總管顯示檔案 ----
   ipcMain.handle(IPC.RevealPath, async (_e, path: string) => {
     if (!path || typeof path !== 'string') return
-    // 只 reveal 真的存在檔案:呼叫端是「開啟錄影檔所在資料夾」,路徑來自
-    // 存檔對話框;存在性檢查讓壞路徑(檔案已被移走/改名)安靜地無事發生,
-    // 而不是開一個空的檔案總管視窗讓使用者以為 app 瘋了。
+    // 只 reveal 真的存在檔案:呼叫端是「開啟錄影檔所在資料夾」,路徑來自存檔對話框
+    // —— 包含使用者自選的任意位置(Scripts.tsx 的預覽對這種檔案明確降級成
+    // 「App 內不預覽、按鈕用系統播放器開啟」),所以**不能**限縮到 recordingRoots。
+    // 存在性檢查讓壞路徑(檔案已被移走/改名)安靜地無事發生,而不是開一個空的
+    // 檔案總管視窗讓使用者以為 app 瘋了。
     try {
       const info = await stat(path)
       if (!info.isFile()) return
@@ -718,7 +770,9 @@ export function registerIpc(): void {
 
   // ---- 崩潰回報基礎:renderer 錯誤落盤 + 開啟記錄資料夾 ----
   ipcMain.handle(IPC.LogFromRenderer, (_e, args: { level: 'ERROR' | 'WARN' | 'INFO'; message: string }) => {
-    logFromRenderer(args.level, String(args.message).slice(0, 4000))
+    // renderer 的自由文字通道:與 recordEvent 的 message 同一待遇 —— 內容有一部分
+    // 不是我們寫的(供應商原文),寧可過度遮蔽。
+    logFromRenderer(args.level, redactMessageSecrets(String(args.message).slice(0, 4000)))
   })
 
   ipcMain.handle(IPC.OpenLogDir, () => {
@@ -789,7 +843,7 @@ export function registerIpc(): void {
     })
     if (canceled || !filePath) return { ok: false, error: 'canceled' }
     try {
-      await writeFile(filePath, args.content, 'utf-8')
+      await writeTextFileAtomically(filePath, args.content)
     } catch (err) {
       throw new Error(`匯出失敗，檔案沒有寫入（${err instanceof Error ? err.message : String(err)}）`)
     }
@@ -882,10 +936,15 @@ export function registerIpc(): void {
      * 的地方 —— 寫在 `if (!win) return` 之後的話,它會跟標題一起被跳過,而那個缺陷
      * 只在「錄影中把主視窗關掉」這個組合下才看得到。
      */
-    setTrayCaptureIndicator(!!s?.active, s?.label)
+    // label 不驗字串的話:setTitle 丟 TypeError(handler reject,renderer 端是 void
+    // 呼叫,只留無人看的 unhandledRejection);匣那邊 label?.trim() 對數字也會丟。
+    // 指示不該成為故障源 —— 與 tray.ts 為同一呼叫端吞例外的理由一致。
+    // 紅隊 F3:label 是唯一「未遮蔽、無上限」進日誌的 renderer 文字 — 夾長度 + 遮蔽
+    const label = typeof s?.label === 'string' ? redactMessageSecrets(s.label.slice(0, 80)) : ''
+    setTrayCaptureIndicator(!!s?.active, label || undefined)
     const win = state.mainWindow
     if (!win || win.isDestroyed()) return
-    win.setTitle(s?.active ? s.label || '真詞 ScriptZen' : '真詞 ScriptZen')
+    win.setTitle(s?.active ? label || '真詞 ScriptZen' : '真詞 ScriptZen')
     // flashFrame(true):Windows/Linux 閃工作列直到視窗取得焦點;macOS 是 dock
     // 退避一次。停止時呼叫 false 只是停止目前的閃爍,不會反向閃。
     win.flashFrame(!!s?.active)

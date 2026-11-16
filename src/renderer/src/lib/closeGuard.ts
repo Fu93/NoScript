@@ -37,6 +37,7 @@
  */
 import { useEffect } from 'react'
 import { confirmDialog } from './confirm'
+import { isOverlayWindow } from './windowRole'
 
 interface GuardEntry {
   /** 上一次 render 傳進來的訊息(null = 沒有阻擋) */
@@ -191,7 +192,12 @@ export function installCloseGuard(): void {
   // 「停止並儲存」再關閉」但畫面上根本沒在錄音,而且只能選「放棄並關閉」才關得掉。
   //
   // 放在 installCloseGuard 而不是某個元件裡:它必須比任何 useCloseGuard 更早跑。
-  if (window.api?.setCloseBlocker) {
+  //
+  // 只限主視窗:closeBlocker 在 main 端是**單一共享值**,而這份 entry 由兩個視窗
+  // 共用。浮層 renderer 重載/重建(崩潰後 render-process-gone、下次 overlayShow)
+  // 也會跑到這裡 —— 不限視窗的話,浮層啟動會把**主視窗**正在生效的守衛
+  // (錄影中的「正在錄影。請先按停止…」)靜默清空,按 X 就直接關了。
+  if (!isOverlayWindow() && window.api?.setCloseBlocker) {
     reported = null
     void window.api.setCloseBlocker(null)
   }

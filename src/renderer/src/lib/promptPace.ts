@@ -56,6 +56,8 @@ export interface PromptPace {
   charsPerMin: number | null
   /** 這個數字是怎麼來的 —— 顯示在游標提示裡,讓使用者能自己判斷可不可信 */
   basis: string
+  /** 定時捲動:估時就是使用者給的目標時長(estimatePromptLabel 直接用它) */
+  fixedMinutes?: number
 }
 
 export interface PromptPaceInput {
@@ -72,6 +74,8 @@ export interface PromptPaceInput {
   rate: number
   /** 個人化校準量到的語速;沒有校準時為 null */
   personalCpm?: number | null
+  /** 定時捲動的目標時長(分鐘);> 0 且模式為連續捲動時,估時的答案就是它 */
+  timedScrollMin?: number
 }
 
 /** 依目前的浮層設定,算出各模式真正的推進節奏 */
@@ -83,6 +87,15 @@ export function promptPace(o: PromptPaceInput): PromptPace {
   }
 
   if (o.mode === 'scroll') {
+    // 定時捲動:浮層的速度 = 可捲動距離 ÷ 目標時長,估時的答案就是目標本身
+    // (「十分鐘報告就是十分鐘」);字/分在這個模式下不是真相。
+    if (o.timedScrollMin != null && o.timedScrollMin > 0) {
+      return {
+        charsPerMin: null,
+        fixedMinutes: o.timedScrollMin,
+        basis: `定時捲動：目標 ${o.timedScrollMin} 分鐘（速度由浮層自動換算）`
+      }
+    }
     // 捲動模式的字速**就是**設定裡的那個字/分(clampPace 會處理壞值與帶外值),
     // 不經過 px/s ↔ 字/分的換算 —— 那條換算過去算錯 13 倍。
     const charsPerMin = clampPace(Math.round(o.paceCpm))
@@ -122,6 +135,11 @@ export function promptPace(o: PromptPaceInput): PromptPace {
 export function estimatePromptLabel(content: string, pace: PromptPace): string {
   const c = countUnits(blankHeadingLines(content))
   if (c.units === 0) return content.trim() ? '—' : '還沒有內容'
+  if (pace.fixedMinutes != null && pace.fixedMinutes > 0) {
+    const lang = dominantLang(c)
+    const amount = lang === 'en' ? `${c.latinWords} 詞` : lang === 'mixed' ? `${c.cjk} 字 + ${c.latinWords} 詞` : `${c.cjk} 字`
+    return `約 ${pace.fixedMinutes} 分鐘（定時捲動；${amount}）`
+  }
   if (pace.charsPerMin === null) return '手動翻頁'
   if (pace.charsPerMin <= 0) return '—'
   const minutes = Math.max(1, Math.round(c.units / pace.charsPerMin))

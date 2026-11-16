@@ -20,9 +20,14 @@ type Handler = (e: { preventDefault: () => void }, ...rest: unknown[]) => void
 // vi.hoisted 是 vitest 官方為此提供的解法:在提升階段就建立好,兩邊共用同一份。
 const h = vi.hoisted(() => ({
   windowHandlers: new Map<string, (e: { preventDefault: () => void }) => void>(),
+  webHandlers: new Map<string, (...args: unknown[]) => void>(),
   sent: [] as Array<{ channel: string; payload: unknown }>,
-  messageBox: vi.fn(async () => ({ response: 1 }))
+  messageBox: vi.fn(async () => ({ response: 1 })),
+  finalize: vi.fn(async () => true),
+  reload: vi.fn()
 }))
+
+vi.mock('../videoRecording', () => ({ finalizeInterruptedVideoRecording: h.finalize }))
 
 vi.mock('electron', () => ({
   app: {
@@ -34,7 +39,7 @@ vi.mock('electron', () => ({
   BrowserWindow: class {
     webContents = {
       setWindowOpenHandler: vi.fn(),
-      on: vi.fn(),
+      on: (event: string, fn: (...args: unknown[]) => void) => { h.webHandlers.set(event, fn) },
       send: (channel: string, payload: unknown) => h.sent.push({ channel, payload }),
       isCrashed: () => false,
       setBackgroundMaterial: vi.fn(),
@@ -50,6 +55,7 @@ vi.mock('electron', () => ({
     show = vi.fn()
     close = vi.fn()
     focus = vi.fn()
+    reload = h.reload
     loadURL = vi.fn()
     loadFile = vi.fn()
     setMenuBarVisibility = vi.fn()
@@ -76,8 +82,11 @@ function fireClose(): boolean {
 describe('關閉確認:對話框還沒回答時再按一次 X', () => {
   beforeEach(() => {
     h.windowHandlers.clear()
+    h.webHandlers.clear()
     h.sent.length = 0
     h.messageBox.mockClear()
+    h.finalize.mockClear()
+    h.reload.mockClear()
     state.closeBlocker = null
     createMainWindow()
   })
@@ -105,5 +114,14 @@ describe('關閉確認:對話框還沒回答時再按一次 X', () => {
     cancelCloseRequest()
     expect(fireClose()).toBe(true)
     expect(h.sent.filter((s) => s.channel === IPC.AppCloseRequested)).toHaveLength(2)
+  })
+
+  it('主視窗 renderer 崩潰後先關閉錄影，再重載供當次工作階段救援', async () => {
+    state.isRecording = true
+    h.webHandlers.get('render-process-gone')?.({}, { reason: 'crashed', exitCode: 1 })
+    expect(h.finalize).toHaveBeenCalledOnce()
+    expect(h.reload).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce())
+    expect(state.isRecording).toBe(false)
   })
 })

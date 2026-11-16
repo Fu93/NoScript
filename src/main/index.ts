@@ -53,8 +53,12 @@ const isolation = resolveE2EIsolation({
 // (IndexedDB)、設定、金鑰與日誌會「全部不見」。顯式釘住 = 零遷移、舊資料原地沿用。
 // e2e 隔離(下一段)會再覆寫,不受影響。
 // 但命令列明確給了 --user-data-dir 就尊重它(見 userDataPin.ts:曾讓 e2e 與冒煙腳本寫進真實設定)。
-// 測試環境一律假攝影機/假麥克風(見 testMedia.ts);一般使用者是空陣列
-for (const sw of testMediaSwitches(process.env)) app.commandLine.appendSwitch(sw)
+// 測試環境一律假攝影機/假麥克風(見 testMedia.ts);一般使用者是空陣列。
+// 只在未打包版生效:安裝版使用者殼上殘留 AI_TP_E2E_FAKE_MEDIA=1 時,錄出來的會是
+// 假內容 —— 與上面 resolveE2EIsolation 對 isPackaged 的待遇同方向
+// (「isPackaged 是安全邊界,不是整潔偏好」)。AI_TP_E2E_DISPLAY 刻意不受此閘,
+// 見 windows.ts e2eTestDisplay 的註解(打包版量測需要它)。
+if (!app.isPackaged) for (const sw of testMediaSwitches(process.env)) app.commandLine.appendSwitch(sw)
 
 if (shouldPinUserData({ isolated: !!isolation, hasUserDataDirSwitch: app.commandLine.hasSwitch('user-data-dir') })) {
   app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME))

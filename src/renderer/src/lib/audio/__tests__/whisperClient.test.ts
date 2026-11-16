@@ -154,3 +154,114 @@ describe('WhisperClient 看門狗', () => {
     vi.useRealTimers()
   })
 })
+
+/**
+ * 帶時間戳的轉錄(逐字稿/SRT 匯出):結果路由與逾時。
+ * 手法與看門狗那組相同(fake worker 直接注入、handle() 餵回覆)。
+ */
+describe('WhisperClient transcribeStamped', () => {
+  function stampClient(timeoutMs = 1_000): {
+    client: WhisperClient
+    posted: Array<{ id: number; msg: { type?: string; timestamps?: boolean } }>
+    reply: (id: number | undefined, chunks: Array<{ text: string; start: number; end: number | null }>) => void
+  } {
+    const posted: Array<{ id: number; msg: { type?: string; timestamps?: boolean } }> = []
+    const fakeWorker = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: vi.fn((msg: { id?: number; type?: string; timestamps?: boolean }) => {
+        if (typeof msg?.id === 'number') posted.push({ id: msg.id, msg })
+      }),
+      terminate: vi.fn()
+    } as unknown as Worker
+    const client = new WhisperClient({ transcribeTimeoutMs: timeoutMs })
+    ;(client as unknown as { worker: Worker })['worker'] = fakeWorker
+    return {
+      client,
+      posted,
+      reply: (id, chunks) =>
+        (client as unknown as { handle: (m: unknown) => void }).handle({ type: 'result', id, text: '', chunks })
+    }
+  }
+
+  it('timestamps 請求帶旗標;帶 chunks 的結果路由到 transcribeStamped', async () => {
+    vi.useFakeTimers()
+    const { client, posted, reply } = stampClient()
+    void client.load('base').catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+
+    const p = client.transcribeStamped(new Float32Array(160), 'zh', 60_000)
+    await vi.advanceTimersByTimeAsync(0)
+    // 請求必須帶 timestamps: true(worker 才會回時間戳)
+    expect(posted[posted.length - 1]?.msg.timestamps).toBe(true)
+    reply(posted[posted.length - 1]?.id, [
+      { text: '大家好', start: 0.4, end: 1.2 },
+      { text: '今天講兩件事', start: 1.3, end: null }
+    ])
+    await expect(p).resolves.toEqual([
+      { text: '大家好', start: 0.4, end: 1.2 },
+      { text: '今天講兩件事', start: 1.3, end: null }
+    ])
+    vi.useRealTimers()
+  })
+
+  it('帶時間戳的逾時同樣會 reject 並放行後續(worker 佇列擋重入)', async () => {
+    vi.useFakeTimers()
+    const { client, posted, reply } = stampClient()
+    const statuses: string[] = []
+    client.onStatus = (m) => statuses.push(m)
+    void client.load('base').catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+
+    const first = client.transcribeStamped(new Float32Array(160), 'zh', 1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    const rejected = expect(first).rejects.toThrow('語音辨識逾時')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await rejected
+    expect(statuses.join()).toContain('語音辨識沒有回應')
+
+    const second = client.transcribeStamped(new Float32Array(160), 'zh', 1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    reply(posted[posted.length - 1]?.id, [{ text: '後續', start: 0, end: 1 }])
+    await expect(second).resolves.toEqual([{ text: '後續', start: 0, end: 1 }])
+    vi.useRealTimers()
+  })
+})
+
+/** 舊世代晚到的 ready 不能結算新一輪的 load()(連續換模型時,worker 佇列裡的舊 load 先跑完) */
+describe('WhisperClient load 世代', () => {
+  it('帶舊世代的 ready 被忽略,只有本世代的 ready 才 resolve', async () => {
+    const msgListeners: Array<(e: MessageEvent) => void> = []
+    const posted: Array<{ type: string; generation?: number }> = []
+    const fakeWorker = {
+      addEventListener: vi.fn((type: string, l: (e: MessageEvent) => void) => { if (type === 'message') msgListeners.push(l) }),
+      removeEventListener: vi.fn((type: string, l: (e: MessageEvent) => void) => {
+        const i = msgListeners.indexOf(l)
+        if (type === 'message' && i >= 0) msgListeners.splice(i, 1)
+      }),
+      postMessage: vi.fn((m: { type: string; generation?: number }) => { posted.push(m) }),
+      terminate: vi.fn()
+    } as unknown as Worker
+    vi.stubGlobal('Worker', vi.fn(function () { return fakeWorker }))
+    try {
+      const client = new WhisperClient()
+      const first = client.load('base')
+      first.catch(() => undefined)
+      const second = client.load('small')
+      const loads = posted.filter((m) => m.type === 'load')
+      expect(loads.length).toBe(2)
+      const [g1, g2] = [loads[0].generation!, loads[1].generation!]
+      expect(g2).toBeGreaterThan(g1)
+      let settled = false
+      void second.then(() => { settled = true }, () => { settled = true })
+      const emit = (data: unknown): void => { for (const l of [...msgListeners]) l({ data } as MessageEvent) }
+      emit({ type: 'ready', device: 'wasm', generation: g1 })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(settled, '舊世代的 ready 不能讓新一輪提早完成').toBe(false)
+      emit({ type: 'ready', device: 'wasm', generation: g2 })
+      await expect(second).resolves.toBe('wasm')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

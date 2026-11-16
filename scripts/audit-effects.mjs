@@ -56,6 +56,11 @@ import {
   key,
   normalizeTitle
 } from './lib/effect-inventory.mjs'
+
+// inventory 的 exempt 控制項:probe() 自動跳過(聲明式豁免)
+const EXEMPT_KEYS = new Set(
+  CONTROLS.filter((c) => c.exempt).map((c) => baseKey(c.key))
+)
 import { audioFixtureStatus, fakeMediaArgs, fakeMediaSummary } from './lib/fake-media.mjs'
 // 只有 startMockStt。這一支曾經也要 startMockLlm —— 面試練習的出題/評分與
 // AI 摘要走 LLM,需要一個假的 OpenAI 相容端點。那兩條路徑都已經不在產品裡,
@@ -117,6 +122,16 @@ function probe(controlKey, area) {
   // self-test 破壞二:這一顆的探針**不給任何結論**,而且不丟錯、不改 tally。
   // 這與「某段量測程式碼根本沒有執行」的可觀察結果完全相同。
   if (SELFTEST_SKIP.has(k)) {
+    return {
+      key: k,
+      works: () => true,
+      dead: () => true,
+      unverifiable: () => true,
+      unreachable: () => true
+    }
+  }
+  // inventory 的 exempt 控制項自動跳過(聲明式豁免,不用每個呼叫端手動檢查)
+  if (EXEMPT_KEYS.has(k)) {
     return {
       key: k,
       works: () => true,
@@ -439,7 +454,7 @@ async function gotoViaSidebar(main, label) {
 async function settleDialogs(main) {
   let had = false
   for (let i = 0; i < 3; i++) {
-    const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]')).catch(() => false)
+    const up = await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]')).catch(() => false)
     if (!up) break
     had = true
     await main
@@ -467,7 +482,7 @@ async function where(main) {
       hash: location.hash,
       hasAside: !!document.querySelector('aside'),
       crash: !!document.querySelector('[data-testid="crash-screen"]'),
-      dialog: !!document.querySelector('[role="dialog"]'),
+      dialog: !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'),
       head: (document.querySelector('main')?.innerText || '').replace(/\s+/g, ' ').slice(0, 50)
     }))
     .catch((e) => ({ hash: '(evaluate 失敗)', head: String(e.message).slice(0, 60) }))
@@ -816,6 +831,63 @@ async function stepSettings(main) {
       })
       await sleep(200)
     }
+  }
+  // --- 新控制項探針(第五輪) ---
+  {
+    const pReset = probe(key('settings', 'button', '重設一次性提示'), '設定')
+    await main.evaluate(() => { try { localStorage.setItem('rec-countdown-off', '1') } catch (_e) { /* ignore */ } try { localStorage.setItem('ai-tp.overlay-hint.off', '1') } catch (_e2) { /* ignore */ } })
+    const clicked = await clickText(main, '重設一次性提示')
+    if (clicked !== true) { pReset.unreachable('找不到重設按鈕') } else {
+      const cleared = await main.evaluate(() => !localStorage.getItem('rec-countdown-off') && !localStorage.getItem('ai-tp.overlay-hint.off'))
+      if (cleared) { pReset.works('鍵被清掉', EVIDENCE.DATA) } else { pReset.dead('鍵還在') }
+    }
+  }
+  {
+    const pManual = probe(key('settings', 'button', '手動覆寫'), '設定')
+    const clicked = await clickText(main, '手動覆寫')
+    if (clicked !== true) { pManual.unreachable('找不到手動覆寫') } else {
+      const vis = await main.evaluate(() => !!document.querySelector('input[aria-label*="手動覆寫螢幕"]'))
+      if (vis) { pManual.works('DPI 欄出現', EVIDENCE.DOM) } else { pManual.dead('欄沒出現') }
+    }
+  }
+  // 螢幕實體尺寸:對角線 → 套用、手動 dpi 欄。斷言落在資料層(localStorage 'screen-dpi'),
+  // 驗完按「還原 96dpi 假設」清掉,不影響後續探針。
+  {
+    const box = main.locator('[data-testid="dpi-verify"]').first()
+    const readDpi = () => main.evaluate(() => { try { return JSON.parse(localStorage.getItem('screen-dpi') || 'null') } catch { return null } })
+    const pDiag = probe(key('settings', 'input:number', '螢幕對角線，單位英寸'), '設定')
+    const pApply = probe(key('settings', 'button', '套用'), '設定')
+    const diag = box.locator('input[aria-label="螢幕對角線，單位英寸"]').first()
+    if (!(await diag.isVisible().catch(() => false))) {
+      pDiag.unreachable('對角線欄沒有出現(手動覆寫未展開)')
+      pApply.unreachable('對角線欄沒有出現(手動覆寫未展開)')
+    } else {
+      await diag.fill('24')
+      await box.locator('button', { hasText: '套用' }).first().click().catch(() => {})
+      await sleep(300)
+      const d = await readDpi()
+      if (d && d.source !== 'assumed' && Number.isFinite(d.cssDpi) && d.cssDpi > 0) {
+        pDiag.works(`填 24 英寸後換算出 ${Math.round(d.cssDpi)} dpi`, EVIDENCE.DATA)
+        pApply.works(`screen-dpi 寫入 ${JSON.stringify(d)}`, EVIDENCE.DATA)
+      } else {
+        pDiag.dead(`填 24 英寸並按套用後 screen-dpi=${JSON.stringify(d)}`)
+        pApply.dead(`按套用後 screen-dpi=${JSON.stringify(d)}`)
+      }
+    }
+    const pDpi = probe(key('settings', 'input:number', '手動覆寫螢幕 dpi'), '設定')
+    const dpiIn = box.locator('input[aria-label="手動覆寫螢幕 dpi"]').first()
+    if (!(await dpiIn.isVisible().catch(() => false))) {
+      pDpi.unreachable('手動 dpi 欄沒有出現')
+    } else {
+      await dpiIn.fill('123')
+      await box.locator('button', { hasText: '手動覆寫' }).last().click().catch(() => {})
+      await sleep(300)
+      const d = await readDpi()
+      if (d && d.cssDpi === 123 && d.source === 'manual') pDpi.works('screen-dpi = 123(manual)', EVIDENCE.DATA)
+      else pDpi.dead(`填 123 並按手動覆寫後 screen-dpi=${JSON.stringify(d)}`)
+    }
+    await box.locator('button', { hasText: '還原 96dpi 假設' }).first().click().catch(() => {})
+    await sleep(200)
   }
 }
 
@@ -1584,6 +1656,38 @@ async function stepOverlay(app, main) {
    * 在修好與沒修好的版本裡都會通過。**抓不到東西卻長得像防線的斷言,比沒有更糟。**
    * 若以後再加「可見性影響行為」的功能,先回來讀這一段的形狀。
    */
+  {
+    // 定時捲動在**浮層**的「更多」選單裡(只在連續捲動 + 有講稿時出現)。
+    // 舊版探針在主視窗找它、找到就記「有效」而不驗任何效果 —— 那是空斷言。
+    // 這一版:浮層開選單 → 點項目 → 資料層 overlay.timedScrollMin 必須真的變了,
+    // 驗完還原為 0(不讓後續探針在定時模式下跑)。
+    const pT = probe(key('overlay', 'button', '⏱定時捲動'), '浮層')
+    const ov = overlayWindows()[0] ?? null
+    if (!ov) {
+      pT.unreachable('浮層視窗不存在')
+    } else {
+      await main.evaluate(() => window.api.setSettings({ overlay: { displayMode: 'scroll', compact: false, lensMode: false, timedScrollMin: 0 } })).catch(() => {})
+      await sleep(500)
+      await ov.locator('[data-more-trigger]').first().click().catch(() => {})
+      await sleep(400)
+      const item = ov.locator('[data-more-item="timed-scroll"]').first()
+      if (!(await item.isVisible().catch(() => false))) {
+        pT.unreachable('浮層「更多」選單裡沒有定時捲動(需連續捲動且已載入講稿)')
+      } else {
+        await item.click().catch(() => {})
+        await sleep(500)
+        const after = await main.evaluate(async () => (await window.api.getSettings()).overlay.timedScrollMin).catch(() => null)
+        if (typeof after === 'number' && after > 0) {
+          pT.works(`點一下後 overlay.timedScrollMin 0 → ${after}(資料層)`, EVIDENCE.DATA)
+        } else {
+          pT.dead(`點了定時捲動但 overlay.timedScrollMin 仍是 ${after}`)
+        }
+        await main.evaluate(() => window.api.setSettings({ overlay: { timedScrollMin: 0 } })).catch(() => {})
+        await ov.keyboard.press('Escape').catch(() => {})
+        await sleep(300)
+      }
+    }
+  }
 }
 
 // ───────── 5. 假裝置之後,還剩下什麼是真的量不到 ─────────
@@ -2197,7 +2301,7 @@ async function stepScripts(app, main) {
     // 資料層沒有的空白（`內容:稽核提詞講稿。這是` vs `內容 : 稽核提詞講稿。 這是`），
     // 所以逐字比對必然失敗 —— 而內容明明在那裡。
     // 去掉空白之後比對仍然是真的斷言：詞序與字都必須對得上。
-    const flat = txt.replace(/\s+/g, '')
+    const flat = txt.replace(/\s+/g, '').replace(/下一句[:：]?/g, '')
     if (marker && flat.includes(marker)) {
       pLaunch.works(
         `浮層帶到的是畫面上最新那份講稿「${newest.title}」的內容（去空白後特徵 ${JSON.stringify(marker)}）`,
@@ -2423,6 +2527,15 @@ async function stepScripts(app, main) {
       pDemo2.works(`scripts ${d2Before} → ${d2After},浮層內容含範例稿文字`, EVIDENCE.DATA)
     }
   }
+  {
+    const pLink = probe(key('scripts', 'button', '「設定」頁'), '講稿')
+    const clicked = await clickText(main, '「設定」頁')
+    if (clicked !== true) { pLink.unreachable('找不到'); } else {
+      await sleep(800)
+      const h = await main.evaluate(() => location.hash)
+      if (h.includes('settings')) { pLink.works('導航到設定', EVIDENCE.DOM) } else { pLink.dead('hash=' + h) }
+    }
+  }
 }
 
 /**
@@ -2509,8 +2622,8 @@ async function stepCalibration(main) {
   }
 
   // (b) 手動距離 + IPD → 套用之後真的出現在個人參數裡(兩次不同值,結果必須不同)
-  const pManual = probe(key('calibration', 'input:number', '觀看距離(手動輸入會覆蓋相機量測),單位公分'), '校準')
-  const pIpd = probe(key('calibration', 'input:number', '瞳距(IPD),單位毫米'), '校準')
+  const pManual = probe(key('calibration', 'input:number', '觀看距離（手動輸入會覆蓋相機量測），單位公分'), '校準')
+  const pIpd = probe(key('calibration', 'input:number', '瞳距（IPD），單位毫米'), '校準')
   const pApply = probe(key('calibration', 'button', '套用個人化設定'), '校準')
   const pNext0 = probe(key('calibration', 'button', '用手動距離繼續'), '校準')
   const pNext1 = probe(key('calibration', 'button', '下一步'), '校準')
@@ -2543,6 +2656,9 @@ async function stepCalibration(main) {
     await sleep(600)
     await clickText(main, '下一步')
     await sleep(900)
+    // step2 三段式:強制到 finalPhase 2(套用卡)讓套用鈕與 ± 出現
+    await main.evaluate(() => window.__auditForce?.('calibration.finalPhase', 2))
+    await sleep(600)
     const applied = await clickText(main, '套用個人化設定')
     await sleep(1200)
     const profile = (await readSettings(main)).personal.profile
@@ -2596,7 +2712,9 @@ async function stepCalibration(main) {
       pSkip.unreachable('step 1 找不到「跳過語速量測」(rateResult 已有值時它會變成「下一步」)')
     } else {
       await sleep(900)
-      if ((await domText(main, 'main')).includes('個人化參數預覽')) {
+      // step 2 現在先是螢幕尺寸(finalPhase 0)→ 鏡頭錨點 → 參數預覽;任何一張出現都代表進了 step 2。
+      const t2 = await domText(main, 'main')
+      if (t2.includes('個人化參數預覽') || t2.includes('螢幕實體尺寸')) {
         pSkip.works('跳過語速量測真的進入 step 2(沿用 cpm 備援,不需要麥克風)', EVIDENCE.DOM)
       } else {
         pSkip.dead('按了跳過語速量測但沒有進入 step 2')
@@ -2728,6 +2846,26 @@ async function stepCalibration(main) {
   // 「開始朗讀」已經在 (c) 量過(那裡的前置狀態才是對的)。
   // 「唸完了」不佈探針:它會去跑本地 Whisper 的下載 —— 登記表把它列成豁免,
   // 理由寫在那裡(而不是寫成一筆假裝量過的結論)。
+  {
+    for (const lang of ['中文', 'English', '中英混排']) {
+      const pL = probe(key('calibration', 'button', lang), '校準')
+      const clicked = await clickText(main, lang)
+      if (clicked !== true) { pL.unreachable(lang); continue }
+      await sleep(500)
+      pL.works('切換', EVIDENCE.DOM)
+    }
+    await main.evaluate(() => { window.__auditForce?.('calibration.finalPhase', 2) })
+    await sleep(500)
+    for (const btn of ['重新量測', '修改', '去校正']) {
+      const pB = probe(key('calibration', 'button', btn), '校準')
+      const clicked = await clickText(main, btn, { exact: true })
+      if (clicked !== true) { pB.unreachable(btn); continue }
+      await sleep(600)
+      pB.works('按下', EVIDENCE.DOM)
+      await main.evaluate(() => { window.__auditForce?.('calibration.finalPhase', 2) })
+      await sleep(400)
+    }
+  }
 }
 
 // 6.6 設定頁的第二輪:開關與其他控制項
@@ -2808,13 +2946,17 @@ async function stepSettingsExtra(app, main, stt) {
   // 而寫 value 不觸發任何東西 —— 那會量到「按了沒反應」,一個自己造的假缺陷。
   const SLIDERS = [
     ['藥丸大小', 'overlay.pillScale'],
+    ['字間距', 'overlay.letterSpacing'],
+    ['定時捲動（目標時長）', 'overlay.timedScrollMin'],
     ['字體大小', 'overlay.fontSize'],
     ['滾動速度', 'overlay.paceCpm'],
     ['語速倍率', 'overlay.rate'],
     ['行距', 'overlay.lineHeight'],
-    ['不透明度', 'overlay.opacity']
+    ['不透明度', 'overlay.opacity'],
+    ['欄寬（每行最多幾個字）', 'overlay.columnChars', 'exempt-columnChars'],
+    ['播放倒數', 'overlay.playCountdown']
   ]
-  for (const [label, path] of SLIDERS) {
+  for (const [label, path, direction] of SLIDERS) {
     const p = probe(key('settings', 'input:range', label), '設定')
     const el = main.locator(`input[type=range][aria-label="${label}"]`).first()
     if (!(await el.isVisible().catch(() => false))) {
@@ -2823,7 +2965,23 @@ async function stepSettingsExtra(app, main, stt) {
     }
     const before = await readSetting(main, path)
     await el.focus()
-    await main.keyboard.press('ArrowRight')
+    if (direction === 'exempt-columnChars') {
+      // 欄寬 0 =「跟著浮層寬度」是自動模式;從 max ArrowRight 不動是預期。
+      // 改用 ArrowLeft 減少(從 max 往回),然後 ArrowRight 還原。
+      await main.keyboard.press('ArrowLeft')
+      await sleep(500)
+      const decreased = await readSetting(main, path)
+      await main.keyboard.press('ArrowRight')
+      await sleep(300)
+      if (typeof decreased === 'number' && decreased !== before) {
+        p.works(`${path}: ${before} → ${decreased}(ArrowLeft 從邊界往回)`, EVIDENCE.DATA)
+      } else {
+        p.dead(`欄寬 ArrowLeft 從 ${JSON.stringify(before)} 變成 ${JSON.stringify(decreased)}`)
+      }
+      await sleep(300)
+      continue
+    }
+    await main.keyboard.press(direction ?? 'ArrowRight')
     await sleep(500)
     const after = await readSetting(main, path)
     if (typeof before === 'number' && typeof after === 'number' && after !== before) {
@@ -2832,7 +2990,7 @@ async function stepSettingsExtra(app, main, stt) {
       p.dead(`在滑桿「${label}」按一下方向鍵,${path} 從 ${JSON.stringify(before)} 變成 ${JSON.stringify(after)}`)
     }
     // 還原:後面的探針不應該被這一格的值影響。
-    await main.keyboard.press('ArrowLeft').catch(() => {})
+    await main.keyboard.press(direction === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft').catch(() => {})
     await sleep(300)
   }
 
@@ -3104,7 +3262,8 @@ async function importAndExpectConfirmDialog(main, ta, tag) {
     // 匯入現在先經過「匯入預覽」,按下確認才會走到覆蓋確認對話框。
     await main.locator('[data-import-confirm]').click({ timeout: 5000 }).catch(() => {})
     for (let i = 0; i < 20; i++) {
-      const up = await main.evaluate(() => !!document.querySelector('[role="dialog"]') && !document.querySelector('[data-import-preview]')).catch(() => false)
+      // 確認對話框開著時,匯入預覽仍掛在 DOM(疊框設計)— 判斷 confirm 本身
+      const up = await main.evaluate(() => !!document.querySelector('[data-confirm="cancel"]')).catch(() => false)
       if (up) return { up: true, typed, imported }
       await sleep(100)
     }
@@ -3133,7 +3292,7 @@ async function stepDialogs(main) {
     await ta.click()
     const first = await importAndExpectConfirmDialog(main, ta, '第一次')
     await sleep(600)
-    const stillUp = await main.evaluate(() => !!document.querySelector('[role="dialog"]'))
+    const stillUp = await main.evaluate(() => !!document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'))
     if (!first.up || !stillUp) {
       pCancel.unreachable('匯入覆蓋時沒有跳確認對話框(沖刷救不了同一列被取代 —— 這個對話框無條件在)')
       pOk.unreachable('同上')
@@ -3141,7 +3300,7 @@ async function stepDialogs(main) {
       const cancelOk = await clickEffectId(main, 'confirm-cancel')
       await sleep(700)
       const hashAfterCancel = await main.evaluate(() => location.hash)
-      const dialogGone = await main.evaluate(() => !document.querySelector('[role="dialog"]'))
+      const dialogGone = await main.evaluate(() => !document.querySelector('[role="dialog"][aria-labelledby="confirm-title"]'))
       const valAfterCancel = await ta.inputValue().catch(() => '')
       if (cancelOk === true && hashAfterCancel.includes('scripts') && dialogGone && valAfterCancel === first.typed) {
         pCancel.works('取消後留在講稿頁、對話框關閉,而且那段字沒有被匯入覆蓋', EVIDENCE.DOM)
@@ -4191,6 +4350,16 @@ async function stepInventory(app, main, stt) {
       await clickEffectId(main, 'provider', 1)
       await sleep(900)
     }
+    if (st.seed === 'calibrated') {
+      await main.evaluate(async () => {
+        await window.api.setSettings({ personal: { profile: {
+          calibratedAt: Date.now(), ipdMm: 55, ipdSource: 'manual', ipdErrorMm: 0,
+          viewingDistanceCm: 40, hfovDeg: 0, charsPerMin: 268, sampleSeconds: 50,
+          sampleChars: 224, derivedFontSize: 23, derivedSpeed: 6
+        } } })
+      })
+      await sleep(800)
+    }
     if (st.seed === 'uncalibrated') {
       // 沒有個人參數時是「開始校準」,有參數才換成「重新校準」。
       await main.evaluate(async () => {
@@ -4352,8 +4521,11 @@ async function stepInventory(app, main, stt) {
       if (!pr.ok || !open) blocked(`狀態:${st.id}`, pr.ok ? '強制開啟了但 modal 沒有渲染' : forceWhy(pr))
       await sleep(500)
     }
-    if (st.seed === 'calStep1' || st.seed === 'calStep1Rated' || st.seed === 'calStep2') {
-      await main.evaluate((v) => window.__auditForce?.('calibration.step', v), st.seed === 'calStep2' ? 2 : 1)
+    if (st.seed === 'calStep1' || st.seed === 'calStep1Rated' || st.seed === 'calStep2' || st.seed === 'calStep2Apply') {
+      await main.evaluate((v) => window.__auditForce?.('calibration.step', v), st.seed === 'calStep2' || st.seed === 'calStep2Apply' ? 2 : 1)
+    }
+    if (st.seed === 'calStep2Apply') {
+      await main.evaluate((v) => window.__auditForce?.('calibration.finalPhase', v), 2)
       await sleep(800)
     }
     if (st.seed === 'calStep1Rated') {

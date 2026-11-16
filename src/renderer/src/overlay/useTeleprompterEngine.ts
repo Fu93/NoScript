@@ -31,6 +31,8 @@ export interface UseTeleprompterEngineParams {
   scrollSpeed: number
   /** 目標語速(字/分 = 唸稿單位/分);給了就由內容高度推得捲速,見 EngineOptions.paceCpm */
   paceCpm?: number
+  /** 定時捲動的目標時長(秒);見 EngineOptions.timedScrollSec */
+  timedScrollSec?: number
   scrollElRef: RefObject<HTMLDivElement | null>
   /**
    * 影響 scroll 幾何的摘要(字體/行高,以及捲動容器這次存不存在)。
@@ -80,7 +82,7 @@ export interface UseTeleprompterEngineResult {
 }
 
 export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseTeleprompterEngineResult {
-  const { content, displayMode, rate, scrollSpeed, paceCpm, scrollElRef, measureKey, surface, carryOverRef } = params
+  const { content, displayMode, rate, scrollSpeed, paceCpm, timedScrollSec, scrollElRef, measureKey, surface, carryOverRef } = params
 
   const [, setVersion] = useState(0)
   const versionRef = useRef(0)
@@ -101,7 +103,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
   // 引擎實例:模型換了才重建(保留同一實例的播放狀態跨 re-render)
   if (!engineRef.current || engineRef.current.model !== model) {
     const prev = engineRef.current
-    engineRef.current = new TeleprompterEngine(model, { rate, scrollSpeed, paceCpm }, displayMode)
+    engineRef.current = new TeleprompterEngine(model, { rate, scrollSpeed, paceCpm, timedScrollSec }, displayMode)
     if (prev && carryOverRef?.current) {
       carryOverRef.current = false
       engineRef.current.carryFrom(prev)
@@ -188,8 +190,8 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
 
   // ── 同步選項與模式 ──
   useEffect(() => {
-    engineRef.current?.setOptions({ rate, scrollSpeed, paceCpm })
-  }, [rate, scrollSpeed, paceCpm])
+    engineRef.current?.setOptions({ rate, scrollSpeed, paceCpm, timedScrollSec })
+  }, [rate, scrollSpeed, paceCpm, timedScrollSec])
 
   useEffect(() => {
     engineRef.current?.setDisplayMode(displayMode)
@@ -208,7 +210,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       // 為什麼需要這道防線(實測抓到的兩種幽靈幾何):
       //   - 收合成藥丸時這個 effect 仍會重跑一次(形態是 measureKey 的一部分),
       //     而此時 scrollRef.current 還指著剛被卸載的節點 —— 分離的節點沒有佈局,
-      //     scrollHeight/clientHeight 都是 0,餵進引擎會讓 maxScroll 退化成 40px,
+      //     scrollHeight/clientHeight 都是 0,餵進引擎會讓 maxScroll 退化成 0,
       //     播放不到 100ms 就被標成 completed,進度條一次跳到底。
       //   - morph 途中容器還連著,但視窗已經被形狀彈簧縮到藥丸尺寸,量到的是
       //     過渡幾何(寬度變窄 → 文字重排 → scrollHeight 反而暴增)。

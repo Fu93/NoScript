@@ -43,21 +43,21 @@ test('藥丸不會吞掉跟讀訊息', async () => {
         content: '各位好,今天要跟大家介紹三個重點。這是用來測試跟讀提示的講稿內容。'
       })
     )
-    await overlay.waitForTimeout(1_500)
-
     // ── 跟讀訊息必須在藥丸上補位 ──
     const followBtn = overlay.locator('[title="語音跟讀：唸到哪、捲到哪（需麥克風）"]')
-    await expect(followBtn).toHaveCount(1)
+    // 原本死等 1_500ms 後才數跟讀鈕(count() 不等待)→ 改由 toHaveCount 輪詢等它出現(5s)
+    await expect(followBtn).toHaveCount(1, { timeout: 5_000 })
     await followBtn.click()
     await overlay.waitForTimeout(400)
-    // 收合成藥丸(藥丸才是被驗的對象;展開面板底部的狀態條不在藥丸上)
+    // 收合成藥丸(藥丸才是被驗的對象;展開面板底部的狀態條不在藥丸上)。
+    // 原本死等 1_500ms 後用 count()>0 判斷要不要收合(不等待,按鈕未渲染會靜默跳過):
+    // 上面已等跟讀鈕出現(=已展開、收合鈕必在場)→ 改成等收合鈕出現後無條件點擊(5s)
     const collapseBtn = overlay.locator('[title*="收合成藥丸"]')
-    if ((await collapseBtn.count()) > 0) {
-      await collapseBtn.click()
-      await overlay.waitForTimeout(1_500)
-    }
+    await expect(collapseBtn).toHaveCount(1, { timeout: 5_000 })
+    await collapseBtn.click()
     const pill = overlay.locator('.dynamic-island-pill')
-    await expect(pill).toHaveCount(1)
+    // 原本死等 1_500ms 等藥丸出現 → 改由 toHaveCount 輪詢等待(5s)
+    await expect(pill).toHaveCount(1, { timeout: 5_000 })
     // 三種狀態都算通過(哪一種取決於此環境能不能載入 Whisper 模型):
     // 重點是「藥丸上有訊息」而不是「訊息內容是什麼」——修正前這裡恆為空白。
     await expect(pill.locator('text=/跟讀啟動失敗|載入(語音)?模型|聆聽中/').first()).toBeVisible({

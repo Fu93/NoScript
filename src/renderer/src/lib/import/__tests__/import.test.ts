@@ -56,6 +56,10 @@ describe('字幕去時間碼', () => {
     const srt = '1\n00:00:01,000 --> 00:00:03,000\n大家好\n\n2\n00:00:03,500 --> 00:00:05,000\n<i>歡迎</i>收看\n第二行\n'
     expect(stripSubtitles(srt)).toBe('大家好\n歡迎收看\n第二行')
   })
+  it('srt(ass 殘留):整個覆寫區塊剝掉,不只 {\\an8}', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:03,000\n{\\pos(192,10)}{\\i1}大家好{\\i0}\n'
+    expect(stripSubtitles(srt)).toBe('大家好')
+  })
   it('vtt(含 WEBVTT 標頭、NOTE、cue 識別碼、樣式標籤)', () => {
     const vtt = 'WEBVTT\n\nNOTE 這是註解\n還是註解\n\nintro\n00:01.000 --> 00:03.000 align:start\n<c.yellow>大家好</c>\n\n00:00:04.000 --> 00:00:06.000\n<00:00:04.500>第二句\n'
     expect(stripSubtitles(vtt)).toBe('大家好\n第二句')
@@ -66,6 +70,20 @@ describe('html / rtf', () => {
   it('html:標題成 # 章節、去 script/style、解實體', () => {
     const t = htmlToText('<html><head><title>x</title><style>p{}</style></head><body><h1>開場</h1><p>你好&amp;歡迎&#33;</p><script>alert(1)</script><h2>第二部分</h2><p>內容<br>換行</p></body></html>')
     expect(t).toBe('# 開場\n\n你好&歡迎!\n\n# 第二部分\n\n內容\n換行')
+  })
+  it('漏寫 </head> 時不把整份內文刪光(head 在 <body> 隱式結束)', () => {
+    const t = htmlToText('<html><head><title>標題</title><meta charset="utf-8"><body><p>內文第一段</p><p>第二段</p></body></html>')
+    expect(t).toContain('內文第一段')
+    expect(t).toContain('第二段')
+    expect(t).not.toContain('標題')
+  })
+  it('漏寫 </head> 也沒有 <body> 時仍保留內文', () => {
+    const t = htmlToText('<head><meta charset="utf-8"><p>只有段落</p>')
+    expect(t).toContain('只有段落')
+  })
+  it('html:未閉合的 <script> 截到檔尾,不把 JS 原文當內容(瀏覽器同語意)', () => {
+    const t = htmlToText('<p>開場</p><script>alert(1)\nfetch("/api")\n</p>這段不該出現')
+    expect(t).toBe('開場')
   })
   it('rtf:段落、Unicode 與 Big5 位元組', () => {
     const rtf = '{\\rtf1\\ansi\\ansicpg950{\\fonttbl{\\f0 Arial;}}\\f0 Hello\\par \\u20320?\\u22909?\\par \\\'a7\\\'41\\\'a6\\\'6e}'
@@ -100,6 +118,43 @@ describe('docx / pptx', () => {
     expect(r.slides).toBe(2)
     expect(r.slidesWithNotes).toBe(1)
     expect(r.text).toBe('# 開場\n這是第一張的講稿\n\n# 市場分析\n要點 A')
+  })
+  it('pptx:展示順序跟 sldIdLst,不跟檔名序(中間插頁 → 新檔名取空號但插在前)', () => {
+    const slide = (t: string): string => `<p:sld><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:sld>`
+    const z = zipSync({
+      'ppt/slides/slide1.xml': strToU8(slide('第一張')),
+      'ppt/slides/slide2.xml': strToU8(slide('第二張')),
+      // slide3 是後來插到第 2 順位的頁:檔名取下一個空號,展示順序卻在中間
+      'ppt/slides/slide3.xml': strToU8(slide('插在中間的新頁')),
+      'ppt/presentation.xml': strToU8(
+        '<p:presentation><p:sldIdLst>' +
+          '<p:sldId id="256" r:id="rId1"/><p:sldId id="258" r:id="rId3"/><p:sldId id="257" r:id="rId2"/>' +
+          '</p:sldIdLst></p:presentation>'
+      ),
+      'ppt/_rels/presentation.xml.rels': strToU8(
+        '<Relationships>' +
+          '<Relationship Id="rId1" Target="slides/slide1.xml"/>' +
+          '<Relationship Id="rId2" Target="slides/slide2.xml"/>' +
+          '<Relationship Id="rId3" Target="slides/slide3.xml"/>' +
+          '</Relationships>'
+      )
+    })
+    expect(pptxToText(z).text).toBe('# 第一張\n\n# 插在中間的新頁\n\n# 第二張')
+  })
+  it('pptx:備忘稿由 slide 自己的 rels 配對,不跟檔名數字;缺 rels 時退回檔名配對', () => {
+    const slide = (t: string): string => `<p:sld><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:sld>`
+    const notes = (t: string): string => `<p:notes><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:notes>`
+    const z = zipSync({
+      'ppt/slides/slide1.xml': strToU8(slide('第一張')),
+      'ppt/notesSlides/notesSlide1.xml': strToU8(notes('檔名配對會拿錯的這份')),
+      'ppt/notesSlides/notesSlide2.xml': strToU8(notes('第一張真正的講稿')),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8(
+        '<Relationships>' +
+          '<Relationship Id="rId1" Target="../notesSlides/notesSlide2.xml"/>' +
+          '</Relationships>'
+      )
+    })
+    expect(pptxToText(z).text).toBe('# 第一張\n第一張真正的講稿')
   })
   it('壞掉的 zip → corrupt', () => {
     expect(() => docxToText(new Uint8Array([1, 2, 3, 4, 5]))).toThrowError(ImportError)

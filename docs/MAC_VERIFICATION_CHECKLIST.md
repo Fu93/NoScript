@@ -2,7 +2,7 @@
 
 給有 Mac 的人照做。每一步都寫了**預期結果**;結果與預期不同就是問題,請記下 macOS 版本、晶片(Apple Silicon / Intel)與現象,回報時附上設定頁 →「複製診斷報告」。
 
-準備:從 GitHub Actions 的 `installers-macos-latest` artifact 下載 dmg(`ScriptZen-<版本>-arm64.dmg` 或 `-x64.dmg`)。CI 產出的是**未簽章**版(除非 repo 設了簽章 secrets),所以第一次要:Finder 對 App 按右鍵 →「打開」→ 再按「打開」。若系統說「已損毀」:`xattr -dr com.apple.quarantine "/Applications/真詞 ScriptZen.app"`。
+準備:從 GitHub Actions 的 `installers-macos-latest` artifact 下載 dmg(`ScriptZen-<版本>-arm64.dmg` 或 `-x64.dmg`)。CI 產出的是**未簽章**版(除非 repo 設了簽章 secrets),所以第一次要:Finder 對 App 按右鍵 →「打開」→ 再按「打開」。若系統說「已損毀」:`xattr -dr com.apple.quarantine "/Applications/ai-teleprompter.app"`。
 
 記錄表(可複製):`[ ] 通過 / [ ] 失敗 / 備註` 每步一行。
 
@@ -19,7 +19,7 @@
 8. 浮層顯示時按 `Control+Option+Right/Left`。**預期**:跳下一章/上一章(稿子要有 `#` 標題)。
 
 ## C. 麥克風與相機授權(TCC)
-9. 開「語音跟讀」。**預期**:macOS 跳出麥克風授權對話框,文字是「真詞 ScriptZen需要使用麥克風,以進行語音跟讀與錄影提詞。」;按允許後開始跟讀。
+9. 開「語音跟讀」。**預期**:macOS 跳出麥克風授權對話框,文字是「ai-teleprompter需要使用麥克風,以進行語音跟讀與錄影提詞。」;按允許後開始跟讀。
 10. 到「系統設定 → 隱私權與安全性 → 麥克風」關掉此 App,再開一次跟讀。**預期**:App 給出清楚錯誤/指引,不是靜默無聲;`main.log` 有「macOS 未授權microphone」一行(設定頁 → 疑難排解 → 開啟記錄資料夾)。
 11. 個人化校準 → 開相機。**預期**:相機授權對話框(文字含「眼距校準」);允許後畫面正常。拒絕後同樣有指引。
 
@@ -40,7 +40,7 @@
 20. 總覽 →「錄影前自檢」→「開始自檢」。**預期**:9 項都有狀態;「擷取隱形」在 Mac 上是**警告**(不是通過),建議預錄一段確認;「複製報告」後貼到備忘錄有內容。
 
 ## G. 解除安裝
-21. 把 App 拖進垃圾桶。**預期**:App 消失;`~/Library/Application Support/真詞 ScriptZen` 的資料仍在(設計如此,要清請先用 App 內「刪除所有本機資料」)。
+21. 把 App 拖進垃圾桶。**預期**:App 消失;`~/Library/Application Support/ai-teleprompter` 的資料仍在(設計如此,要清請先用 App 內「刪除所有本機資料」)。
 
 ## H. Beta:進階擷取排除(私有 API)—— 全部未驗證
 前置:Developer ID 直發版(**不是** MAS)。先確認 D 節「螢幕擷取隱形」基準結果,再把 H 的結果與它**分開**記錄。設定 → 浮層 → 「進階擷取排除(私有 API)· Beta」。

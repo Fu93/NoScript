@@ -41,7 +41,9 @@ export type QuitFlushState =
   /** 第一次退出請求被擋下,正在存檔 */
   | 'flushing'
   /** 存檔完成(或逾時放行),接下來是真的退出 */
-  | 'flushed'  /** flush 預設上限。夠 renderer 收尾一次(關檔 + 沖刷 pending),不夠就卡住關機。 */
+  | 'flushed'
+
+/** flush 預設上限。夠 renderer 收尾一次(關檔 + 沖刷 pending),不夠就卡住關機。 */
 export const QUIT_FLUSH_TIMEOUT_MS = 3000
 
 export interface QuitGuardDeps {
@@ -125,11 +127,11 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
 
   const handleBeforeQuit = (e: { preventDefault: () => void }): void => {
     if (state === 'flushing') {
-      // 第二次請求:多半是我們自己 flush 完呼叫 requestQuit 觸發的,
-      // 也可能是 OS 又要求退出(使用者改了主意)。兩種情況都**不能擋** ——
-      // 擋下去就是「關機被卡住」,那比少收尾一段錄影嚴重得多。
-      deps.log('退出請求重複：放行（不阻擋關機）')
-      deps.markQuitting()
+      // flush 完成後的 requestQuit 只會在 state='flushed' 再進來。
+      // 這裡若放行，使用者連按兩次退出就能在 IndexedDB 寫入途中殺掉 renderer。
+      // 最多等既有的 timeoutMs；逾時會轉 flushed 並自行重新要求退出。
+      e.preventDefault()
+      deps.log('退出請求重複：仍在存檔，等待完成或逾時')
       return
     }
     if (state === 'flushed') {

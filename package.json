@@ -1,6 +1,6 @@
 {
   "name": "ai-teleprompter",
-  "version": "0.3.0-beta.1",
+  "version": "0.3.0-beta.2",
   "description": "真詞 ScriptZen — 提詞浮層 / 語音跟讀 / 錄影提詞",
   "main": "./out/main/index.js",
   "author": "Fu93",
@@ -79,8 +79,10 @@
     "globals": "^17.13.0",
     "lucide-react": "^1.52.0",
     "pdfjs-dist": "^6.4.299",
+    "playwright": "1.64.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "sharp": "0.35.5",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.71.0",

@@ -21,7 +21,79 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  secrets-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/scan-secrets.mjs
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+  quality-gate:
+    # tag 不能繞過 CI 的 Windows E2E / UI 稽核；全部通過才開始打包安裝檔。
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run notices:check
+      - run: npm run lint
+      - run: npm run lint:baseline
+      - run: npm run typecheck
+      - name: Release checks (including tag/package version)
+        run: npm run release:checks
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install chromium --with-deps
+      - run: npm run make-audio-fixture
+      - run: npm run test:e2e
+      - run: npm run audit
+      - name: E2E advisory suite
+        run: npm run test:e2e:advisory
+        continue-on-error: true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-quality-evidence
+          path: |
+            test-results/
+            docs/audit/
+          retention-days: 7
+
+  unit-macos-intel:
+    # 原 build.yml tag 路徑的 Intel 檢查；tag 出包入口收斂後仍守住 x64 Node 行為。
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   build:
+    needs: [secrets-scan, quality-gate, unit-macos-intel]
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +127,11 @@ jobs:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK == '' && 'false' || 'true' }}
+
+      - name: Smoke installed Windows package before upload
+        if: matrix.os == 'windows-latest'
+        run: npm run smoke:installer
+        timeout-minutes: 8
 
       - name: Add koffi darwin binaries for both archs (macOS)
         if: matrix.os == 'macos-latest'
@@ -94,6 +171,10 @@ jobs:
         with:
           path: installers
           merge-multiple: true
+          # 只拿安裝檔。不指定 pattern 會把 quality-gate 的 release-quality-evidence
+          # (test-results/、docs/audit/ 目錄)也攤平進來,gh release create installers/*
+          # 會把目錄當資產上傳而出錯或夾帶測試證據。
+          pattern: installers-*
 
       - name: Create draft release in this repository
         env:
