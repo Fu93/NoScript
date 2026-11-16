@@ -387,7 +387,7 @@ describe('restoreConfirmCopy(還原確認框)', () => {
     expect(restoreConfirmCopy({ ...base, backupScripts: 0, localScripts: 0 }).title).not.toContain('清空')
   })
   it('fileBaseName 認 Windows 與 POSIX 路徑', () => {
-    expect(fileBaseName('C:\\Users\\a\\Desktop\\b.json')).toBe('b.json')
+    expect(fileBaseName('D:\\備份\\b.json')).toBe('b.json')
     expect(fileBaseName('/home/a/b.json')).toBe('b.json')
   })
 })

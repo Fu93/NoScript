@@ -369,6 +369,30 @@ async function stepEmptyScripts(main) {
 
 /** 5. 匯入既有講稿之後,使用者還需要設定什麼? */
 async function stepAfterImport(main) {
+  // 這一步原本只「看」畫面、不做任何事,於是截圖必然與上一步相同,能不能過全看
+  // 上一步的 toast 動畫有沒有剛好收完(第十一輪 Windows CI 就因此誤判 state-unreached)。
+  // 改成真的走一次匯入:選檔 → 預覽 → 確認 → 編輯器裡有那份稿。
+  await nav(main, 'scripts')
+  await sleep(500)
+  const label = '匯入既有講稿'
+  const marker = '稽核匯入的第一句話。'
+  const input = main.locator('input[type=file]').first()
+  if ((await input.count()) === 0) {
+    report.unreached(label, '找不到匯入用的檔案欄位')
+  } else {
+    await input.setInputFiles({ name: '稽核匯入.txt', mimeType: 'text/plain', buffer: Buffer.from(`# 開場\n${marker}\n# 結尾\n謝謝大家。\n`) })
+    const dlg = main.locator('[data-import-preview]')
+    const shown = await dlg.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)
+    if (!shown) {
+      report.add('journey-broken-flow', label, '選了檔案但沒有出現匯入預覽')
+    } else {
+      await dlg.locator('[data-import-confirm]').click()
+      await sleep(900)
+      const value = await main.evaluate(() => document.querySelector('textarea')?.value ?? '')
+      if (!value.includes(marker)) report.add('journey-broken-flow', label, '按了確認匯入,編輯器裡卻沒有那份稿')
+      else report.measured(`${label}(預覽 → 確認 → 編輯器有內容)`)
+    }
+  }
   const text = await main.evaluate(READ_TEXT)
   const clicks = (await main.evaluate(READ_CLICKABLE)).map((c) => c.name)
   const blockers = /必須先|請先設定|需要設定|尚未設定/.test(text)
