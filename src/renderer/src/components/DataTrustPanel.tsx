@@ -101,7 +101,7 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
         <span>
           {external
             ? '有部分內容會送到你設定的外部服務（雲端辨識會收到音訊）。講稿與偏好設定仍然只留在這台電腦。'
-            : '所有內容都留在這台電腦。這個 App 不會把你的對話或講稿送到任何地方。'}
+            : '所有內容都留在這台電腦。這個 App 不會把你的聲音、錄影或講稿送到任何地方。'}
         </span>
       </div>
 

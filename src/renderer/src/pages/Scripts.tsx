@@ -801,7 +801,7 @@ export default function Scripts({
           path:
             typeof arg === 'string'
               ? arg
-              : 'C:\\Users\\user\\Videos\\Freebuff\\錄影\\2026-09-30-自我介紹-第二版-take3.webm',
+              : 'C:\\Users\\user\\Videos\\ScriptZen\\2026-09-30-自我介紹-第二版-take3.webm',
           playable: true,
           isBlob: true
         })

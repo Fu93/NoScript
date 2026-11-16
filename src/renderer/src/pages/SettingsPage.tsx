@@ -1180,7 +1180,7 @@ export default function SettingsPage({
               >
                 套用
               </button>
-              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-28" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
+              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-32" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
               <button
                 className="btn-outline text-xs"
                 onClick={() => {

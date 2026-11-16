@@ -201,6 +201,9 @@ function renderParagraphs(text: string, afterHeading: boolean, keyBase: string):
   return out
 }
 
+/** 以全形標點收尾(字面帶半格空白)的短語 */
+const FULLWIDTH_END = /[，。、；：！？」』）】〉》]$/u
+
 const PARA_GAP_STYLE = (collapse: boolean): React.CSSProperties => ({
   display: 'block',
   height: collapse ? 0 : '0.6em',
@@ -470,7 +473,10 @@ export function PhraseSurface({
               style={{
                 opacity,
                 color: isActive ? '#fff' : isNext ? 'var(--color-studio-300)' : undefined,
-                textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5)'
+                textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5)',
+                // 全形標點本身就帶半格空白:句讀結尾的短語再加 gap-x-3,「五分鐘，＋空格＋帶你」的
+                // 間隔是其他短語的兩倍,讀起來像多斷了一拍。收掉標點自帶的那半格。
+                marginRight: FULLWIDTH_END.test(g.text) ? '-0.35em' : undefined
               }}
             >
               {i === 0 ? stripHeadingMark(g.text) : g.text}
