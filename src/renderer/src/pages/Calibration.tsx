@@ -1129,7 +1129,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
   return (
     <div className="mx-auto max-w-2xl px-8 py-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
-      <p className="mb-6 text-balance text-xs text-ink-400">
+      <p className="mb-6 text-xs text-ink-400">
         幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度。每一步都可以跳過，或改成手動填寫。
       </p>
 
