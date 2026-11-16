@@ -23,8 +23,8 @@ export function formatDuration(sec: number): string {
  * 三個決定:
  *   - 負號拿掉。`-1:48` 是「倒數」的常見寫法,但畫面上同時有兩個數字時,
  *     那個減號讀起來像「負的剩餘」而不是「剩下」。改成明講的「已播 / 剩」。
- *   - 剩餘 < 1 秒 → 「已播畢」。顯示「剩 0:00」等於說「還有 0 秒」,
- *     而 0 秒之後就不是還有 —— 那個狀態有自己的名字(藥丸的狀態點也用同一組詞)。
+ *   - 剩餘歸零 → 「已播畢」;還有剩就無條件進位(不會出現「剩 0:00」,也不會
+ *     在內容還在捲的時候提早宣告播畢)。藥丸的狀態點也用同一組詞。
  *   - remainingMs 為 null(bullet 模式是手動推進,沒有剩餘時間可估)時只顯示已播。
  */
 export function formatTransport(
@@ -45,8 +45,11 @@ export function formatTransport(
   // 防禦性 clamp:引擎現在會自己 clamp,但這個函式是「時間軸不得出現負值」的
   // 唯一出口,它不該依賴呼叫端。
   const remaining = Math.max(0, remainingMs) / 1000
-  if (remaining < 1) return `已播 ${elapsed} · 已播畢`
-  return `已播 ${elapsed} · 剩 ${formatDuration(remaining)}`
+  // 第十一輪:原本「剩不到 1 秒」就宣告已播畢 —— 短稿實測畫面寫著「已播畢」時內容
+  // 還在捲(最後一秒多都是)。只有真的歸零才是播畢;剩下的秒數無條件進位,
+  // 0.4 秒顯示「剩 0:01」而不是「剩 0:00」。
+  if (remaining <= 0) return `已播 ${elapsed} · 已播畢`
+  return `已播 ${elapsed} · 剩 ${formatDuration(Math.ceil(remaining))}`
 }
 
 /**

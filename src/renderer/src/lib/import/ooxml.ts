@@ -60,7 +60,9 @@ export function safeUnzip(data: Uint8Array, wanted: (name: string) => boolean): 
     out = unzipSync(data, { filter })
   } catch (e) {
     if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常（解壓後大得不合理），已拒絕匯入。')
-    throw new ImportError('corrupt', `無法讀取檔案內容（可能已損毀或不是正確的格式）：${(e as Error).message}`)
+    // fflate 的原始訊息(「invalid zip data」)是英文內部字串,留在 console 就好
+    console.warn('[import] unzip failed:', (e as Error).message)
+    throw new ImportError('corrupt', '檔案已損毀，或不是真正的 Word／PowerPoint 檔（可能只是改了副檔名），讀不出內容。請用原程式另存一次，或直接把文字複製貼上。')
   }
   if (bomb) throw new ImportError('zip-bomb', '這個檔案的壓縮結構異常（解壓後大得不合理），已拒絕匯入。')
   for (const [k, v] of Object.entries(out)) {

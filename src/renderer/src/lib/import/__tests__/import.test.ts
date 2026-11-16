@@ -5,7 +5,7 @@ import { stripSubtitles } from '../subtitles'
 import { htmlToText, rtfToText } from '../markup'
 import { docxToText, pptxToText } from '../ooxml'
 import { applySplitMode, chapterIndexAt, detectSplitMode, parseChapters, splitByBlankLines } from '../chapters'
-import { buildImportPreview, formatFromName, ImportError } from '../index'
+import { buildImportPreview, describeImportFailure, formatFromName, ImportError } from '../index'
 import { MAX_ZIP_ENTRIES } from '../limits'
 
 /** 以 TextDecoder 反推出「字 → 位元組」,就能在測試裡產生真正的 Big5 / GBK 檔 */
@@ -226,5 +226,47 @@ describe('buildImportPreview', () => {
     await expect(buildImportPreview('a.pdf', new Uint8Array(30 * 1024 * 1024))).rejects.toMatchObject({ code: 'too-large' })
     await expect(buildImportPreview('a.pdf', new TextEncoder().encode('not a pdf at all'))).rejects.toMatchObject({ code: 'corrupt' })
     await expect(buildImportPreview('a.exe', new Uint8Array(4))).rejects.toMatchObject({ code: 'unsupported' })
+  })
+})
+describe('匯入失敗的文案(第十一輪實走:PDF 冒出英文、半形冒號,docx 與 PDF 說法不一致)', () => {
+  const noEnglishInternals = (msg: string): void => {
+    expect(msg).not.toMatch(/invalid|structure|zip data/i)
+    expect(msg).not.toMatch(/[\u4e00-\u9fff][:,;]/) // 中文後面不接半形標點
+  }
+
+  it('損毀的 docx:講人話、給下一步,不漏內部英文', async () => {
+    const err = await buildImportPreview('壞檔.docx', strToU8('PK\u0003\u0004 garbage')).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ImportError)
+    expect((err as ImportError).code).toBe('corrupt')
+    const msg = (err as ImportError).message
+    expect(msg).toContain('已損毀')
+    expect(msg).toContain('複製貼上')
+    noEnglishInternals(msg)
+  })
+
+  it('副檔名是 .pdf 但不是 PDF:同一套說法(損毀/改副檔名 + 重新匯出或貼上)', async () => {
+    const err = await buildImportPreview('報告.pdf', strToU8('hello, not a pdf')).catch((e: unknown) => e)
+    expect((err as ImportError).code).toBe('corrupt')
+    const msg = (err as ImportError).message
+    expect(msg).toContain('改了副檔名')
+    expect(msg).toContain('複製貼上')
+    noEnglishInternals(msg)
+  })
+
+  it('空白檔:說明是空的', async () => {
+    const err = await buildImportPreview('空.txt', strToU8('  \n\n \t ')).catch((e: unknown) => e)
+    expect((err as ImportError).code).toBe('empty')
+    expect((err as ImportError).message).toContain('空白檔')
+  })
+
+  it('toast 一律點名是哪個檔案,用全形冒號', () => {
+    expect(describeImportFailure('a.docx', new ImportError('corrupt', '檔案已損毀。'))).toBe('無法匯入「a.docx」：檔案已損毀。')
+  })
+
+  it('讀檔本身失敗(非 ImportError):通用下一步,原始訊息放全形括號', () => {
+    const msg = describeImportFailure('鎖住.txt', new Error('NotReadableError'))
+    expect(msg.startsWith('無法匯入「鎖住.txt」：')).toBe(true)
+    expect(msg).toContain('正被其他程式開啟')
+    expect(msg.endsWith('（NotReadableError）')).toBe(true)
   })
 })

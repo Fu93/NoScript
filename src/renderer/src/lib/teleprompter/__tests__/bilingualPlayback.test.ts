@@ -131,6 +131,15 @@ describe('連續捲動:捲速由內容高度推得', () => {
     const e = new TeleprompterEngine(m, { rate: 1, scrollSpeed: 999, paceCpm: 240, totalH: 2400, wrapH: 200, lineHeightPx: 51 }, 'scroll')
     expect(e.scrollPxPerSec()).toBeCloseTo(2400 / ((units / 240) * 60), 6)
   })
+  it('有 contentH 時用講稿本身的高度(尾端留白不用唸,不能算進語速)', () => {
+    const m = buildScriptModel(ZH)
+    const units = m.sentences.reduce((n, t) => n + countUnits(t).units, 0)
+    const e = new TeleprompterEngine(m, { rate: 1, scrollSpeed: 999, paceCpm: 240, totalH: 2400, contentH: 2296, wrapH: 200, lineHeightPx: 51 }, 'scroll')
+    expect(e.scrollPxPerSec()).toBeCloseTo(2296 / ((units / 240) * 60), 6)
+    // 換稿(setContent 保留量測)後 contentH 也要留著,否則下一份稿退回含留白的舊算法
+    e.setOptions({ paceCpm: 200 })
+    expect(e.scrollPxPerSec()).toBeCloseTo(2296 / ((units / 200) * 60), 6)
+  })
   it('未量測(藥丸/貼鏡)退回 scrollSpeed', () => {
     const e = new TeleprompterEngine(buildScriptModel(ZH), { rate: 1, scrollSpeed: 33, paceCpm: 240 }, 'scroll')
     expect(e.scrollPxPerSec()).toBe(33)

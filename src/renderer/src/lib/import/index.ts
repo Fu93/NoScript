@@ -85,7 +85,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     if (encoding === 'big5' || encoding === 'gbk') warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
   }
   text = clamp(text.replace(/\r\n?/g, '\n').split(String.fromCharCode(0)).join(''), warnings)
-  if (!text.trim()) throw new ImportError('empty', '檔案裡沒有可用的文字。')
+  if (!text.trim()) throw new ImportError('empty', '檔案裡沒有可用的文字（可能是空白檔，或只有空格與換行）。')
   return {
     format,
     encoding,
@@ -94,6 +94,18 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     chapters: parseChapters(text),
     warnings
   }
+}
+
+/**
+ * 匯入失敗的 toast 文案:一律點名是哪個檔案(拖了好幾個檔、或從下載資料夾選錯檔時,
+ * 光說「無法讀取」不知道是哪一個),後面接 ImportError 已寫好的原因與下一步。
+ * 非 ImportError(讀檔本身失敗,例如檔案被其他程式鎖住)給通用的下一步,原始訊息放括號。
+ */
+export function describeImportFailure(name: string, err: unknown): string {
+  const head = `無法匯入「${name}」：`
+  if (err instanceof ImportError) return head + err.message
+  const raw = err instanceof Error ? err.message : String(err)
+  return `${head}檔案可能已損壞、正被其他程式開啟，或格式不完整 —— 關掉其他程式，或另存成 .txt／.docx 再試一次。${raw ? `（${raw}）` : ''}`
 }
 
 export { ImportError } from './limits'

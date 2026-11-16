@@ -351,7 +351,8 @@ export function ScrollSurface({
             })
           : renderChapterText(model.content, { lazyBlocks: model.content.length >= LAZY_BLOCKS_MIN_CHARS })}
       </div>
-      <div className="h-[40vh]" />
+      {/* 尾端留白:讓最後一行能捲過導讀線。語速換算捲速時要扣掉它(data-scroll-tail,見 useTeleprompterEngine) */}
+      <div className="h-[40vh]" data-scroll-tail="" />
     </div>
   )
 }

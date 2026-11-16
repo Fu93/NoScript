@@ -24,3 +24,10 @@ describe('transcribeFailureMessage', () => {
     expect(FOLLOW_MIN_SILENCE_MS).toBeGreaterThanOrEqual(300)
   })
 })
+describe('transcribeFailureMessage:雲端跟讀(第十一輪起跟讀真的會走雲端)', () => {
+  it('雲端連不上時指向「設定 → 語音辨識」,而不是泛泛的網路錯誤', () => {
+    const msg = transcribeFailureMessage(new Error('fetch failed'), { provider: 'cloud-api' })
+    expect(msg).toContain('雲端語音 API')
+    expect(msg).toContain('仍在聆聽')
+  })
+})

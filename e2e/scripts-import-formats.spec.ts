@@ -104,7 +104,9 @@ test('匯入：損毀的 docx 與 zip 炸彈，給明確錯誤而且不開編輯
     await openScripts(main)
     const input = main.locator('input[type=file]')
     await input.setInputFiles({ name: '壞檔.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 garbage') })
-    await expect(main.locator('text=/無法讀取檔案內容|已損毀/').first()).toBeVisible({ timeout: 5_000 })
+    await expect(main.locator('.toast-item', { hasText: '無法匯入「壞檔.docx」：檔案已損毀' }).first()).toBeVisible({ timeout: 5_000 })
+    // 內部英文訊息(fflate 的 invalid zip data)不該出現在畫面上
+    await expect(main.locator('.toast-item', { hasText: /invalid zip/i })).toHaveCount(0)
     await expect(main.locator('[data-import-preview]')).toHaveCount(0)
     const bomb = Buffer.from(zipSync({ 'word/document.xml': new Uint8Array(30 * 1024 * 1024) }, { level: 9 }))
     await input.setInputFiles({ name: '炸彈.docx', mimeType: 'application/octet-stream', buffer: bomb })

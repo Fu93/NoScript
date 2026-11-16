@@ -225,9 +225,14 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       // parseFloat 會得到 NaN,那時不傳,引擎用保守預設值。
       const textEl = node.firstElementChild as HTMLElement | null
       const lineH = textEl ? parseFloat(getComputedStyle(textEl).lineHeight) : NaN
+      // 語速換算捲速用的是**講稿本身**的高度:scrollHeight 還含尾端 40vh 留白,
+      // 把它算進去等於整份稿都捲得太快(一般稿約快 7%,短稿可以快一倍)。
+      const tail = node.querySelector<HTMLElement>(':scope > [data-scroll-tail]')
+      const contentH = node.scrollHeight - (tail?.offsetHeight ?? 0)
       engine.setOptions({
         totalH: node.scrollHeight,
         wrapH: node.clientHeight,
+        ...(contentH > 0 ? { contentH } : {}),
         ...(Number.isFinite(lineH) && lineH > 0 ? { lineHeightPx: lineH } : {})
       })
       // 暫停中 RAF 不跑:引擎按比例換算後的位置要自己寫回 DOM,否則畫面停在舊像素,

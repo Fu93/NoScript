@@ -67,8 +67,9 @@ describe('formatTransport(浮層時間列)', () => {
     expect(formatTransport(300, 0)).toBe('已播 5:00 · 已播畢')
   })
 
-  it('剩餘不到一秒也算播畢(邊界不得漏出 0:00)', () => {
-    expect(formatTransport(300, 400)).toBe('已播 5:00 · 已播畢')
+  it('剩餘不到一秒時內容還在捲:進位成「剩 0:01」,不提早宣告播畢,也不漏出 0:00', () => {
+    expect(formatTransport(300, 400)).toBe('已播 5:00 · 剩 0:01')
+    expect(formatTransport(300, 1)).toBe('已播 5:00 · 剩 0:01')
   })
 
   it('bullet 模式沒有剩餘時間(remainingMs = null)時只顯示已播', () => {
