@@ -366,7 +366,7 @@ export const CONTROLS = [
 
   // ── 設定頁:提詞浮層的外觀欄位 ──
   // 六個滑桿各驗一次(方向鍵一步 → 資料層跟著動)。
-  { key: key('settings', 'input:range', '藥丸大小'), step: 'settings', note: '拖動真的寫進 overlay.pillScale' },
+  { key: key('settings', 'input:range', '精簡列大小'), step: 'settings', note: '拖動真的寫進 overlay.pillScale' },
   { key: key('settings', 'input:range', '字體大小'), step: 'settings', note: '拖動真的寫進 overlay.fontSize' },
   { key: key('settings', 'input:range', '滾動速度'), step: 'settings', note: '拖動真的寫進 overlay.paceCpm(字/分)' },
   { key: key('settings', 'input:range', '語速倍率'), step: 'settings', note: '拖動真的寫進 overlay.rate' },
@@ -457,7 +457,7 @@ export const CONTROLS = [
   // ───────────── 浮層 ─────────────
   { key: key('overlay', 'button', '播放'), step: 'overlay', note: '捲動位置真的前進' },
   { key: key('overlay', 'button', '暫停'), step: 'overlay', note: '捲動位置真的停住' },
-  { key: key('overlay', 'button', '收合成藥丸'), step: 'overlay', note: 'surface 真的變 pill 且設定寫入' },
+  { key: key('overlay', 'button', '收合成精簡列'), step: 'overlay', note: 'surface 真的變 pill 且設定寫入' },
   { key: key('overlay', 'button', '展開完整面板'), step: 'overlay', note: 'surface 真的回到 expanded' },
   { key: key('overlay', 'button', '速度 +'), step: 'overlay', note: 'overlay.paceCpm 真的 +20 字/分' },
   { key: key('overlay', 'button', '速度 -'), step: 'overlay', note: 'overlay.paceCpm 真的 -20 字/分' },

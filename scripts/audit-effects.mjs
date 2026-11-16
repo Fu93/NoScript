@@ -1227,7 +1227,7 @@ const clickByTitle = (win, title, opts = {}) =>
 const OVERLAY_KEYS = [
   '播放',
   '暫停',
-  '收合成藥丸',
+  '收合成精簡列',
   '展開完整面板',
   '速度 +',
   '速度 -',
@@ -1443,10 +1443,10 @@ async function stepOverlay(app, main) {
   }
 
   // ── (d) 形態切換:expanded ⇄ pill,資料層與 DOM 必須同時換 ──
-  const pCompact = probe(key('overlay', 'button', '收合成藥丸'), '浮層')
+  const pCompact = probe(key('overlay', 'button', '收合成精簡列'), '浮層')
   const pExpand = probe(key('overlay', 'button', '展開完整面板'), '浮層')
   const compactBefore = await readSetting(main, 'overlay.compact')
-  if (await clickOverlay('收合成藥丸')) {
+  if (await clickOverlay('收合成精簡列')) {
     await sleep(1000)
     const compactPill = await readSetting(main, 'overlay.compact')
     const sPill = await geo()
@@ -1472,7 +1472,7 @@ async function stepOverlay(app, main) {
       pExpand.dead('在藥丸形態下找不到「展開完整面板」按鈕')
     }
   } else {
-    pCompact.unreachable('找不到「收合成藥丸…」按鈕(可能已經是藥丸形態)')
+    pCompact.unreachable('找不到「收合成精簡列…」按鈕(可能已經是藥丸形態)')
     pExpand.unreachable('沒有進到藥丸形態,展開鈕不存在')
   }
 
@@ -2945,7 +2945,7 @@ async function stepSettingsExtra(app, main, stt) {
   // 不能直接寫 el.value:React 的 onChange 只認真的 input 事件,
   // 而寫 value 不觸發任何東西 —— 那會量到「按了沒反應」,一個自己造的假缺陷。
   const SLIDERS = [
-    ['藥丸大小', 'overlay.pillScale'],
+    ['精簡列大小', 'overlay.pillScale'],
     ['字間距', 'overlay.letterSpacing'],
     ['定時捲動（目標時長）', 'overlay.timedScrollMin'],
     ['字體大小', 'overlay.fontSize'],

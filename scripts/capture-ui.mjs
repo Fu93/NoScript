@@ -99,7 +99,7 @@ for (const [mode, name] of modes) {
 }
 
 // 10: 藥丸模式 — 走真實點擊流程(收合會縮放視窗,展開會還原)
-await overlay.locator('[title*="收合成藥丸"]').click()
+await overlay.locator('[title*="收合成精簡列"]').click()
 await overlay.waitForTimeout(1500)
 await overlay.screenshot({ path: `${OUT}/10-overlay-pill.png` })
 await overlay.locator('[title*="展開完整面板"]').click()

@@ -485,35 +485,37 @@ async function stepCoreActions(app, main) {
   await sleep(800)
   const beforeDel = await countScripts(main)
   const clickedDel = await clickByText(main, '刪除這份講稿')
-  await sleep(800)
-  const dialogUp = clickedDel
-    ? await main
-        .evaluate(() => /刪除「.+」？/.test(document.body.innerText || ''))
-        .catch(() => false)
-    : false
-  // 判斷對話框用「標題形狀」而不是固定字串:標題是 `刪除「<講稿標題>」？`,
-  // 講稿標題是使用者自己取的,寫死任何一個都不會對(寫死「刪除這份講稿」
-  // 就是我第一版的錯 —— 那其實是按鈕的 title,不是對話框的標題)。
-  report.note('刪除有沒有先問', dialogUp)
+  await sleep(900)
+  // 第十一輪起:刪除是「立刻刪 + 10 秒可復原」,不再先問。安全網改成:
+  //   (1) 資料層真的少了一筆;(2) 畫面上有「復原」可按;(3) 按下去資料層真的回來。
+  // 仍然只拿資料層當證據,不拿 toast 的存在當成功 —— 見這一則開頭的說明。
+  const afterDel = clickedDel ? await countScripts(main) : beforeDel
+  report.note('刪除講稿 scripts before→after', beforeDel + ' → ' + afterDel)
+  const undoClicked = clickedDel ? await clickByText(main, '復原') : false
   if (!clickedDel) {
     report.unreached('core/delete-script', '找不到刪除講稿的按鈕')
-  } else if (!dialogUp) {
+  } else if (afterDel >= beforeDel) {
+    report.add(
+      'journey-dead-button',
+      '講稿列表',
+      '按「刪除這份講稿」之後 scripts 數量是 ' + beforeDel + ' → ' + afterDel +
+        '(預期減少)—— 使用者以為刪掉了,重新打開還在'
+    )
+  } else if (!undoClicked) {
     report.add(
       'journey-broken-flow',
       '講稿列表',
-      '按刪除之後沒有出現確認對話框 —— 誤觸會直接刪掉使用者的講稿'
+      '刪除之後畫面上沒有可按的「復原」—— 誤觸會直接刪掉使用者的講稿,而且沒有任何後悔的機會'
     )
   } else {
-    await clickByText(main, '刪除講稿')
-    await sleep(1100)
-    const afterDel = await countScripts(main)
-    report.note('刪除講稿 scripts before→after', beforeDel + ' → ' + afterDel)
-    if (afterDel >= beforeDel) {
+    await sleep(900)
+    const afterUndo = await countScripts(main)
+    report.note('復原 scripts after→undo', afterDel + ' → ' + afterUndo)
+    if (afterUndo !== beforeDel) {
       report.add(
         'journey-dead-button',
         '講稿列表',
-        '確認「刪除講稿」之後 scripts 數量是 ' + beforeDel + ' → ' + afterDel +
-          '(預期減少)—— 使用者以為刪掉了,重新打開還在'
+        '按「復原」之後 scripts 數量是 ' + afterUndo + '(預期回到 ' + beforeDel + ')—— 復原鈕在假裝成功'
       )
     }
   }

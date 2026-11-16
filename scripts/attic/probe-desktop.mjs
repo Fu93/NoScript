@@ -151,7 +151,7 @@ await sleep(1800)
 // 能算桌面座標、實際上算不出來的函式。
 
 const SURFACES = [
-  ['pill', '收合成藥丸'],
+  ['pill', '收合成精簡列'],
   ['expanded', '展開完整面板']
 ]
 
