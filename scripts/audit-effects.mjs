@@ -850,6 +850,45 @@ async function stepSettings(main) {
       if (vis) { pManual.works('DPI 欄出現', EVIDENCE.DOM) } else { pManual.dead('欄沒出現') }
     }
   }
+  // 螢幕實體尺寸:對角線 → 套用、手動 dpi 欄。斷言落在資料層(localStorage 'screen-dpi'),
+  // 驗完按「還原 96dpi 假設」清掉,不影響後續探針。
+  {
+    const box = main.locator('[data-testid="dpi-verify"]').first()
+    const readDpi = () => main.evaluate(() => { try { return JSON.parse(localStorage.getItem('screen-dpi') || 'null') } catch { return null } })
+    const pDiag = probe(key('settings', 'input:number', '螢幕對角線，單位英寸'), '設定')
+    const pApply = probe(key('settings', 'button', '套用'), '設定')
+    const diag = box.locator('input[aria-label="螢幕對角線，單位英寸"]').first()
+    if (!(await diag.isVisible().catch(() => false))) {
+      pDiag.unreachable('對角線欄沒有出現(手動覆寫未展開)')
+      pApply.unreachable('對角線欄沒有出現(手動覆寫未展開)')
+    } else {
+      await diag.fill('24')
+      await box.locator('button', { hasText: '套用' }).first().click().catch(() => {})
+      await sleep(300)
+      const d = await readDpi()
+      if (d && d.source !== 'assumed' && Number.isFinite(d.cssDpi) && d.cssDpi > 0) {
+        pDiag.works(`填 24 英寸後換算出 ${Math.round(d.cssDpi)} dpi`, EVIDENCE.DATA)
+        pApply.works(`screen-dpi 寫入 ${JSON.stringify(d)}`, EVIDENCE.DATA)
+      } else {
+        pDiag.dead(`填 24 英寸並按套用後 screen-dpi=${JSON.stringify(d)}`)
+        pApply.dead(`按套用後 screen-dpi=${JSON.stringify(d)}`)
+      }
+    }
+    const pDpi = probe(key('settings', 'input:number', '手動覆寫螢幕 dpi'), '設定')
+    const dpiIn = box.locator('input[aria-label="手動覆寫螢幕 dpi"]').first()
+    if (!(await dpiIn.isVisible().catch(() => false))) {
+      pDpi.unreachable('手動 dpi 欄沒有出現')
+    } else {
+      await dpiIn.fill('123')
+      await box.locator('button', { hasText: '手動覆寫' }).last().click().catch(() => {})
+      await sleep(300)
+      const d = await readDpi()
+      if (d && d.cssDpi === 123 && d.source === 'manual') pDpi.works('screen-dpi = 123(manual)', EVIDENCE.DATA)
+      else pDpi.dead(`填 123 並按手動覆寫後 screen-dpi=${JSON.stringify(d)}`)
+    }
+    await box.locator('button', { hasText: '還原 96dpi 假設' }).first().click().catch(() => {})
+    await sleep(200)
+  }
 }
 
 // ─────────── 3. 熱鍵:OS 層級,DOM 量不到,但「註冊失敗」能量 ───────────
@@ -1618,13 +1657,35 @@ async function stepOverlay(app, main) {
    * 若以後再加「可見性影響行為」的功能,先回來讀這一段的形狀。
    */
   {
+    // 定時捲動在**浮層**的「更多」選單裡(只在連續捲動 + 有講稿時出現)。
+    // 舊版探針在主視窗找它、找到就記「有效」而不驗任何效果 —— 那是空斷言。
+    // 這一版:浮層開選單 → 點項目 → 資料層 overlay.timedScrollMin 必須真的變了,
+    // 驗完還原為 0(不讓後續探針在定時模式下跑)。
     const pT = probe(key('overlay', 'button', '⏱定時捲動'), '浮層')
-    await main.locator('[data-overlay-toolbar-more]').first().click().catch(() => {})
-    await sleep(500)
-    const clicked = await clickText(main, '⏱定時捲動')
-    if (clicked !== true) { pT.unreachable('找不到'); } else {
+    const ov = overlayWindows()[0] ?? null
+    if (!ov) {
+      pT.unreachable('浮層視窗不存在')
+    } else {
+      await main.evaluate(() => window.api.setSettings({ overlay: { displayMode: 'scroll', compact: false, lensMode: false, timedScrollMin: 0 } })).catch(() => {})
       await sleep(500)
-      pT.works('循環', EVIDENCE.DOM)
+      await ov.locator('[data-more-trigger]').first().click().catch(() => {})
+      await sleep(400)
+      const item = ov.locator('[data-more-item="timed-scroll"]').first()
+      if (!(await item.isVisible().catch(() => false))) {
+        pT.unreachable('浮層「更多」選單裡沒有定時捲動(需連續捲動且已載入講稿)')
+      } else {
+        await item.click().catch(() => {})
+        await sleep(500)
+        const after = await main.evaluate(async () => (await window.api.getSettings()).overlay.timedScrollMin).catch(() => null)
+        if (typeof after === 'number' && after > 0) {
+          pT.works(`點一下後 overlay.timedScrollMin 0 → ${after}(資料層)`, EVIDENCE.DATA)
+        } else {
+          pT.dead(`點了定時捲動但 overlay.timedScrollMin 仍是 ${after}`)
+        }
+        await main.evaluate(() => window.api.setSettings({ overlay: { timedScrollMin: 0 } })).catch(() => {})
+        await ov.keyboard.press('Escape').catch(() => {})
+        await sleep(300)
+      }
     }
   }
 }
@@ -2240,7 +2301,7 @@ async function stepScripts(app, main) {
     // 資料層沒有的空白（`內容:稽核提詞講稿。這是` vs `內容 : 稽核提詞講稿。 這是`），
     // 所以逐字比對必然失敗 —— 而內容明明在那裡。
     // 去掉空白之後比對仍然是真的斷言：詞序與字都必須對得上。
-    const flat = txt.replace(/\s+/g, '').replace(/下一句/g, '')
+    const flat = txt.replace(/\s+/g, '').replace(/下一句[:：]?/g, '')
     if (marker && flat.includes(marker)) {
       pLaunch.works(
         `浮層帶到的是畫面上最新那份講稿「${newest.title}」的內容（去空白後特徵 ${JSON.stringify(marker)}）`,
@@ -2651,7 +2712,9 @@ async function stepCalibration(main) {
       pSkip.unreachable('step 1 找不到「跳過語速量測」(rateResult 已有值時它會變成「下一步」)')
     } else {
       await sleep(900)
-      if ((await domText(main, 'main')).includes('個人化參數預覽')) {
+      // step 2 現在先是螢幕尺寸(finalPhase 0)→ 鏡頭錨點 → 參數預覽;任何一張出現都代表進了 step 2。
+      const t2 = await domText(main, 'main')
+      if (t2.includes('個人化參數預覽') || t2.includes('螢幕實體尺寸')) {
         pSkip.works('跳過語速量測真的進入 step 2(沿用 cpm 備援,不需要麥克風)', EVIDENCE.DOM)
       } else {
         pSkip.dead('按了跳過語速量測但沒有進入 step 2')
