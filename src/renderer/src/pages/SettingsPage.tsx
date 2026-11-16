@@ -1000,7 +1000,7 @@ export default function SettingsPage({
         ))}
       </nav>
 
-      <Section id="calibration" title="個人化校準" desc="以你的眼距與語速自動產生字級、滾動速度與預估時長">
+      <Section id="calibration" title="個人化校準" desc="以你的觀看距離與語速自動產生字級、滾動速度與預估時長">
         {settings.personal.profile ? (
           <div className="space-y-3">
             <div className="grid grid-cols-4 gap-3 text-center">
@@ -1133,7 +1133,7 @@ export default function SettingsPage({
               所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
               順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
           <div className="mt-1.5 text-[11px] text-ink-400">
-            收合成藥丸時的尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（不會再更大或更小）；
+            收合成藥丸時的尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（藥丸不能用滑鼠拖曳改大小，這就是實際尺寸）；
             只縮放膠囊本體，字級與 28px 的按鈕（觸控目標）不變。
             「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
           </div>
@@ -1180,7 +1180,7 @@ export default function SettingsPage({
               >
                 套用
               </button>
-              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-28" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
+              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-32" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
               <button
                 className="btn-outline text-xs"
                 onClick={() => {

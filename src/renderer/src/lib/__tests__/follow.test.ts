@@ -91,3 +91,28 @@ describe('followScrollTarget — 對位後的落點與進度', () => {
     expect(shifted.progress).toBeGreaterThan(plain.progress)
   })
 })
+
+describe('buildChunks 版面:跟讀與一般捲動排出同一份換行', () => {
+  const rebuilt = (content: string): string => buildChunks(content).map((c) => c.text + c.breakAfter).join('')
+
+  it('換行與空行原樣接回(片段文字 + breakAfter 串起來等於原文)', () => {
+    const content = '# 開場\n大家好。\n\n今天講兩件事。\n第一件事。'
+    expect(rebuilt(content)).toBe(content)
+  })
+
+  it('英文長行細切時中間片段不插入分隔(不會變成「prep are」)', () => {
+    const line = 'Let us begin with the key point: prepare the script, but do not memorize it at all.'
+    const chunks = buildChunks(line)
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(chunks.slice(0, -1).every((c) => c.breakAfter === '')).toBe(true)
+    expect(rebuilt(line)).toBe(line)
+  })
+
+  it('只有符號的行仍然顯示(長度 0,不參與對位)', () => {
+    const chunks = buildChunks('第一段。\n——\n第二段。')
+    const dash = chunks.find((c) => c.text === '——')
+    expect(dash).toBeDefined()
+    expect(dash!.start).toBe(dash!.end)
+    expect(rebuilt('第一段。\n——\n第二段。')).toBe('第一段。\n——\n第二段。')
+  })
+})

@@ -35,6 +35,17 @@ const navTo = async (main: Page, label: string): Promise<void> => {
   await main.waitForTimeout(500)
 }
 
+/**
+ * 存檔:自動存檔(防抖)可能在點擊之前就已經存好,這時「儲存」鈕是 disabled(顯示「已儲存」),
+ * 直接 click() 會空等 30 秒。能按就按,最後一律以「已儲存」為準 —— 斷言的是「內容落盤」,
+ * 不是「是誰存的」。
+ */
+async function saveNow(main: Page): Promise<void> {
+  const save = main.locator('button', { hasText: '儲存' }).first()
+  if (await save.isEnabled().catch(() => false)) await save.click({ timeout: 3_000 }).catch(() => undefined)
+  await expect(main.locator('button', { hasText: '已儲存' }).first()).toBeVisible({ timeout: 5_000 })
+}
+
 test('短稿不會秒播畢：空稿不報「已播畢」，短稿說清楚原因，長稿照常倒數', async () => {
   test.setTimeout(150_000)
   const { app, main } = await launchApp()
@@ -62,7 +73,7 @@ test('短稿不會秒播畢：空稿不報「已播畢」，短稿說清楚原�
     await main
       .locator('textarea')
       .fill('各位好,今天要跟大家說三件事。第一件事是進度。第二件事是節奏。第三件事是收尾。')
-    await main.locator('button', { hasText: '儲存' }).click()
+    await saveNow(main)
     await main.locator('button', { hasText: '開始提詞' }).click()
     await expect.poll(() => ov.locator('body').innerText(), { timeout: 15_000 }).toContain('各位好')
 
@@ -93,7 +104,7 @@ test('短稿不會秒播畢：空稿不報「已播畢」，短稿說清楚原�
     await expect(main.locator('input[placeholder="講稿標題"]')).toBeVisible({ timeout: 5_000 })
     await main.locator('input[placeholder="講稿標題"]').fill('長稿')
     await main.locator('textarea').fill(longScript)
-    await main.locator('button', { hasText: '儲存' }).click()
+    await saveNow(main)
     await main.locator('button', { hasText: '開始提詞' }).click()
     await expect
       .poll(() => ov.locator('body').innerText(), { timeout: 15_000, intervals: [300, 500, 800] })

@@ -107,7 +107,13 @@ await overlay.waitForTimeout(1500)
 
 // 11: 貼鏡模式 — 窄條 + camera band
 // 貼鏡鈕可能收在「更多」選單裡(依寬度);找不到就略過這張,不讓整支腳本失敗
-const lensBtn = overlay.locator('[title*="貼鏡模式"]').first()
+// 720 寬時它在「更多」選單裡:先打開選單再找
+let lensBtn = overlay.locator('[title*="貼鏡模式"]').first()
+if (!(await lensBtn.isVisible().catch(() => false))) {
+  await overlay.locator('[data-more-trigger]').click().catch(() => {})
+  await overlay.locator('[data-more-popover]').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
+  lensBtn = overlay.locator('[data-more-popover] [title*="貼鏡模式"]').first()
+}
 if (await lensBtn.isVisible().catch(() => false)) {
   await lensBtn.click()
   await overlay.waitForTimeout(1500)

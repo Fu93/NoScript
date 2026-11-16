@@ -34,6 +34,12 @@ export interface FollowChunk {
   text: string // 原文片段
   start: number // 在正規化字串中的起始 index
   end: number // 正規化結束 index（不含）
+  /**
+   * 這個片段後面原文的換行(''、'\n' 或連續空行 '\n\n'…)。長行細切出的中間片段是 ''。
+   * 渲染時接在片段後面:捲動表面以 white-space: pre-line 保留作者的換行與空行,
+   * 跟讀模式必須排出**同一份版面**,否則開始跟讀的那一刻整篇稿會重新折行、位置跳走。
+   */
+  breakAfter: string
 }
 
 /**
@@ -42,18 +48,27 @@ export interface FollowChunk {
  */
 export function buildChunks(content: string): FollowChunk[] {
   const chunks: FollowChunk[] = []
-  const lines = content.split(/\n+/)
+  // 保留分隔符:每一行後面跟著的換行串(含空行)要原樣接回畫面上
+  const parts = content.split(/(\n+)/)
   let normOffset = 0
   const MAX = 40
 
-  const pushNorm = (text: string): void => {
+  const pushNorm = (text: string, breakAfter: string): void => {
     const norm = normalizeForMatch(text)
-    if (!norm) return
+    if (!norm) {
+      // 只有標點/符號的行(「——」「🎬」):不參與對位(長度 0),但仍要顯示 ——
+      // 原本直接略過,跟讀一開始這幾行就從畫面上消失。
+      if (text.trim()) chunks.push({ text, start: normOffset, end: normOffset, breakAfter })
+      else if (chunks.length > 0) chunks[chunks.length - 1].breakAfter += breakAfter
+      return
+    }
     if (norm.length <= MAX) {
-      chunks.push({ text, start: normOffset, end: normOffset + norm.length })
+      chunks.push({ text, start: normOffset, end: normOffset + norm.length, breakAfter })
       normOffset += norm.length
     } else {
-      // 長段再細切：把原文按正規化長度比例切(逐碼點,不拆代理對)
+      // 長段再細切：把原文按正規化長度比例切(逐碼點,不拆代理對)。
+      // 中間片段不加任何分隔:原本每段後面都接一個 '\n'(被折成空白),
+      // 英文長行在 40 字的切點上會變成「prep are」。
       const chars = Array.from(text)
       let consumed = 0 // 已處理的正規化長度
       let rawIdx = 0
@@ -65,8 +80,11 @@ export function buildChunks(content: string): FollowChunk[] {
           acc += normalizeCodePoint(chars[rawEnd]).length
           rawEnd++
         }
+        // 最後一片吃掉行尾剩下的(不計入正規化的)標點與空白
+        if (consumed + acc >= norm.length) rawEnd = chars.length
         const piece = chars.slice(rawIdx, rawEnd).join('')
-        chunks.push({ text: piece, start: normOffset + consumed, end: normOffset + consumed + acc })
+        const last = rawEnd >= chars.length
+        chunks.push({ text: piece, start: normOffset + consumed, end: normOffset + consumed + acc, breakAfter: last ? breakAfter : '' })
         consumed += acc
         rawIdx = rawEnd
       }
@@ -74,14 +92,16 @@ export function buildChunks(content: string): FollowChunk[] {
     }
   }
 
-  for (const line of lines) {
+  for (let i = 0; i < parts.length; i += 2) {
+    const line = parts[i]
+    const breakAfter = parts[i + 1] ?? ''
     // 章節標題:保留在畫面上(連續捲動的小型分隔標示),但長度 0 —— 不參與語音對位,
     // 也就不會因為唸到和標題相同的字而被拉過去。
     if (isHeadingLine(line)) {
-      chunks.push({ text: line, start: normOffset, end: normOffset })
+      chunks.push({ text: line, start: normOffset, end: normOffset, breakAfter })
       continue
     }
-    pushNorm(line)
+    pushNorm(line, breakAfter)
   }
   return chunks
 }

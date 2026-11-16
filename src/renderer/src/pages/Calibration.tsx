@@ -1130,7 +1130,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     <div className="mx-auto max-w-2xl px-8 py-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
       <p className="mb-6 text-xs text-ink-400">
-        幾個小測驗量出你的眼距、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度；每一步都可以跳過或改手動。
+        幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度；每一步都可以跳過或改手動。
       </p>
 
       <StepBar labels={steps} current={stepIndex} />

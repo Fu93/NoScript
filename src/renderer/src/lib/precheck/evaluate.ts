@@ -111,7 +111,7 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
     const beta = i.macBeta && i.macBeta.state !== 'off' && i.macBeta.state !== 'unsupported' ? ` 進階擷取排除（私有 API・Beta・未實機驗證）：${describeMacCapture(i.macBeta)}` : ''
     out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: '已啟用，但 macOS 上的效果有限（未實機驗證）。', guidance: `新版 macOS 的 ScreenCaptureKit 螢幕錄影可能仍會拍到浮層。請務必預錄測試；或改用「錄單一視窗」的方式分享。${beta}` })
   } else {
-    out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: `此系統（${i.platform}）不保證支援擷取隱形。`, guidance: '請預錄測試確認。' })
+    out.push({ id: 'capture', title: '擷取隱形', status: 'warn', detail: `${i.platform === 'linux' ? 'Linux' : `此系統（${i.platform}）`}不支援擷取隱形，浮層可能出現在錄影與分享畫面中。`, guidance: '請預錄測試確認，或把提詞放在第二螢幕。' })
   }
 
   // 3 麥克風
