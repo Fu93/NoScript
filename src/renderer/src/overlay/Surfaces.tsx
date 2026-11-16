@@ -268,6 +268,10 @@ export function ScrollSurface({
           textShadow: '0 1px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)',
           // 字間距設定走 --tp-letter-spacing(OverlayApp 根);0.02em 是未設定的舊基線
           letterSpacing: 'var(--tp-letter-spacing, 0.02em)',
+          // 保留作者的換行與空行(編輯器明說「空行會作為段落分隔」)。原本換行被折成
+          // 空白,一行一句寫好的稿在主要的捲動模式裡變成一整片字牆,中文句間還多出空格。
+          // 連續空白仍會合併(pre-line),貼上來的縮排不會撐出奇怪的空隙。
+          whiteSpace: 'pre-line',
           ...(settings.columnChars > 0
             ? { maxWidth: columnMaxWidthPx(settings.columnChars, settings.fontSize), marginInline: 'auto' }
             : {})
@@ -290,7 +294,7 @@ export function ScrollSurface({
                     isRead && 'text-studio-400'
                   )}
                 >
-                  {renderChapterText(chunk.text + '\n')}
+                  {renderChapterText(chunk.text + chunk.breakAfter)}
                 </span>
               )
             })

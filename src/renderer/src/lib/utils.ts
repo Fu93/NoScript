@@ -114,9 +114,15 @@ export function uid(): string {
 /** 前導標點:從句中切字時會把逗號/句號切進來(「，今天想跟」),顯示前剝掉 */
 const LEADING_PUNCT = /^[，。、；：！？「」『』（）．,.:;!?\s]+/
 
+/** 切點後殘留的分隔符(「產品發表 ·」「開場，」):留著讀起來像話沒說完 */
+const TRAILING_SEP = /[\s·・•，、；：,;:—–-]+$/
+
 export function degrade(text: string, maxChars: number): string {
   const t = text.trim().replace(LEADING_PUNCT, '')
-  if (t.length <= maxChars) return t
+  // 以碼點計:用 UTF-16 長度切,emoji 標題(「🎬 開場」)會被切成半個代理對 → 畫面上一個亂碼方塊
+  const chars = Array.from(t)
+  if (chars.length <= maxChars) return t
   // 切完再剝一次:切點可能正好落在標點上
-  return t.slice(0, Math.max(1, maxChars)).replace(LEADING_PUNCT, '')
+  const cut = chars.slice(0, Math.max(1, maxChars)).join('').replace(LEADING_PUNCT, '')
+  return cut.replace(TRAILING_SEP, '') || cut
 }

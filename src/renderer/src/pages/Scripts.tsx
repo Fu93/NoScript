@@ -1648,7 +1648,7 @@ export default function Scripts({
                 <Info size={13} className="mt-0.5 shrink-0 text-ink-500" />
                 <span>
                   還沒有內容 ——「開始提詞」與「錄影提詞」要有一份寫了內容的講稿才能按。
-                  在下方輸入，或按左上角的資料夾圖示匯入 .txt / .md。
+                  在下方輸入，或按左上角的資料夾圖示匯入 Word、PowerPoint、PDF、字幕檔、Markdown 或純文字。
                 </span>
               </div>
             )}
@@ -1664,7 +1664,7 @@ export default function Scripts({
               data-effect-id="script-body"
               aria-label={`講稿內容${draft.title ? `：${draft.title}` : ''}`}
               className="flex-1 resize-none bg-transparent px-6 py-5 text-[15px] leading-[1.75] text-ink-100 outline-none"
-              placeholder={'在這裡貼上或輸入講稿…\n\n支援從 .txt / .md 匯入。空行會作為段落分隔。'}
+              placeholder={'在這裡貼上或輸入講稿…\n\n換行與空行會照樣顯示在提詞浮層；用「# 標題」開一行就是一個章節，播放時可以直接跳章。'}
               value={draft.content}
               onChange={(e) => {
                 editRevisionRef.current += 1

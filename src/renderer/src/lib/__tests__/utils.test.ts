@@ -34,6 +34,17 @@ describe('degrade(漸進揭露)', () => {
     }
   })
 
+  it('以碼點切:emoji 標題不會被切成半個代理對', () => {
+    const out = degrade('🎬🎬🎬 開場影片', 2)
+    expect(out).toBe('🎬🎬')
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out)).toBe(false)
+  })
+
+  it('切點後殘留的分隔符剝掉(標題不會以「 ·」收尾)', () => {
+    expect(degrade('產品發表 · 開場', 6)).toBe('產品發表')
+    expect(degrade('開場，今天想跟', 3)).toBe('開場')
+  })
+
   it('不影響正常輸入與原有行為', () => {
     expect(degrade('今天想跟大家分享', 4)).toBe('今天想跟')
     expect(degrade('短詞', 6)).toBe('短詞')
