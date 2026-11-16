@@ -7,8 +7,8 @@ describe('overlayHotkeyLabels:浮層上顯示的熱鍵文字', () => {
     expect(l.play).toBe('Alt+K')
     expect(l.speedUp).toBe('Alt+Up')
     expect(l.speedDown).toBe('Alt+Down')
-    expect(l.nextChapter).toBe('Alt+Right')
-    expect(l.prevChapter).toBe('Alt+Left')
+    expect(l.nextChapter).toBe('Alt+.')
+    expect(l.prevChapter).toBe('Alt+,')
     expect(l.toggleHint).toBe('於設定頁設定熱鍵後可再開')
   })
   it('Control 顯示成 Ctrl(Electron accelerator → 人話)', () => {

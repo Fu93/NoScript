@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
-  globalShortcut: { register: vi.fn(() => true), unregisterAll: vi.fn() },
+  globalShortcut: { register: vi.fn(() => true), unregister: vi.fn(), isRegistered: vi.fn(() => false), unregisterAll: vi.fn() },
   ipcMain: {
     handle: (channel: string, fn: (...args: unknown[]) => unknown) => {
       m.ipcHandlers.set(channel, fn)
@@ -39,6 +39,7 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../windows', () => ({
+  setOverlayVisibilityHook: vi.fn(),
   applyOverlayWindowSettings: vi.fn(),
   setOverlayVisible: vi.fn(),
   ensureOverlayOnScreen: vi.fn()

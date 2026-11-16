@@ -5,6 +5,7 @@ import { buildChunks, followScrollTarget, normalizeForMatch, type FollowChunk } 
 import { AudioSegmenter } from '../lib/audio/segmenter'
 import { WhisperClient, type WhisperModelKey } from '../lib/audio/whisperClient'
 import { createModelProgressTracker } from '../lib/audio/modelProgress'
+import { cloudFollowConfigError, createCloudTranscriber, type SegmentTranscriber } from '../lib/audio/followTranscriber'
 import { debugLog } from '../lib/debug'
 import { canStartFollow, carryFollowPos, clampFollowOffset, evaluateFollowTranscript, nextToggleAction } from '../lib/followSession'
 import { FOLLOW_MIN_SILENCE_MS, transcribeFailureMessage } from '../lib/followNotice'
@@ -196,26 +197,38 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
     try {
       // 先探測麥克風再碰模型:沒有麥克風/權限被拒的人不該先等模型下載(旅程體驗 A2)。
       // 探測的 stream 立刻放掉;錯誤走下面既有的 catch。
+      // 雲端引擎但設定沒填齊:連麥克風都不用碰,直接說要去哪裡補(不然會變成
+      // 每一段都上傳失敗、狀態條輪流跳錯)。
+      const cloudConfigError = cloudFollowConfigError(settings.stt)
+      if (cloudConfigError) throw new Error(cloudConfigError)
       const probe = await navigator.mediaDevices.getUserMedia({ audio: true })
       probe.getTracks().forEach((t) => t.stop())
       if (!isCurrentAttempt()) return
-      if (!whisperRef.current) whisperRef.current = new WhisperClient()
-      const client = whisperRef.current
-      // 多檔下載的進度合併成單一、不倒退的百分比(lib/audio/modelProgress)
-      const tracker = createModelProgressTracker()
-      setFollowLoadPct(null)
-      client.onProgress = (p) => {
-        const pct = tracker.push(p)
-        if (isCurrentAttempt() && pct !== null) {
-          setFollowLoadPct(pct)
-          setFollowMsg(`載入語音模型 ${pct}%`)
+      let client: SegmentTranscriber
+      if (settings.stt.engine === 'cloud') {
+        // 選了雲端就真的走雲端:不下載本地模型(第十一輪前一律走本地 Whisper)
+        client = createCloudTranscriber(settings.stt, (args) => window.api.cloudTranscribe(args))
+      } else {
+        if (!whisperRef.current) whisperRef.current = new WhisperClient()
+        const whisper = whisperRef.current
+        // 多檔下載的進度合併成單一、不倒退的百分比(lib/audio/modelProgress)
+        const tracker = createModelProgressTracker()
+        setFollowLoadPct(null)
+        whisper.onProgress = (p) => {
+          const pct = tracker.push(p)
+          if (isCurrentAttempt() && pct !== null) {
+            setFollowLoadPct(pct)
+            setFollowMsg(`載入語音模型 ${pct}%`)
+          }
         }
+        whisper.onStatus = (m) => {
+          if (isCurrentAttempt()) setFollowMsg(m)
+        }
+        await whisper.load((settings.stt.localModel ?? 'base') as WhisperModelKey)
+        if (!isCurrentAttempt()) return
+        client = { needsModel: true, transcribe: (audio, lang) => whisper.transcribe(audio, lang) }
       }
-      client.onStatus = (m) => {
-        if (isCurrentAttempt()) setFollowMsg(m)
-      }
-      await client.load((settings.stt.localModel ?? 'base') as WhisperModelKey)
-      if (!isCurrentAttempt()) return
+      const failureCtx = settings.stt.engine === 'cloud' ? ({ provider: 'cloud-api' } as const) : undefined
 
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -248,7 +261,7 @@ export function useFollowMode(params: UseFollowModeParams): UseFollowModeResult 
               // 不再吞錯:顯示在跟讀狀態條與島模式藥丸(overlay 視窗沒有 ToastHost,
               // 狀態條就是這裡「現有的」使用者可見提示機制)。單段失敗不中止跟讀。
               if (!isCurrentAttempt()) return
-              const msg = transcribeFailureMessage(err)
+              const msg = transcribeFailureMessage(err, failureCtx)
               transcribeErrorShownRef.current = true
               setFollowMsg(msg)
               debugLog('follow', '轉錄失敗', { error: msg })

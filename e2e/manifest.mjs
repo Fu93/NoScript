@@ -81,6 +81,8 @@ export const BLOCKING_SPECS = [
   // 錄影提詞原本一道守衛都沒有(關窗/離頁/退出前 flush/阻擋睡眠全部缺席),
   // 而它的資料是整段攢在記憶體裡的 —— 見 e2e/video-recording.spec.ts 檔頭
   'video-recording.spec.ts',
+  // 第十一輪:裝置錯誤在倒數前就說、文案不借校準頁、取消倒數會關相機
+  'recording-start.spec.ts',
   'blindspot.spec.ts',
   'calibration-escape.spec.ts',
   // 校準旅程的失敗必須進得了診斷報告:五個失敗點原本全是 bare toast/inline,
@@ -103,6 +105,7 @@ export const BLOCKING_SPECS = [
   'app-origin.spec.ts',
   'debug-panel.spec.ts',
   'overlay-hide-follow.spec.ts',
+  'follow-cloud.spec.ts',
   'overlay-script-sync.spec.ts',
   // 主視窗關掉之後沒有 tray、沒有工作列圖示,使用者可能再也回不去 —— 而浮層的
   // 空狀態還在指示他「到主視窗按開始提詞」。這條守的是那顆「主視窗」鈕真的把

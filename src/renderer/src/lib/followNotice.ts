@@ -1,5 +1,5 @@
 // 跟讀的轉錄失敗提示(純函式,供 useFollowMode 與測試共用)
-import { describeError } from './describeError'
+import { describeError, type ErrorContext } from './describeError'
 
 /**
  * 跟讀時單段語音轉錄失敗的文案。
@@ -8,10 +8,10 @@ import { describeError } from './describeError'
  * 無從得知是模型當掉、逾時還是被取消。這裡把它變成狀態條上看得見的一句話,
  * 並明說「已略過這一段、仍在聆聽」,因為單段失敗不該讓整個跟讀停下來。
  */
-export function transcribeFailureMessage(err: unknown): string {
+export function transcribeFailureMessage(err: unknown, ctx?: ErrorContext): string {
   let detail = ''
   try {
-    detail = describeError(err).trim()
+    detail = describeError(err, ctx).trim()
   } catch {
     detail = ''
   }

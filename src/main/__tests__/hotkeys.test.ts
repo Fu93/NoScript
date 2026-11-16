@@ -15,13 +15,17 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
  */
 const registerMock = vi.fn<(acc: string, cb: () => void) => boolean>()
 const unregisterAllMock = vi.fn()
+const unregisterMock = vi.fn<(acc: string) => void>()
+const isRegisteredMock = vi.fn<(acc: string) => boolean>(() => false)
 /** ipcMain.handle 的實作由測試自己裝,才能攔到「handler 參數有沒有被弄丟」。 */
 const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
 vi.mock('electron', () => ({
   globalShortcut: {
     register: (acc: string, cb: () => void) => registerMock(acc, cb),
-    unregisterAll: () => unregisterAllMock()
+    unregisterAll: () => unregisterAllMock(),
+    unregister: (acc: string) => unregisterMock(acc),
+    isRegistered: (acc: string) => isRegisteredMock(acc)
   },
   ipcMain: {
     handle: (channel: string, fn: (...args: unknown[]) => unknown) => {
@@ -44,14 +48,16 @@ vi.mock('electron', () => ({
 // (`applyOverlayWindowSettings` 是穿透那一組要斷言的:
 //  「解除穿透有沒有真的套用到原生視窗」)
 vi.mock('../windows', () => ({
+  setOverlayVisibilityHook: vi.fn(),
   setOverlayVisible: vi.fn(),
   ensureOverlayOnScreen: vi.fn(),
   applyOverlayWindowSettings: vi.fn()
 }))
 
 import type { BrowserWindow } from 'electron'
-import { registerHotkeys, registerIpc } from '../ipc'
-import { applyOverlayWindowSettings, setOverlayVisible } from '../windows'import { state } from '../state'
+import { registerHotkeys, registerIpc, syncOverlayHotkeys } from '../ipc'
+import { applyOverlayWindowSettings, setOverlayVisible } from '../windows'
+import { state } from '../state'
 import { recentEvents, __resetEventState } from '../events'
 import { DEFAULT_SETTINGS, IPC } from '@shared/types'
 
@@ -120,7 +126,8 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
 
   it('設定為空字串的熱鍵不註冊,也不記成衝突', () => {
     registerMock.mockReturnValue(true)
-    state.settings.hotkeys.hideOverlay = ''    registerHotkeys()
+    state.settings.hotkeys.hideOverlay = ''
+    registerHotkeys()
     expect(state.hotkeyConflicts).toEqual([])
     expect(registerMock.mock.calls.map((c) => c[0])).not.toContain('')
   })
@@ -398,5 +405,105 @@ describe('registerHotkeys —— 註冊失敗必須看得見', () => {
       registerHotkeys()
       expect(recentEvents().filter((e) => e.name === 'overlay_click_through_released')).toHaveLength(0)
     })
+  })
+})
+/**
+ * 第十一輪:播放/語速/章節熱鍵只在浮層顯示時佔住按鍵。
+ *
+ * 原本 App 一開著就把 Alt+←/→ 等全域註冊 —— 浮層根本沒開,使用者在瀏覽器按
+ * Alt+← 回上一頁也被吃掉。這組釘住:浮層藏著時這五顆被放掉(開關/隱藏浮層兩顆照掛),
+ * 浮層顯示時掛回去,而且衝突仍然看得見。
+ */
+describe('浮層專用熱鍵只在浮層顯示時註冊', () => {
+  const OVERLAY_KEYS = ['playPause', 'speedUp', 'speedDown', 'nextChapter', 'prevChapter'] as const
+  const overlayAccels = (): string[] => OVERLAY_KEYS.map((k) => DEFAULT_SETTINGS.hotkeys[k])
+  const setOverlay = (visible: boolean | null): void => {
+    state.overlayWindow =
+      visible === null
+        ? null
+        : ({ isVisible: () => visible, isDestroyed: () => false, webContents: { send: vi.fn() } } as unknown as BrowserWindow)
+  }
+
+  beforeEach(() => {
+    registerMock.mockReset()
+    unregisterMock.mockReset()
+    isRegisteredMock.mockReset()
+    isRegisteredMock.mockReturnValue(false)
+    __resetEventState()
+    state.settings = structuredClone(DEFAULT_SETTINGS)
+    state.hotkeyConflicts = []
+  })
+
+  it('預設章節熱鍵不是 Alt+←/→(瀏覽器與檔案總管的上一頁/下一頁)', () => {
+    expect(DEFAULT_SETTINGS.hotkeys.nextChapter).not.toBe('Alt+Right')
+    expect(DEFAULT_SETTINGS.hotkeys.prevChapter).not.toBe('Alt+Left')
+  })
+
+  it('浮層沒開:五顆試註冊後立刻放掉,開關/隱藏浮層兩顆不放', () => {
+    setOverlay(null)
+    registerMock.mockReturnValue(true)
+    registerHotkeys()
+    const released = unregisterMock.mock.calls.map((c) => c[0])
+    expect(released.sort()).toEqual(overlayAccels().sort())
+    expect(released).not.toContain(DEFAULT_SETTINGS.hotkeys.toggleOverlay)
+    expect(released).not.toContain(DEFAULT_SETTINGS.hotkeys.hideOverlay)
+    expect(state.hotkeyConflicts).toEqual([])
+  })
+
+  it('浮層沒開時,被別的程式佔走的組合照樣記成衝突(設定頁的警示不能因此失準)', () => {
+    setOverlay(false)
+    registerMock.mockImplementation((acc) => acc !== DEFAULT_SETTINGS.hotkeys.nextChapter)
+    registerHotkeys()
+    expect(state.hotkeyConflicts).toEqual([DEFAULT_SETTINGS.hotkeys.nextChapter])
+  })
+
+  it('浮層開著時註冊:五顆都留著', () => {
+    setOverlay(true)
+    registerMock.mockReturnValue(true)
+    registerHotkeys()
+    expect(unregisterMock).not.toHaveBeenCalled()
+  })
+
+  it('浮層顯示 → 掛回五顆(同一個回調);隱藏 → 再放掉', () => {
+    setOverlay(false)
+    registerMock.mockReturnValue(true)
+    registerHotkeys()
+    registerMock.mockClear()
+    unregisterMock.mockClear()
+
+    setOverlay(true)
+    syncOverlayHotkeys(true)
+    expect(registerMock.mock.calls.map((c) => c[0]).sort()).toEqual(overlayAccels().sort())
+    // 掛回去的是真的會廣播的回調
+    const send = (state.overlayWindow as unknown as { webContents: { send: ReturnType<typeof vi.fn> } }).webContents.send
+    registerMock.mock.calls.find((c) => c[0] === DEFAULT_SETTINGS.hotkeys.nextChapter)![1]()
+    expect(send.mock.calls).toEqual([[IPC.OverlayChapterStep, 1]])
+
+    setOverlay(false)
+    syncOverlayHotkeys(false)
+    expect(unregisterMock.mock.calls.map((c) => c[0]).sort()).toEqual(overlayAccels().sort())
+  })
+
+  it('浮層顯示時才被別的程式搶走的組合 → 記進衝突名單,不靜默', () => {
+    setOverlay(false)
+    registerMock.mockReturnValue(true)
+    registerHotkeys()
+    registerMock.mockImplementation((acc) => acc !== DEFAULT_SETTINGS.hotkeys.playPause)
+    setOverlay(true)
+    syncOverlayHotkeys(true)
+    expect(state.hotkeyConflicts).toEqual([DEFAULT_SETTINGS.hotkeys.playPause])
+  })
+
+  it('測試模式(AI_TP_E2E_NO_GLOBAL_HOTKEYS=1)下 sync 也不碰 OS', () => {
+    process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] = '1'
+    try {
+      registerHotkeys()
+      syncOverlayHotkeys(true)
+      syncOverlayHotkeys(false)
+    } finally {
+      delete process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS']
+    }
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(unregisterMock).not.toHaveBeenCalled()
   })
 })

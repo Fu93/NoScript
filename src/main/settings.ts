@@ -1,7 +1,8 @@
 import { app } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
+import { AppSettings, DEFAULT_SETTINGS, HOTKEY_REV, type StartupNotice } from '@shared/types'
+import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
 import { snapPace } from '@shared/scrollPace'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 export { validateSettingsPatch } from '@shared/settingsPatch'
@@ -86,7 +87,11 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   // 啟動狀態活到別的模組才炸(TypeError 的訊息完全指不到設定檔)。
   const invalid = validateSettingsPatch(parsed)
   if (invalid !== null) throw new Error(invalid)
+  // 舊預設熱鍵遷移要看**落盤的原值**（merge 之後 hotkeyRev 一定是目前版本，分不出新舊檔）
+  const migrated = migrateLegacyHotkeys(parsed)
+  if (migrated.length) lastHotkeyMigration = migrated
   const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), parsed)
+  merged.hotkeyRev = HOTKEY_REV
   // 已移除的舊欄位(玻璃折射):舊設定檔還帶著它,載入時丟掉,不報錯也不再寫回
   delete (merged.overlay as unknown as Record<string, unknown>)['glass']
   // 語速只存在滑桿到得了的格線上(見 shared/scrollPace.ts 的 snapPace)。
@@ -109,11 +114,13 @@ export function mergeLoadedSettings(raw: string): AppSettings {
  * 由 index.ts 在 initLogging 之後送進主日誌(這時日誌目錄還沒建立)。
  */
 let loadFallback: string | null = null
-/** 給使用者看的啟動提示(只有「檔案在但壞了」才有;首次啟動沒有) */
-let startupNotice: string | null = null
+/** 給使用者看的啟動提示：「檔案在但壞了」是 error；舊預設熱鍵被遷移是 info。首次啟動沒有。 */
+let startupNotice: StartupNotice | null = null
+/** 最近一次 mergeLoadedSettings 遷移掉的熱鍵欄位（loadSettings 讀完就清） */
+let lastHotkeyMigration: string[] = []
 
 /** 單次取出啟動提示(renderer 掛載後經 IPC.StartupNotice 拿) */
-export function consumeStartupNotice(): string | null {
+export function consumeStartupNotice(): StartupNotice | null {
   const v = startupNotice
   startupNotice = null
   return v
@@ -154,11 +161,22 @@ export function loadSettings(): AppSettings {
       try {
         copyFileSync(file, backup)
         loadFallback += `（原檔已備份為 ${backup}）`
-        startupNotice = `設定檔損毀，已改用預設設定。原檔已備份為 ${backup}。`
+        startupNotice = { level: 'error', message: `設定檔損毀，已改用預設設定。原檔已備份為 ${backup}。` }
       } catch (err) {
         loadFallback += `（原檔備份失敗：${err instanceof Error ? err.message : String(err)}）`
       }
     }
+  }
+  // 舊預設熱鍵遷移(見 shared/hotkeyMigration.ts):立刻落盤一次,讓它真的只發生一次 ——
+  // 不寫的話,使用者沒改任何設定就關掉,下次啟動又會再遷移、再提示一次。
+  if (r.fallback === null && lastHotkeyMigration.length) {
+    lastHotkeyMigration = []
+    try {
+      saveSettings(r.settings)
+    } catch (err) {
+      logMain('WARN', `熱鍵遷移後落盤失敗（下次啟動會再遷移一次）：${err instanceof Error ? err.message : String(err)}`)
+    }
+    startupNotice ??= { level: 'info', message: HOTKEY_MIGRATION_NOTICE }
   }
   // macOS 首次啟動(尚無 settings.json):Windows 的 Alt+字母/方向在 Mac 是 Option+…,
   // 全域註冊會吃掉打字與游標詞跳,改用 Control+Option 組合。已有檔案者一律尊重其內容。
@@ -167,6 +185,10 @@ export function loadSettings(): AppSettings {
   }
   return r.settings
 }
+
+/** 舊預設熱鍵被換掉時給使用者的一次性說明(info,不是錯誤) */
+export const HOTKEY_MIGRATION_NOTICE =
+  '章節跳轉的快捷鍵改成 Alt+,／Alt+.（原本的 Alt+←／Alt+→ 會攔走瀏覽器的上一頁、下一頁）。想改回來可以到「設定 → 快速鍵」。'
 
 /** 單次取出啟動時的回退說明(沒有則 null;消費過就清空,避免重複報導)。 */
 export function consumeSettingsLoadFallback(): string | null {

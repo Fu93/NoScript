@@ -128,3 +128,13 @@ export function installHotkeyConflictBridge(): () => void {
 export function useHotkeyConflicts(): string[] {
   return useHotkeyConflictStore((s) => s.forced ?? s.conflicts)
 }
+
+/**
+ * 設定頁熱鍵下拉的選項：固定清單 + 目前的值（不在清單裡時補在最前面）。
+ *
+ * 為什麼要補：Mac 首次啟動的預設（Control+Option+…）、舊版留下的組合、或手改設定檔的值
+ * 不在清單裡時，原生 <select> 會**顯示成第一個選項**，畫面上寫的跟實際註冊的不是同一組。
+ */
+export function hotkeyChoices(base: readonly string[], current: string | undefined): string[] {
+  return current && !base.includes(current) ? [current, ...base] : [...base]
+}

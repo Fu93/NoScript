@@ -1,13 +1,15 @@
 /**
- * testDisplay.ts — 僅 e2e:把主視窗與浮層的**初始位置**放到指定螢幕(2026-10-20)。
+ * testDisplay.ts — 測試用:把主視窗與浮層的**初始位置**放到指定螢幕(2026-10-20)。
  *
  * 為什麼:在使用者的 Windows 真機上跑整套 e2e 時,上百次開窗會一直佔用主螢幕,
  * 使用者無法同時工作。設 `AI_TP_E2E_DISPLAY=external`(第一個非主螢幕)
  * 或 `AI_TP_E2E_DISPLAY=x,y`(包含該點的螢幕)即可把測試視窗開到別的螢幕。
  *
- * 安全邊界:只在 E2E(`!app.isPackaged && AI_TP_E2E=1`)時讀這個變數;正式版與一般
- * 開發啟動的行為完全不變。只影響「沒有存過位置」時的初始座標 —— 測試自己移動視窗、
- * 「置頂置中」回主螢幕(overlay-recenter 驗的正是這件事)等行為照常。
+ * 誰會讀這個變數:windows.ts 的 e2eTestDisplay()。它**刻意不以 E2E / isPackaged 為閘門**
+ * —— settings-persistence 不設 AI_TP_E2E,安裝版／Portable 的冒煙與量測跑的是打包版,
+ * 它們的視窗都必須一開始就在外接螢幕上。安全邊界是「沒設這個變數就恆為 null」:
+ * 一般使用者不會有它,啟動行為完全不變。只影響「沒有存過位置」時的初始座標 —— 測試
+ * 自己移動視窗、「置頂置中」回主螢幕(overlay-recenter 驗的正是這件事)等行為照常。
  */
 export interface DisplayLike {
   id: number

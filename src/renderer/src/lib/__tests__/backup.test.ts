@@ -22,9 +22,11 @@ import {
   backupFileName,
   buildBackup,
   currentCounts,
+  fileBaseName,
   importBackup,
   parseBackup,
   restoreBackup,
+  restoreConfirmCopy,
   serializeBackup,
   stripSecrets
 } from '../backup'
@@ -114,6 +116,20 @@ describe('backup', () => {
     } finally {
       failure.mockRestore()
     }
+  })
+
+  it('舊備份裡仍是舊預設的 Alt+←/→:還原時換成新預設,自訂的熱鍵照備份還原(第十一輪)', async () => {
+    const old = { hotkeys: { ...DEFAULT_SETTINGS.hotkeys, nextChapter: 'Alt+Right', prevChapter: 'Alt+Left', speedUp: 'Control+Alt+Up' } }
+    const backup = parseBackup(serializeBackup(await buildBackup({ appVersion: '0.3.0-beta.2', settings: old })))
+    let applied: Record<string, unknown> = {}
+    await restoreBackup(backup, async () => structuredClone(DEFAULT_SETTINGS), async (patch) => {
+      applied = patch
+    })
+    const hk = applied.hotkeys as typeof DEFAULT_SETTINGS.hotkeys
+    expect(hk.nextChapter).toBe(DEFAULT_SETTINGS.hotkeys.nextChapter)
+    expect(hk.prevChapter).toBe(DEFAULT_SETTINGS.hotkeys.prevChapter)
+    expect(hk.speedUp).toBe('Control+Alt+Up')
+    expect((backup.settings as typeof old).hotkeys.nextChapter, '解析後的備份物件本身不被改寫').toBe('Alt+Right')
   })
 
   it('還原保留這台電腦的金鑰，且設定寫入報錯時仍嘗試回復原設定', async () => {
@@ -349,5 +365,29 @@ describe('backup', () => {
       expect(name).toBe('ScriptZen-backup-20260930-1432.json')
       expect(name).not.toMatch(/[\\/:*?"<>|]/)
     })
+  })
+})
+
+describe('restoreConfirmCopy(還原確認框)', () => {
+  const base = { exportedAt: '2026-11-16T10:00:00.000Z', appVersion: '0.3.0-beta.2', fileName: 'ScriptZen-backup-20261116-1000.json' }
+  it('空備份蓋掉有講稿的電腦:標題直說會清空,內文寫出會刪幾份', () => {
+    const c = restoreConfirmCopy({ ...base, backupScripts: 0, localScripts: 2 })
+    expect(c.title).toContain('清空')
+    expect(c.body).toContain('2 份講稿會全部被刪除')
+  })
+  it('一般還原:說清楚是取代、換成幾份,以及哪些設定會被換掉', () => {
+    const c = restoreConfirmCopy({ ...base, backupScripts: 5, localScripts: 2 })
+    expect(c.title).not.toContain('清空')
+    expect(c.body).toContain('換成備份裡的 5 份')
+    expect(c.body).toContain('快速鍵')
+    expect(c.body).toContain('ScriptZen-backup-20261116-1000.json')
+    expect(c.body).toContain('0.3.0-beta.2')
+  })
+  it('兩邊都沒有講稿:不嚇人', () => {
+    expect(restoreConfirmCopy({ ...base, backupScripts: 0, localScripts: 0 }).title).not.toContain('清空')
+  })
+  it('fileBaseName 認 Windows 與 POSIX 路徑', () => {
+    expect(fileBaseName('D:\\備份\\b.json')).toBe('b.json')
+    expect(fileBaseName('/home/a/b.json')).toBe('b.json')
   })
 })

@@ -59,6 +59,11 @@ export interface EngineOptions {
   timedScrollSec?: number
   /** scroll 模式:內容總高(px) */
   totalH?: number
+  /**
+   * scroll 模式:講稿本身的高度(px),不含尾端讓最後一行捲過導讀線的留白。
+   * paceCpm 換算捲速用它;沒給時退回 totalH(舊行為)。
+   */
+  contentH?: number
   /** scroll 模式:視窗內可視高(px) */
   wrapH?: number
   /**
@@ -153,7 +158,7 @@ export class TeleprompterEngine {
     // 捲動像素:新稿尚未量測,先照搬;量測後 maxScroll 變小時由 setOptions 夾回
     this.scrollPos = st.scrollPos
     this.elapsedMs = st.elapsedMs
-    this.opts = { ...prev.opts, ...this.opts, totalH: prev.opts.totalH, wrapH: prev.opts.wrapH, lineHeightPx: prev.opts.lineHeightPx }
+    this.opts = { ...prev.opts, ...this.opts, totalH: prev.opts.totalH, wrapH: prev.opts.wrapH, contentH: prev.opts.contentH, lineHeightPx: prev.opts.lineHeightPx }
     this.stepElapsedMs = 0
     this.stepDurationMs = this.computeStepDuration()
     this.status = st.status === 'completed' ? 'paused' : st.status
@@ -560,9 +565,12 @@ export class TeleprompterEngine {
     }
     if (paceCpm && paceCpm > 0 && totalH && totalH > 0 && this.totalUnits > 0) {
       const sec = (this.totalUnits / paceCpm) * 60
-      // 內容高 ÷ 唸完全稿所需秒數 = 每秒經過導讀線的內容高度(平均密度;
-      // 最後一屏在捲動結束後由講者自己唸完,與舊行為相同)
-      return totalH / sec
+      // 講稿高 ÷ 唸完全稿所需秒數 = 每秒經過導讀線的內容高度(平均密度;
+      // 最後一屏在捲動結束後由講者自己唸完,與舊行為相同)。
+      // 第十一輪:分子原本是 totalH(含尾端 40vh 留白)—— 留白不用唸,卻被算成內容,
+      // 整份稿因此一律捲得偏快。
+      const h = this.opts.contentH && this.opts.contentH > 0 ? Math.min(this.opts.contentH, totalH) : totalH
+      return h / sec
     }
     return this.opts.scrollSpeed
   }

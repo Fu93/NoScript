@@ -30,6 +30,7 @@
 import { db } from './db'
 import type { AppSettings, Script } from '@shared/types'
 import { validateSettingsPatch } from '@shared/settingsPatch'
+import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
 
 export const BACKUP_FORMAT = 'ai-teleprompter-backup'
 export const BACKUP_VERSION = 1
@@ -238,7 +239,10 @@ export async function restoreBackup(
   assertValidScripts(b.data.scripts)
   const previous = await readSettings()
   try {
-    await applySettings(omitSecrets(b.settings) as Record<string, unknown>)
+    // 舊備份裡仍是舊預設的 Alt+←/→ 不能把「攔走瀏覽器上一頁」帶回來(與載入設定檔同一條遷移)
+    const incoming = omitSecrets(b.settings) as Record<string, unknown>
+    migrateLegacyHotkeys(incoming)
+    await applySettings(incoming)
     return await importBackup(b)
   } catch (err) {
     try {
@@ -252,3 +256,43 @@ export async function restoreBackup(
   }
 }
 
+
+/** 路徑只留檔名(Windows 與 POSIX 分隔符都認)。 */
+export function fileBaseName(p: string): string {
+  return p.split(/[\\/]/).pop() || p
+}
+
+export interface RestoreConfirmInput {
+  backupScripts: number
+  localScripts: number
+  exportedAt: string
+  appVersion?: string
+  fileName?: string
+}
+
+/**
+ * 還原確認框的標題與內文(第十一輪抽成純函式,單元測試釘住)。
+ *
+ * 走過一遍才看出來的兩件事:
+ *   1. **空備份會清空這台電腦的講稿**,原本的確認框只寫「備份裡有 0 份講稿」——
+ *      要使用者自己算出「0 取代 2 = 全沒了」。這是最需要直說的那一種。
+ *   2. 「套用備份中的設定」沒說是哪些。校準、浮層外觀、快速鍵都會被換掉,
+ *      使用者剛調好的東西被蓋掉時,至少事前看得到。
+ */
+export function restoreConfirmCopy(i: RestoreConfirmInput): { title: string; body: string } {
+  const wipesAll = i.backupScripts === 0 && i.localScripts > 0
+  const title = wipesAll ? '這份備份沒有講稿，還原會清空這台電腦的講稿' : '這會取代現有的講稿與設定'
+  const lines = [
+    ...(i.fileName ? [`檔案：${i.fileName}`] : []),
+    `備份時間：${new Date(i.exportedAt).toLocaleString('zh-TW')}${i.appVersion ? `（真詞 ${i.appVersion}）` : ''}`,
+    '',
+    `備份裡有 ${i.backupScripts} 份講稿；這台電腦目前有 ${i.localScripts} 份。`,
+    wipesAll
+      ? `還原後這台電腦的 ${i.localScripts} 份講稿會全部被刪除，而且無法復原。`
+      : `還原後這台電腦的講稿會換成備份裡的 ${i.backupScripts} 份（取代，不是合併）。`,
+    '個人化校準、浮層外觀與快速鍵也會換成備份裡的；本機 API Key 會保留。',
+    '',
+    '不確定的話，先取消，按「匯出備份」存一份現在的。'
+  ]
+  return { title, body: lines.join('\n') }
+}

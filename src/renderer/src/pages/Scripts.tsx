@@ -17,7 +17,7 @@ import { confirmDialog } from '../lib/confirm'
 import { runCloseFlush, useCloseGuard } from '../lib/closeGuard'
 import { setCaptureIndicator } from '../lib/captureIndicator'
 import { describeImportTooLarge, describeImportUnsupported } from '../lib/scriptImport'
-import { buildImportPreview, ImportError, type ImportPreview } from '../lib/import'
+import { buildImportPreview, describeImportFailure, type ImportPreview } from '../lib/import'
 import { ImportPreviewDialog } from '../components/ImportPreviewDialog'
 import { isDiscardableEmptyScript, shouldReuseEmptyDraft, UNTITLED_TITLE } from '../lib/scriptDraft'
 import { formatLastUsed, sortScripts } from '../lib/scriptOrder'
@@ -30,6 +30,8 @@ import { buildSrt } from '../lib/export/srt'
 import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
 // 倒數偏好的鍵(單一出處)
 import { REC_COUNTDOWN_OFF_KEY, markCountedDown } from '../lib/oneTimeHints'
+import { describeRecordingStartError, probeMediaPresence } from '../lib/recordingErrors'
+import { rendererPlatform } from '../lib/rendererPlatform'
 
 export default function Scripts({
   onDirtyChange,
@@ -517,7 +519,7 @@ export default function Scripts({
       const preview = await buildImportPreview(file.name, bytes)
       setImportPending({ name: file.name, preview })
     } catch (err) {
-      toast.error(err instanceof ImportError ? err.message : `無法匯入這個檔案。檔案可能已損壞、正被其他程式開啟，或格式不完整 —— 關掉其他程式，或另存成 .txt / .docx 再試一次。（${(err as Error).message}）`)
+      toast.error(describeImportFailure(file.name, err))
     }
   }
 
@@ -918,19 +920,49 @@ export default function Scripts({
     return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || ''
   }
 
-  const beginRecording = async (): Promise<void> => {
-    if (recordingStartRef.current || selectedId == null || !draft.content.trim()) return
+  /**
+   * 先拿到相機＋麥克風，再倒數（第十一輪）。
+   *
+   * 原本的順序是「倒數 3-2-1 → 才去要相機」：權限被拒、沒有麥克風、相機被占用，都要等
+   * 倒數完（約 3.6 秒）才告訴你；而相機暖機也落在倒數之後 —— 使用者照著「1」開口，
+   * 開頭幾個字根本沒錄到。現在倒數時相機已經開著，倒數一結束就真的在錄。
+   */
+  const acquireRecordingStream = async (): Promise<MediaStream | null> => {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: { echoCancellation: true, noiseSuppression: true }
+      })
+    } catch (err) {
+      toast.error(describeRecordingStartError(err, await probeMediaPresence(), rendererPlatform()))
+      return null
+    }
+  }
+
+  const beginRecording = async (preStream?: MediaStream): Promise<void> => {
+    if (recordingStartRef.current || selectedId == null || !draft.content.trim()) {
+      preStream?.getTracks().forEach((t) => t.stop())
+      return
+    }
     // Claim the start synchronously and mark its attempt before any save/permission await.
     // Unmount invalidates it, so a late save or permission response cannot start a camera.
     recordingStartRef.current = true
     const attempt = ++recordingAttemptRef.current
     try {
-      if (dirty && !(await save())) return
-      if (attempt !== recordingAttemptRef.current) return
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: { echoCancellation: true, noiseSuppression: true }
-      })
+      if (dirty && !(await save())) {
+        preStream?.getTracks().forEach((t) => t.stop())
+        return
+      }
+      if (attempt !== recordingAttemptRef.current) {
+        preStream?.getTracks().forEach((t) => t.stop())
+        return
+      }
+      const stream =
+        preStream ??
+        (await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: { echoCancellation: true, noiseSuppression: true }
+        }))
       // Page may have been left while the permission prompt was open.
       if (attempt !== recordingAttemptRef.current) {
         stream.getTracks().forEach((t) => t.stop())
@@ -1104,9 +1136,8 @@ export default function Scripts({
         // 錄音器從來沒開起來:暫存檔是空的,留著只會讓下次啟動撿到一個
         // 0 位元組的「未完成錄影」。開過了就交給 onstop 走正常存檔路徑。
         if (!recorder) void window.api.videoRecordingAbort()
-        // getUserMedia 同時要相機+麥克風,失敗代碼分不出是哪一個 —— 文案兩者都提,
-        // 不要讓無相機的人被指引去查一個沒問題的麥克風開關。
-        toast.error(`錄影無法啟動（相機與麥克風都是必需）。${describeError(err, { device: 'camera' })}`)
+        // 文案見 lib/recordingErrors.ts(原本借用校準頁的文案,指向這頁沒有的按鈕)
+        toast.error(describeRecordingStartError(err, await probeMediaPresence(), rendererPlatform()))
       }
     } finally {
       if (attempt === recordingAttemptRef.current) recordingStartRef.current = false
@@ -1128,23 +1159,32 @@ export default function Scripts({
       recordingStartRef.current ||
       recording
     ) return
-    if (localStorage.getItem(REC_COUNTDOWN_OFF_KEY) === '1') {
-      void beginRecording()
-      return
-    }
     const attempt = ++countdownAttemptRef.current
     countdownRunningRef.current = true
+    let stream: MediaStream | null = null
     try {
-      for (const n of [3, 2, 1]) {
-        if (attempt !== countdownAttemptRef.current) return
-        setCountdown(n)
-        await new Promise((r) => setTimeout(r, 800))
-      }
+      // 先存檔、再要裝置:兩者失敗都要在倒數**之前**講(見 acquireRecordingStream)
+      if (dirty && !(await save())) return
       if (attempt !== countdownAttemptRef.current) return
-      setCountdown(null)
-      markCountedDown()
-      void beginRecording()
+      stream = await acquireRecordingStream()
+      if (!stream || attempt !== countdownAttemptRef.current) return
+      if (localStorage.getItem(REC_COUNTDOWN_OFF_KEY) !== '1') {
+        for (const n of [3, 2, 1]) {
+          if (attempt !== countdownAttemptRef.current) return
+          setCountdown(n)
+          await new Promise((r) => setTimeout(r, 800))
+        }
+        if (attempt !== countdownAttemptRef.current) return
+        setCountdown(null)
+        markCountedDown()
+      }
+      // 所有權交給 beginRecording(它負責停掉或交給錄音器);finally 不再碰
+      const owned = stream
+      stream = null
+      void beginRecording(owned)
     } finally {
+      // 取消倒數、離開頁面、存檔失敗:已經打開的相機與麥克風要關掉,指示燈不能留著亮
+      stream?.getTracks().forEach((t) => t.stop())
       if (attempt === countdownAttemptRef.current) countdownRunningRef.current = false
     }
   }
@@ -1403,6 +1443,7 @@ export default function Scripts({
               />
               這次之後不再顯示倒數
             </label>
+            <div className="text-[11px] text-ink-500">想再看到倒數：設定 → 疑難排解 → 重設一次性提示</div>
             <button type="button" className="btn-outline text-xs" onClick={cancelCountdown}>
               取消倒數
             </button>
@@ -1456,9 +1497,9 @@ export default function Scripts({
                 // 擺一個永遠轉不出畫面的 player 比明說更糟 —— 使用者會以為
                 // 檔案壞了。降級成「它在哪、怎麼開」,那兩件事永遠成立。
                 <div className="rounded-lg border border-rule bg-ink-950 px-4 py-8 text-center text-xs text-ink-400">
-                  影片已存到這個位置，App 內不預覽；
+                  影片已存到上面這個位置，App 內不預覽；
                   <br />
-                  按下方按鈕用系統播放器開啟。
+                  按下方「開啟所在資料夾」，再用系統播放器打開。
                 </div>
               )}
               {srtBusy && srtNote && (

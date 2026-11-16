@@ -13,7 +13,7 @@
  *      默默做等於使用者在不知情下以為備份是完整的。
  */
 import type { JSX } from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, Download, Loader2, Upload } from 'lucide-react'
 import { toast } from '../lib/toast'
 import { confirmDialog } from '../lib/confirm'
@@ -22,7 +22,9 @@ import {
   backupFileName,
   buildBackup,
   currentCounts,
+  fileBaseName,
   parseBackup,
+  restoreConfirmCopy,
   restoreBackup,
   serializeBackup
 } from '../lib/backup'
@@ -42,6 +44,20 @@ export function BackupSection(): JSX.Element {
     return c
   }
 
+  // 一進設定頁就看得到「這台電腦現在有幾份」:原本要按過一次匯出／還原才出現,
+  // 而那正是使用者決定「要不要先備份」時需要的數字。
+  useEffect(() => {
+    let alive = true
+    void currentCounts()
+      .then((c) => {
+        if (alive) setCounts(c)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
   const doExport = async (): Promise<void> => {
     setBusy('export')
     try {
@@ -53,9 +69,8 @@ export function BackupSection(): JSX.Element {
       })
       if (res.ok && res.filePath) {
         // 成功訊息要帶上筆數:使用者拿著這個檔去別台機器時,知道它有多少東西。
-        toast.success(
-          `已匯出 ${backup.counts.scripts} 份講稿`
-        )
+        // 帶上檔名:原本只寫「已匯出 2 份講稿」,使用者不知道檔案存到哪裡(與講稿匯出同一個寫法)。
+        toast.success(`已匯出 ${backup.counts.scripts} 份講稿：${res.filePath}`)
         // 成功也要記事件:診斷報告若只有失敗紀錄,「他說他按了匯出但沒反應」
         // 與「他從來沒按過」在報告裡長得一樣 —— 而回報者提供的正是前者。
         reportEvent('backup_exported', { metrics: { ...backup.counts } })
@@ -91,18 +106,17 @@ export function BackupSection(): JSX.Element {
       const total = backup.counts.scripts
 
       // 即使這台電腦沒有講稿，還原仍會覆蓋設定；每一次都要先讓使用者確認。
+      const copy = restoreConfirmCopy({
+        backupScripts: backup.counts.scripts,
+        localScripts: existing.scripts,
+        exportedAt: backup.exportedAt,
+        appVersion: typeof backup.appVersion === 'string' ? backup.appVersion : undefined,
+        fileName: picked.filePath ? fileBaseName(picked.filePath) : undefined
+      })
       const ok = await confirmDialog({
-        title: '這會取代現有的資料與設定',
-        body: [
-          `備份裡有 ${backup.counts.scripts} 份講稿。`,
-          `這台電腦目前有 ${existing.scripts} 份講稿。`,
-          '',
-          '還原會取代這台電腦上的講稿，並套用備份中的設定；本機 API Key 會保留。',
-          '',
-          `備份時間：${new Date(backup.exportedAt).toLocaleString('zh-TW')}`,
-          '不確定的話先按上面「匯出備份」存一份現在的。'
-        ].join('\n'),
-        confirmLabel: '取代並還原',
+        title: copy.title,
+        body: copy.body,
+        confirmLabel: total === 0 && existing.scripts > 0 ? '清空並還原' : '取代並還原',
         variant: 'danger'
       })
       if (!ok) return
