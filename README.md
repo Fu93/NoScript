@@ -13,7 +13,7 @@
 - **分享前模擬測試**:拍下**全部螢幕**的擷取縮圖(浮層所在的螢幕排第一),讓你親眼確認浮層沒有出現在擷取畫面裡。
 
 ![提詞浮層(連續捲動)](docs/screenshots/06-overlay-scroll.png)
-![藥丸模式](docs/screenshots/10-overlay-pill.png)
+![精簡列模式](docs/screenshots/10-overlay-pill.png)
 ![總覽](docs/screenshots/01-dashboard.png)
 
 ## 平台支援與限制(請先讀)

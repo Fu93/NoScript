@@ -1617,7 +1617,7 @@ export default function Scripts({
                 flex-wrap 讓窄視窗時整組按鈕落到第二行,shrink-0 讓按鈕維持應有大小。*/}
             <div className="flex flex-wrap items-center gap-2 border-b border-rule px-6 py-3.5">
               <input
-                className="min-w-[12rem] flex-1 bg-transparent text-lg font-semibold text-ink-100 outline-none placeholder:text-ink-400"
+                className="min-w-[12rem] flex-1 truncate bg-transparent text-lg font-semibold text-ink-100 outline-none placeholder:text-ink-400"
                 placeholder="講稿標題"
                 value={draft.title}
                 onChange={(e) => {
@@ -1641,7 +1641,7 @@ export default function Scripts({
               >
                 {promptEstimate}
               </span>
-              <button className="btn-ghost shrink-0 text-bad-600 hover:text-bad-600" onClick={remove} title="刪除這份講稿">
+              <button className="btn-ghost shrink-0 text-ink-400 hover:bg-bad-100 hover:text-bad-600 focus-visible:text-bad-600" onClick={remove} title="刪除這份講稿（10 秒內可復原）" aria-label="刪除這份講稿">
                 <Trash2 size={15} />
               </button>
               <button

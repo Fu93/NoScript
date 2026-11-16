@@ -54,7 +54,7 @@ test('刪除講稿:不跳確認框,出現「復原」;復原後同一份稿子(�
     expect(before.map((s) => s.title)).toContain('復原測試稿')
     const id = before.find((s) => s.title === '復原測試稿')!.id
 
-    await main.locator('button[title="刪除這份講稿"]').click()
+    await main.locator('button[aria-label="刪除這份講稿"]').click()
 
     // 1) 沒有確認框;有帶「復原」的 toast
     await expect(main.getByRole('dialog')).toHaveCount(0)
@@ -85,7 +85,7 @@ test('刪除講稿後不按復原:那一列就是沒了', async () => {
     await main.getByPlaceholder('講稿標題').fill('不復原的稿')
     await main.locator('textarea').fill('這份會被刪掉。')
     await main.locator('button', { hasText: '已儲存' }).waitFor({ timeout: 10_000 })
-    await main.locator('button[title="刪除這份講稿"]').click()
+    await main.locator('button[aria-label="刪除這份講稿"]').click()
     await expect(main.locator('.toast-item')).toContainText('已刪除「不復原的稿」')
     // 關掉 toast(等於放棄復原)之後資料仍然是空的
     await main.locator('.toast-item').getByRole('button', { name: '關閉通知' }).click()
