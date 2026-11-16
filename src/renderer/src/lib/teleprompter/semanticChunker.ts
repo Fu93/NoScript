@@ -103,6 +103,31 @@ const intlSegmenterSingleton = (() => {
   }
 })()
 
+/**
+ * Intl.Segmenter 把「——」切成兩個「—」、把「--」切成兩個「-」。兩個獨立的詞在短語模式裡
+ * 會被插入空格(「third — —別怕停頓」),破折號被拆開、中間還露出一道縫。
+ * 緊貼在一起(原文中間沒有空白)的同一種破折號合回一個詞;有空白隔開的不動。
+ */
+const DASH_ONLY = /^[—–-]+$/
+function mergeDashRuns(segs: Intl.SegmentData[]): string[] {
+  const out: string[] = []
+  let prevEnd = -1
+  for (const seg of segs) {
+    const w = seg.segment
+    if (w.trim().length === 0) {
+      prevEnd = -1
+      continue
+    }
+    if (out.length > 0 && prevEnd === seg.index && DASH_ONLY.test(w) && DASH_ONLY.test(out[out.length - 1])) {
+      out[out.length - 1] += w
+    } else {
+      out.push(w)
+    }
+    prevEnd = seg.index + w.length
+  }
+  return out
+}
+
 const CJK_RE = /[\u2E80-\u2EFF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F]/
 
 /** 收尾標點(半形/全形):前面不加空格 —— 舊版印出 "Good morning , everyone ." */
@@ -219,9 +244,7 @@ export class SemanticChunker {
   segmentWords(text: string): string[] {
     if (intlSegmenterSingleton) {
       try {
-        return Array.from(intlSegmenterSingleton.segment(text), (s) => s.segment).filter(
-          (w) => w.trim().length > 0
-        )
+        return mergeDashRuns(Array.from(intlSegmenterSingleton.segment(text)))
       } catch {
         // fall through to rule-based
       }
