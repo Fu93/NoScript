@@ -468,22 +468,29 @@ export default function Scripts({
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  /**
+   * 刪除 = 立刻刪 + 十秒內可復原(第十一輪)。
+   *
+   * 以前是「確認框 → 刪掉 → 無法復原」:按下那顆小垃圾桶旁邊就是「匯出」,誤觸要多按
+   * 一次確認才救得回來,而一般人會習慣性按「刪除」。改成與 Gmail 同一套心智:
+   * 先做、給一個看得見的後悔窗口。快照取的是**畫面上的草稿**(含尚未存檔的修改):
+   * 復原要回到「刪掉前一秒你看到的樣子」,不是回到上一次存檔。
+   */
   const remove = async (): Promise<void> => {
     if (selectedId == null) return
-    if (
-      !(await confirmDialog({
-        title: `刪除「${draft.title || '未命名講稿'}」？`,
-        body: '這份講稿的內容會一併移除，無法復原。',
-        confirmLabel: '刪除講稿',
-        variant: 'danger'
-      }))
-    )
-      return
+    const id = selectedId
+    const stored = scripts.find((s) => s.id === id)
+    const snapshot: Script = {
+      ...(stored ?? { createdAt: Date.now() }),
+      id,
+      title: normalizeScriptTitle(draft.title),
+      content: draft.content,
+      updatedAt: dirty || !stored ? Date.now() : stored.updatedAt
+    }
     // 這一步以前寫在 transaction 裡,因為當時還有「其他紀錄指向這份講稿」的參照
     // 要一起清掉。那些紀錄整條移除之後,講稿是唯一一種產出,沒有任何東西再
     // 指向它 —— 單列刪除就是完整的語意,而 transaction 只剩下一個動作,
     // 讀起來反而讓人以為還有別的事發生。
-    const id = selectedId
     try {
       await db.scripts.delete(id)
     } catch (err) {
@@ -496,8 +503,29 @@ export default function Scripts({
     setScripts(remaining)
     setSelectedId(next?.id ?? null)
     setDraft(next ? { title: next.title, content: next.content } : { title: '', content: '' })
-    toast.success('講稿已刪除')
     setDirty(false)
+    const revisionAfterDelete = editRevisionRef.current
+    const autoSelectedId = next?.id ?? null
+    const restore = async (): Promise<void> => {
+      try {
+        await db.scripts.put(snapshot)
+      } catch (err) {
+        toast.error(`無法復原講稿。${describeError(err)}`)
+        return
+      }
+      setScripts((list) => (list.some((s) => s.id === id) ? list : [snapshot, ...list]))
+      // 只有「刪完之後使用者什麼都沒動」才把復原的稿子直接打開;
+      // 他已經去編輯別份時,不能把他手上的內容換掉。
+      const untouched =
+        liveRef.current.id === autoSelectedId && editRevisionRef.current === revisionAfterDelete
+      if (untouched) {
+        setSelectedId(id)
+        setDraft({ title: snapshot.title, content: snapshot.content })
+        setDirty(false)
+      }
+      toast.info(`已復原「${snapshot.title}」。`)
+    }
+    toast.success(`已刪除「${snapshot.title}」。`, { label: '復原', kind: 'undo', onClick: restore })
   }
 
   const importFile = async (file: File): Promise<void> => {

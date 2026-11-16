@@ -60,6 +60,10 @@ function runAction(action: ToastAction, onDone: () => void): void {
     case 'docs':
       if (action.url) void window.api?.openExternal?.(action.url)
       break
+    case 'undo':
+      // 還原由呼叫端自帶(見 ToastAction.onClick);失敗時它自己會 toast,這裡不吞也不重複報。
+      void Promise.resolve(action.onClick?.()).catch(() => undefined)
+      break
     case 'retry':
       break
   }

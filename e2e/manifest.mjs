@@ -68,6 +68,9 @@ export const BLOCKING_SPECS = [
   // 它原本是固定的 240 字/分,而預設的連續捲動是 120 字/分(上台前的估時
   // 只有真實時間的一半)。單元測試蓋得到純函式,接線只有真畫面量得到。
   'scripts-empty-draft.spec.ts',
+  // 第十一輪:刪除講稿改成「立刻刪 + 十秒內可復原」。單元測試蓋得到 toast 倒數,
+  // 蓋不到按下「復原」真的把同一個 id(含未存修改)放回 IndexedDB 並重新打開。
+  'scripts-delete-undo.spec.ts',
   // 錄影前倒數的「不再顯示」勾選框:兩個方向都真的寫進 localStorage(接線純函式測不到)。
   'countdown-preference.spec.ts',
   // 凝視錨點:設定頁一顆鈕鎖定(自動開浮層),證據是資料層 gazeInfo。
