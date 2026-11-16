@@ -146,7 +146,6 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
       toW: number,
       toH: number,
       isOpening: boolean,
-
       settleSize: { w: number; h: number },
       capsule: boolean,
       fromCapsule: boolean,
@@ -183,7 +182,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
         //     overlaySetSizeLive,和這裡的 settle 互相打架(尺寸抽一下)。
         //   - setMorphing(false):沒有任何一圈會再負責把它設回去,留在 true 的話
         //     浮層會一直以為自己在做 morph(三個表面的 is-shape-morphing、
-        //     玻璃折射的抑制條件、)。
+        //     玻璃折射的抑制條件都讀它)。
         runRef.current = null
         springs.w.stop()
         springs.h.stop()
@@ -228,7 +227,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
       }
       requestAnimationFrame(tick)
     },
-    [ensureSprings, writeShapeVars]
+    [ensureSprings, writeShapeVars, prefersReducedMotion]
   )
 
   const enterCompact = useCallback(

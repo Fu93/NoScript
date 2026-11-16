@@ -105,10 +105,11 @@ test('未存變更的確認（匯入覆蓋）用 App 內對話框，且 Esc 等�
     await expect(dialog).toContainText('未儲存的修改')
 
     // 預設焦點在「取消」:破壞性操作不該讓 Enter 直接生效
-    const focused = await main.evaluate(() =>
-      (document.activeElement as HTMLElement | null)?.getAttribute('data-confirm')
-    )
-    expect(focused).toBe('cancel')
+    // ConfirmDialog 在下一個 animation frame 才把焦點放到「取消」(見 ConfirmDialog.tsx),
+    // 對話框可見與焦點到位之間隔一幀 —— 輪詢而不是單次讀取。
+    await expect
+      .poll(() => main.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('data-confirm') ?? null), { timeout: 2_000 })
+      .toBe('cancel')
 
     // Esc = 取消:對話框消失,而且內容還在(匯入沒有真的發生)
     await main.keyboard.press('Escape')

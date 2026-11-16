@@ -8,7 +8,7 @@
  *
  * 斷言(用 e2eEnv 在 getUserMedia 邊界注入故障,產品程式碼不動):
  *   1. 按下「開始朗讀」後 3 秒內就出現麥克風錯誤(模型下載絕不可能這麼快做完)。
- *   2. 整個過程畫面上沒有出現「下載語音模型」進度。
+ *   2. 整個過程畫面上沒有出現「下載語音模型 N%」進度(步驟裡常駐的「首次朗讀前會先下載…」說明不算)。
  *   3. 錯誤文案提到麥克風、不提攝影機。
  *   4. 按鈕恢復可按(沒有卡在 transcribing)。
  */
@@ -34,7 +34,7 @@ for (const mic of ['denied', 'not-found'] as const) {
       await main.evaluate(() => {
         ;(window as unknown as { __sawDownload: boolean }).__sawDownload = false
         new MutationObserver(() => {
-          if (document.body.innerText.includes('下載語音模型')) (window as unknown as { __sawDownload: boolean }).__sawDownload = true
+          if (/下載語音模型 \d+%/.test(document.body.innerText)) (window as unknown as { __sawDownload: boolean }).__sawDownload = true
         }).observe(document.body, { childList: true, subtree: true, characterData: true })
       })
       const t0 = Date.now()

@@ -104,6 +104,9 @@ test('藥丸換稿不會被誤標成播畢，展開後重新量測並繼續播',
     // 這一條測的意圖不變:時鐘要**在倒數**,而不是卡在 0。
     const clock = (): Promise<string | null> =>
       overlay.evaluate(() => document.body.innerText.match(/已播 \d+:\d\d · 剩 \d+:\d\d/)?.[0] ?? null)
+    // 視窗尺寸到位與展開態工具列掛上之間隔著一次設定廣播(IPC 往返);單次讀取會
+    // 讀到還沒換手的那一幀。輪詢等時間列出現(上限 5s),斷言意圖不變。
+    await expect.poll(clock, { timeout: 5_000 }).not.toBeNull()
     const clock1 = await clock()
     expect(clock1).not.toBeNull()
     // 剩餘不是 0 = 引擎量到真實高度後真的在捲(修正前這裡恆為 0:00 / -0:00)

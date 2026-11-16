@@ -305,9 +305,11 @@ export function registerIpc(): void {
     // 與 OverlayShow 同一標準夾限:超大內容經存檔同步灌進浮層會造成
     // 凍結→崩潰→reload→再灌入的循環(紅隊第十一輪發現 1)
     const clamped: OverlayShowPayload = {}
-    if (payload.title) clamped.title = payload.title.slice(0, 200)
-    if (payload.content) clamped.content = payload.content.slice(0, 4_000_000)
-    if (payload.scriptId != null) clamped.scriptId = payload.scriptId
+    // typeof 而非 truthy:使用者把稿清空後存檔,content 是 '' —— 也必須同步過去,
+    // 否則浮層會繼續顯示清空前的舊稿。
+    if (typeof payload.title === 'string') clamped.title = payload.title.slice(0, 200)
+    if (typeof payload.content === 'string') clamped.content = payload.content.slice(0, 4_000_000)
+    if (Number.isFinite(payload.scriptId)) clamped.scriptId = payload.scriptId
     const { sync: _ignored, ...rest } = clamped
     state.lastOverlayPayload = rest
     const win = state.overlayWindow

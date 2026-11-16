@@ -59,9 +59,14 @@ function e2eEnv(pinned: string): Record<string, string> {
 async function openEditor(main: Page): Promise<void> {
   await main.locator('aside button', { hasText: '提詞講稿' }).first().click()
   await expect(main.getByRole('button', { name: '新講稿', exact: true })).toBeVisible({ timeout: 15_000 })
+  // 清單是非同步載入的(載入中顯示「載入講稿中…」、空狀態按鈕尚未出現)。
+  // 先等「編輯器或空狀態按鈕」其中之一出現,再決定要不要按 —— 瞬時的 isVisible
+  // 會在載入途中讀到 false,於是跳過建立、編輯器永遠不出現。
+  const title = main.locator('input[placeholder="講稿標題"]')
   const empty = main.getByRole('button', { name: '建立第一份講稿', exact: true })
+  await expect(title.or(empty)).toBeVisible({ timeout: 15_000 })
   if (await empty.isVisible().catch(() => false)) await empty.click()
-  await expect(main.locator('input[placeholder="講稿標題"]')).toBeVisible({ timeout: 10_000 })
+  await expect(title).toBeVisible({ timeout: 10_000 })
 }
 
 /** 直接讀 IndexedDB —— 「有沒有真的寫進去」的唯一可信來源。 */

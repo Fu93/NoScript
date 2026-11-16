@@ -265,7 +265,7 @@ export default function OverlayApp(): JSX.Element {
     // 形態要進 measureKey:藥丸(收合)沒有捲動容器,展開時容器才第一次掛上來。
     // 若只把字體/行高放進來,效果不會重跑 —— 展開後引擎仍然拿著「沒有量測」的
     // 狀態,於是永遠停在 completed(見 engine.ts tickScroll 的說明)。
-    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}|${o?.columnChars ?? 0}`,
+    measureKey: `${o?.fontSize ?? 30}|${o?.lineHeight ?? 1.7}|${o?.letterSpacing ?? 0}|${o?.columnChars ?? 0}`,
     carryOverRef,
     surface: o?.compact ? 'pill' : o?.lensMode ? 'lens' : 'expanded',
   })
@@ -375,17 +375,21 @@ export default function OverlayApp(): JSX.Element {
     [content, chapters, model]
   )
   /** 各章在 scroll 容器內的像素位置(需要 DOM;無章節時不量) */
-  // 快取:5Hz render 每次都重走全樹 TreeWalker + getClientRects 是最大的非幀熱點
-  // 結果只依賴 DOM 佈局(章節數、量測狀態、內容),不依賴播放位置
-  const chapterTopsCache = useRef<{ key: string; value: number[] | null } | null>(null)
+  // 快取:5Hz render 每次都重走全樹 TreeWalker + getClientRects 是最大的非幀熱點。
+  // 結果只依賴 DOM 佈局,不依賴播放位置 —— 所以鍵必須涵蓋**所有**會改變佈局的東西:
+  // 容器本身(藥丸↔展開會換節點)、內容、章節、字級/行高/字距/欄寬造成的
+  // scrollHeight 與寬度變化(含長稿分段暖機時 scrollHeight 的成長)。
+  // 只用「章節數|量測狀態」當鍵時,播放中改字級或換同章節數的稿,跳章會落到舊座標。
+  const chapterTopsCache = useRef<{ el: HTMLElement; key: string; value: number[] | null } | null>(null)
   const chapterScrollTops = (): number[] | null => {
-    const cacheKey = `${chapters.length}|${measured}`
-    if (chapterTopsCache.current?.key === cacheKey) return chapterTopsCache.current.value
     const el = scrollRef.current
     if (!el || chapters.length === 0) return null
+    const cacheKey = `${content.length}|${chapters.map((c) => c.offset).join(',')}|${measured}|${el.scrollHeight}|${el.clientWidth}`
+    const cached = chapterTopsCache.current
+    if (cached && cached.el === el && cached.key === cacheKey) return cached.value
     const tops = chapters.map((c) => topForCharOffset(el, c.offset))
     const result = tops.every((t): t is number => t !== null) ? tops : null
-    chapterTopsCache.current = { key: cacheKey, value: result }
+    chapterTopsCache.current = { el, key: cacheKey, value: result }
     return result
   }
   // 判斷本體在 lib/teleprompter/chapterPosition(純函式、有單元測試);DOM 量測留在這裡
@@ -410,15 +414,23 @@ export default function OverlayApp(): JSX.Element {
   }, [currentChapter.index])
   const jumpChapter = (dir: 1 | -1): void => {
     if (chapters.length === 0) return
-    const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)
-    if (target < 0) return
     if (engineMode === 'scroll') {
       // 超長稿分段容器:跳章前把還沒暖機的 block 排完,章節位置才是真的(lazyBlocks.ts)
       flushWarmBlocks(scrollRef.current)
       const tops = chapterScrollTops()
-      if (tops) controlsRef.current.seekTo({ scrollPos: Math.max(0, tops[target] - CHAPTER_JUMP_OFFSET_PX) })
+      const el = scrollRef.current
+      if (!tops || !el) return
+      // 「目前在第幾章」以**此刻**的 scrollTop 現算,不用上一次 render 的 currentChapter:
+      // 暫停時不會每幀重繪,連按兩三下跳章(熱鍵自動重複、快速連按)時上一次 render
+      // 還停在跳章前,第二下會從舊章節算起 —— 按三下只走一兩章。
+      const now = locateChapter({ mode: 'scroll', chapterCount: chapters.length, scrollTops: tops, scrollTop: el.scrollTop, targets: chapterIdx, state: null })
+      const target = stepChapter(now.index, chapters.length, dir, now.atStart)
+      if (target < 0) return
+      controlsRef.current.seekTo({ scrollPos: Math.max(0, tops[target] - CHAPTER_JUMP_OFFSET_PX) })
       return
     }
+    const target = stepChapter(currentChapter.index, chapters.length, dir, currentChapter.atStart)
+    if (target < 0) return
     const t = chapterIdx[target]
     controlsRef.current.seekTo({ sentence: t.sentence, karaokeChunk: t.karaokeChunk, bullet: t.bullet })
   }
@@ -1426,7 +1438,9 @@ export default function OverlayApp(): JSX.Element {
   const barOwner = bottomBarOwnerOf({
     // 穿透一開,工具列的每一顆鈕與狀態點的 title 就全部到不了 —— 底欄是唯一的出口
     clickThrough: !!o.clickThrough,
-    hint: !!toolbarHint,
+    // 換章提示(1.6 秒)期間說明列讓位:跳章後最需要看到的就是「第幾章」,
+    // 而滑鼠剛按完工具列鈕時說明列幾乎一定在 —— 不讓位的話徽章整個被收掉。
+    hint: !!toolbarHint && !chapterCue,
     followActive,
     notice: !!followNotice,
   })
@@ -2021,8 +2035,9 @@ export default function OverlayApp(): JSX.Element {
           讀作白邊。離底 4px + 高 2px 仍在底部狀態條(bottom-1.5)之下,不互蓋。
           填充的寬度由 progressTrackRef 每帧直寫,見上面的說明)*/}
       {/* 底部帶互斥:徽章(8-23px)與穿透條/說明列/跟讀條共用同一條帶,bar 在場時
-          兩行文字疊印(穿透條還是單向門唯一的出口)—— 收徽章,bar 消失後它回來。 */}
-      {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && !barOwner && (
+          兩行文字疊印(穿透條還是單向門唯一的出口)—— 收徽章,bar 消失後它回來。
+          條件與上面底欄「真的畫出來」的條件一致:高度不足而讓位的 bar 不該連帶收掉徽章。 */}
+      {chapters.length > 0 && !isCompact && currentChapter.index >= 0 && !(barOwner === 'clickThrough' || bottomBarShown) && (
         <div
           data-chapter-badge="1"
           data-chapter-cue={chapterCue ? '1' : undefined}
