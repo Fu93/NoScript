@@ -89,7 +89,7 @@
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1620 單元測試(160 個檔案)
+npm test             # 1660 單元測試(164 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)
