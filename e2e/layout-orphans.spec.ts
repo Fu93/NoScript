@@ -65,7 +65,7 @@ test('四個主頁在 1280×800 與 960×640 都沒有孤字行', async () => {
       ['960', 960, 640]
     ] as const) {
       await app.evaluate(({ BrowserWindow }, [ww, hh]) => {
-        const win = BrowserWindow.getAllWindows().find((x) => !x.getURL().includes('overlay'))
+        const win = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('overlay'))
         win?.setSize(ww, hh)
       }, [w, h])
       for (const page of ['總覽', '提詞講稿', '個人化校準', '設定']) {

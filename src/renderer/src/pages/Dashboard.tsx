@@ -94,7 +94,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         updatedAt: now
       })
       onNavigate('scripts')
-      if (opened) toast.info('已建立範例講稿 —— 可以直接改成你自己的內容。')
+      if (opened) toast.info('已建立範例講稿——可以直接改成你自己的內容。')
     } catch (err) {
       reportError('無法建立範例講稿', err, { event: 'storage_write_failed' })
     } finally {

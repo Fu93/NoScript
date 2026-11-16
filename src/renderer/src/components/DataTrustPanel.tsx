@@ -90,7 +90,7 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
   return (
     <div data-trust="panel" data-trust-external={external ? '1' : '0'}>
       {/* 這句話是動態的:「全部都在本機」在使用者改設定之後會變成
-          「部分會離開」,而它必須變 —— 否則這裡就在對他說謊。 */}
+          「部分會離開」,而它必須變——否則這裡就在對他說謊。 */}
       <div
         className={cn(
           'mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed',

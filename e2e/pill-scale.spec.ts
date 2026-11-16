@@ -1,5 +1,5 @@
 /**
- * pill-scale.spec.ts — 「藥丸大小」滑桿的回歸。
+ * pill-scale.spec.ts — 「精簡列大小」滑桿的回歸。
  *
  * 為什麼需要這條:
  *   藥丸是「一個視窗」,而它的尺寸有三份來源 —— 設定值(pillScale)、
@@ -17,6 +17,7 @@
 import { test, expect, _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { pillRadiusOf } from '../src/shared/overlayShapes'
+import { openOverlayAdvanced } from './helpers/settings'
 
 async function launch(): Promise<{ app: ElectronApplication; main: Page; overlay: Page }> {
   const app = await electron.launch({ args: ['.'], timeout: 60_000 })
@@ -89,7 +90,7 @@ async function expectWinSize(
   ).toBeLessThanOrEqual(tolerance)
 }
 
-test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一致', async () => {
+test('精簡列大小滑桿：數值、換算說明、真實視窗尺寸三者一致', async () => {
   test.setTimeout(90_000)
   const { app, main, overlay } = await launch()
   try {
@@ -98,8 +99,8 @@ test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一�
       SIZE
     )
     await overlay.waitForTimeout(1_500)
-    // 預設形態是展開 → 明確收合成藥丸,尺寸才會由 pillScale 決定
-    await overlay.locator('[title*="收合成藥丸"]').click()
+    // 預設形態是展開 → 明確收合成精簡列,尺寸才會由 pillScale 決定
+    await overlay.locator('[title*="收合成精簡列"]').click()
     // 原本死等 1_400ms 後同步讀視窗尺寸 → 改由 expectWinSize 輪詢等收合尺寸到位(5s)
     await expectWinSize(overlay, { w: 320, h: 48 })
 
@@ -108,11 +109,12 @@ test('藥丸大小滑桿：數值、換算說明、真實視窗尺寸三者一�
     // slider 斷言會等不到元素。locator 自動等待、失敗指著「按不到這顆按鈕」。
     await main.locator('button', { hasText: '設定' }).first().click()
     await main.waitForTimeout(500)
+    await openOverlayAdvanced(main)
 
-    const slider = main.locator('input[type=range][aria-label="藥丸大小"]')
+    const slider = main.locator('input[type=range][aria-label="精簡列大小"]')
     await expect(slider).toHaveCount(1)
     const helpText = (): Promise<string> =>
-      main.locator('div:has(> div > input[aria-label="藥丸大小"])').last().innerText()
+      main.locator('div:has(> div > input[aria-label="精簡列大小"])').last().innerText()
     expect(await slider.inputValue()).toBe('1')
     expect(await helpText()).toContain('320×48')
 

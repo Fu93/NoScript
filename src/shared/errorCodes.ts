@@ -192,7 +192,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_CAMERA_NOT_FOUND',
     title: '找不到相機',
     message:
-      '找不到可用的相機。請確認相機已接上且未被停用；沒有相機也能校準 —— 直接用下方的手動觀看距離繼續。',
+      '找不到可用的相機。請確認相機已接上且未被停用；沒有相機也能校準——直接用下方的手動觀看距離繼續。',
     actions: [{ kind: 'docs', label: '查看教學', url: DOCS_URL }],
     retryable: true
   },
@@ -261,7 +261,7 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     code: 'E_MODEL_DOWNLOAD_FAILED',
     title: '語音模型下載失敗',
     message:
-      '無法下載語音辨識模型（第一次使用要從 huggingface.co 下載一次，約 145MB；下載完之後就能離線使用）。請確認這台電腦連得上外網 —— 公司網路或代理常會擋住它 —— 然後再按一次「開始」。想先避開下載的話，可以到「設定 → 語音辨識」換成 tiny（約 75MB），或改用雲端辨識。',
+      '無法下載語音辨識模型（第一次使用要從 huggingface.co 下載一次，約 145MB；下載完之後就能離線使用）。請確認這台電腦連得上外網——公司網路或代理常會擋住它——然後再按一次「開始」。想先避開下載的話，可以到「設定 → 語音辨識」換成 tiny（約 75MB），或改用雲端辨識。',
     // 訊息指名了語音辨識那一區，所以帶到那一區（訊息與目的地一致，
     // 這條一致性由 lib/__tests__/errorActionSections.test.ts 看著）。
     actions: [SETTINGS_STT],

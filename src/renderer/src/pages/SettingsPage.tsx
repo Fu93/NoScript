@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createOverlayPreview } from '../lib/overlayPreview'
-import { Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
+import { ChevronRight, Loader2, Ruler, ScanEye, Trash2 } from 'lucide-react'
 import { describeGazeStatus } from '../lib/gazeStatus'
 import { GazeLockControls } from '../components/calibration/GazeLockControls'
 import { cssDpiFromPhysical } from '@shared/edidSize'
@@ -78,7 +78,7 @@ function wipeFailureSentence(failed: Array<{ id: LocalDataItemId; detail: string
   const parts = failed.map((f) => `${localDataLabel(f.id)}(${f.detail})`)
   return (
     `${parts.join('、')} 刪不掉，可能還留在這台電腦上。` +
-    '檔案被別的程式鎖住時會這樣 —— 請關閉 App 後再按一次，或用上面的「開啟記錄資料夾」' +
+    '檔案被別的程式鎖住時會這樣——請關閉 App 後再按一次，或用上面的「開啟記錄資料夾」' +
     '往上層找到 App 的資料夾手動刪除。'
   )
 }
@@ -93,6 +93,62 @@ function wipeFailureSentence(failed: Array<{ id: LocalDataItemId; detail: string
  * 「每個區塊都出現在目錄裡」—— 那就是加 id 的理由,不只是為了美觀。
  * scroll-mt-6:沒有它,跳過去的區塊上緣會被頁面頂端貼齊到看不見標題。
  */
+/**
+ * 「進階設定」折疊群組(第十一輪)。
+ *
+ * 為什麼:提詞浮層區塊有 20 幾個控制項、一頁 2000px 以上,而一般使用者只會碰
+ * 模式、字級、速度、行距這幾個。把「很少調、調錯也看不出所以然」的項目
+ * (精簡列大小、貼鏡錨點、字間距、定時捲動、欄寬、穿透、置頂)收起來,
+ * 預設畫面才看得出重點;要用的人一步就展開。展開狀態記在 localStorage,
+ * 調過的人下次不用再開一次。
+ *
+ * 用原生 <details>:鍵盤(Enter / Space)與螢幕閱讀器的展開/收合語意免費,
+ * 不必自己維護 aria-expanded。
+ */
+function AdvancedGroup({
+  id,
+  summary,
+  hint,
+  children
+}: {
+  id: string
+  summary: string
+  hint: string
+  children: React.ReactNode
+}): JSX.Element {
+  const key = `ai-tp.settings.adv.${id}`
+  const [open, setOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(key) === '1'
+    } catch {
+      return false
+    }
+  })
+  return (
+    <details
+      data-settings-advanced={id}
+      open={open}
+      onToggle={(e) => {
+        const next = (e.currentTarget as HTMLDetailsElement).open
+        setOpen(next)
+        try {
+          localStorage.setItem(key, next ? '1' : '0')
+        } catch {
+          /* 隱私模式:這次不記就是了 */
+        }
+      }}
+      className="group rounded-xl border border-ink-700 bg-ink-900/60"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-ink-100 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={15} className="shrink-0 text-ink-400 transition-transform duration-200 group-open:rotate-90" aria-hidden />
+        <span>{summary}</span>
+        <span className="min-w-0 truncate text-[11px] font-normal text-ink-400">{hint}</span>
+      </summary>
+      <div className="space-y-5 border-t border-ink-700 px-4 pb-4 pt-4">{children}</div>
+    </details>
+  )
+}
+
 function Section({
   id,
   title,
@@ -761,7 +817,7 @@ export default function SettingsPage({
         reportError('複製診斷報告到剪貼簿失敗', err, { event: 'clipboard_failed', quiet: true })
       }
       await window.api.openExternal(buildIssueUrl(report))
-      toast.success('已開啟回報頁面；完整診斷報告也複製到剪貼簿了 —— 貼在指示的那一行下面即可。')
+      toast.success('已開啟回報頁面；完整診斷報告也複製到剪貼簿了——貼在指示的那一行下面即可。')
     } catch (err) {
       reportError('開啟問題回報頁面失敗', err, { event: 'issue_report_failed' })
       toast.info('可以改用「複製診斷報告」，自己開 GitHub issue 貼上。')
@@ -809,7 +865,7 @@ export default function SettingsPage({
         held,
         '',
         '會永久刪除：',
-        ...LOCAL_DATA_ITEMS.map((i) => `・${i.label} —— ${i.consequence}`),
+        ...LOCAL_DATA_ITEMS.map((i) => `・${i.label}——${i.consequence}`),
         '',
         '不會被刪除：你已經匯出的備份檔，以及存到硬碟的錄影檔。',
         '刪除之後無法復原，App 會立刻重新啟動。',
@@ -826,7 +882,7 @@ export default function SettingsPage({
       body: [
         '真的要刪除這台電腦上的全部資料嗎？',
         '',
-        '按下去就沒有回頭路了 —— 講稿、校準結果與設定都不會回來，',
+        '按下去就沒有回頭路了——講稿、校準結果與設定都不會回來，',
         'App 接下來會自己重新啟動。'
       ].join('\n'),
       confirmLabel: '永久刪除',
@@ -1047,7 +1103,7 @@ export default function SettingsPage({
             {/* 「視距 60cm」與「語速 240 字/分」這兩句話是**怎麼來的**，決定了
                 它們有多可信：一次性鏡頭校正（在已知距離量到的像素瞳距）不依賴
                 65° 視場角假設，手動輸入是使用者自己量的，而其餘情況是那個假設
-                算出來的 —— 三者只看數字分不出來（見 W4 / W6）。 */}
+                算出來的——三者只看數字分不出來（見 W4 / W6）。 */}
             <div className="space-y-1 text-[11px] text-ink-400">
               <div>
                 {settings.personal.profile.scaleRefDistanceCm != null &&
@@ -1115,109 +1171,18 @@ export default function SettingsPage({
             </div>
           )}
         </div>
-        <div>
-          <Slider
-            label="藥丸大小"
-            value={o.pillScale}
-            min={PILL_SCALE_MIN}
-            max={PILL_SCALE_MAX}
-            step={PILL_SCALE_STEP}
-            // 固定兩位小數:滑桿的步進是 0.05,顯示 1× / 1.2× / 0.8× 會讓
-            // 「1」看不出是 1.00× 還是被夾住的 1.3×(使用者視角試用發現的不一致)
-            format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => patchO({ pillScale: clampPillScale(v) })}
-          />
-          {/* 倍率是抽象的數字:把它換算成使用者眼前真正會看到的尺寸。
-              這裡的數字與實際視窗是同一個值 —— 藥丸/貼鏡的視窗被設成不可調整大小
-              (只有展開形態能拖,見 windows.ts 的 applyOverlayWindowSettings),
-              所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
-              順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
-          <div className="mt-1.5 text-[11px] text-ink-400">
-            收合成藥丸時的尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（藥丸不能用滑鼠拖曳改大小，這就是實際尺寸）；
-            只縮放膠囊本體，字級與 28px 的按鈕（觸控目標）不變。
-            「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
-          </div>
-        </div>
-        <div>
-          <div className="label">凝視錨點（貼鏡）</div>
-          {/* 把「眼神自然」從感覺變成度數:角度 = atan(實體偏移 ÷ 臉距)。
-              px→cm 用 calibration.ts 的 96dpi 假設(與 visualAngleDeg 同一套);
-              offsetPx 的幾何(錨點距螢幕物理上緣 + 文字帶在視窗內的偏移)
-              在 main/gaze.ts。臉距未校準時用文獻典型值 50cm 並**標明**,不裝作精確。 */}
-          {(() => {
-            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm, effectiveDpi)
-            return (
-              <div className="mt-1.5 min-w-0 whitespace-normal break-words text-[11px] leading-relaxed text-ink-400" data-gaze-state={g.state}>
-                <div className="font-medium text-ink-200">{g.summary}</div>
-                <div>{g.detail}</div>
-              </div>
-            )
-          })()}
-          <div className="mt-3 min-w-0 rounded-lg border border-rule p-3 text-[11px] text-ink-400" data-testid="dpi-verify">
-            <div className="font-medium text-ink-200">螢幕實體尺寸</div>
-            {edidDpi === undefined && <div className="mt-1">正在讀取螢幕資訊…</div>}
-            {edidDpi && (
-              <div className="mt-1" data-dpi-source="edid">
-                已自動讀到螢幕實體尺寸 {edidInfo}（EDID，免輸入）→ {edidDpi.cssDpi} dpi。{screenDpi.source !== 'assumed' ? '你手動設定的值優先。' : ''}
-                {!showManualDpi && <button className="btn-ghost ml-1" onClick={() => setShowManualDpi(true)}>手動覆寫</button>}
-              </div>
-            )}
-            {edidDpi === null && <div className="mt-1">讀不到可信的螢幕尺寸（外接/虛擬螢幕或系統不提供），請手動填寫螢幕對角線。</div>}
-            {(edidDpi === null || showManualDpi || screenDpi.source !== 'assumed') && (<>
-            <div className="mt-1">
-              填入你螢幕銘牌/規格上的對角線英寸（例如 15.6、24、27）。程式用原生解析度 {Math.round(window.screen.width * window.devicePixelRatio)}×{Math.round(window.screen.height * window.devicePixelRatio)}（縮放 {window.devicePixelRatio}）算出實體 dpi，視線偏角會改用它。
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input aria-label="螢幕對角線，單位英寸" type="number" min={5} max={100} step={0.1} className="input w-24" value={diagInch} onChange={(e) => setDiagInch(e.target.value)} />
-              <span>英寸</span>
-              <button
-                className="btn-outline text-xs"
-                onClick={() => {
-                  const d = dpiFromSpec(window.screen.width * window.devicePixelRatio, window.screen.height * window.devicePixelRatio, Number(diagInch), window.devicePixelRatio)
-                  if (!d) toast.error('算不出合理的 dpi，請確認對角線英寸（5–100）')
-                  else applyDpi(d)
-                }}
-              >
-                套用
-              </button>
-              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-32" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
-              <button
-                className="btn-outline text-xs"
-                onClick={() => {
-                  const v = Number(dpiDraft)
-                  if (Number.isFinite(v) && v >= 50 && v <= 250) applyDpi({ cssDpi: v, source: 'manual' })
-                  else toast.error('dpi 需在 50–250 之間')
-                }}
-              >
-                手動覆寫
-              </button>
-              {screenDpi.source !== 'assumed' && (
-                <button className="btn-outline text-xs" onClick={() => applyDpi(null)}>還原 96dpi 假設</button>
-              )}
-            </div>
-            <div className="mt-1" data-dpi-source={screenDpi.source}>
-              目前：{screenDpi.cssDpi} dpi（{screenDpi.source === 'spec' ? '螢幕規格計算' : screenDpi.source === 'manual' ? '手動' : '96dpi 假設，未校正'}）
-              {screenDpi.source !== 'assumed' && `，與 96dpi 假設相差 ${dpiErrorPercent(screenDpi)}%${dpiNeedsCorrection(screenDpi) ? '，已用於視線偏角（假設值偏差較大）' : '，偏差在 3% 內'}`}
-              。精度取決於標示的對角線（通常約 ±0.5%）。
-            </div>
-            </>)}
-            {edidDpi && screenDpi.source === 'assumed' && <div className="mt-1">目前採用：{edidDpi.cssDpi} dpi（螢幕 EDID，估計；EDID 回報的是面板可視區，誤差通常 ±1–2%）。</div>}
-          </div>          <div className="mt-2 flex flex-wrap gap-2">
-            <GazeLockControls anchored={!!gaze?.anchored} onChanged={() => void window.api.overlayGazeInfo().then(setGaze)} />
-          </div>
-        </div>
         {/*
           字級是**量出來的整數 px**(校準 0.58 px/cm × 視距,例如 60cm → 35px),
           而這支滑桿原本是 `step=2`:35 不在格點上,Chromium 會把拇指吸附到
           36,**讀數卻仍寫 35px**(與語速滑桿同一個 bug,已在真實 App 上量到:
-          拇指 36 / 讀數 35)。改 `step=1` 讓每一個整數都到得了 —— 比把量到的
+          拇指 36 / 讀數 35)。改 `step=1` 讓每一個整數都到得了——比把量到的
           35 改成 36 誠實(浮層的 A± 每次 ±2,也一樣落在這條格線上)。
         */}
         <Slider label="字體大小" value={o.fontSize} min={16} max={72} step={1} unit="px" onChange={(v) => patchPreview({ fontSize: v })} />
         {/*
           滑桿調的是**語速(字/分)**,不是 px/s。
 
-          為什麼改單位:px/s 的意義取決於版面 —— 同一句 9 px/s 在 30px 字級是 233
+          為什麼改單位:px/s 的意義取決於版面——同一句 9 px/s 在 30px 字級是 233
           字/分,在 16px 字級是 820 字/分(差 3.5 倍)。要讓這一欄說的是「你的語速」,
           它就得存字/分,而 px/s 由浮層依當下版面推導(見 shared/scrollPace.ts)。
           舊值(px/s)一律忽略:升級後回到預設 240 字/分。
@@ -1270,39 +1235,6 @@ export default function SettingsPage({
             // 設定驗證不夾範圍,min 1.2 會讓 thumb 視覺位置與實際值各說各話。
             onChange={(v) => patchPreview({ lineHeight: Math.round(v * 10) / 10 })}
           />
-          <Slider
-            label="字間距"
-            value={o.letterSpacing}
-            min={0}
-            max={0.2}
-            step={0.01}
-            format={(v) => (v <= 0 ? '預設' : `${v.toFixed(2)} em`)}
-            hint="字與字之間的距離（疏排），中文提詞常用 0.05–0.1。行距管「行與行」，這裡管「字與字」；改變時浮層會自動重排。"
-            onChange={(v) => patchPreview({ letterSpacing: Math.round(v * 100) / 100 })}
-          />
-          <Slider
-            label="定時捲動（目標時長）"
-            value={o.timedScrollMin}
-            min={0}
-            max={30}
-            step={1}
-            format={(v) => (v <= 0 ? '關閉' : `${Math.round(v)} 分鐘`)}
-            hint="給了目標時長，連續捲動的速度就以「可捲動距離 ÷ 時長」反推（蓋過字/分與語速倍率）；十分鐘報告就是十分鐘。中途改稿會自動重算。0 = 關閉。"
-            onChange={(v) => patchO({ timedScrollMin: Math.round(v) })}
-          />
-          <Slider
-            label="欄寬（每行最多幾個字）"
-            value={o.columnChars || COLUMN_CHARS_MAX + 1}
-            min={COLUMN_CHARS_MIN}
-            max={COLUMN_CHARS_MAX + 1}
-            step={1}
-            format={(v) => (v > COLUMN_CHARS_MAX ? '跟著浮層寬度' : `${Math.round(v)} 字`)}
-            onChange={(v) => patchO({ columnChars: v > COLUMN_CHARS_MAX ? 0 : clampColumnChars(v) })}
-          />
-          <div className="text-[11px] text-ink-400" data-settings="chars-per-line">
-            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字（估計，依浮層寬度與字級換算）。
-            欄寬只作用在「連續捲動」；窄一點可以減少視線左右掃動，英文資料常建議每行 5–8 個詞，中文沒有現成的標準，請自己試。
-          </div>
           <Switch label="閱讀線" hint="只在「連續捲動」顯示一條細線，幫你定位正在唸的那一行；其他三個模式的焦點本來就在畫面中央" checked={o.guideLine} onChange={(v) => patchO({ guideLine: v })} />
           {o.guideLine && (
             <>
@@ -1432,6 +1364,133 @@ export default function SettingsPage({
             </div>
           )}
         </div>
+        <AdvancedGroup id="overlay" summary="進階設定" hint="精簡列大小、貼鏡、字間距、定時捲動、欄寬、滑鼠穿透、永遠置頂">
+        <div>
+          <Slider
+            label="精簡列大小"
+            value={o.pillScale}
+            min={PILL_SCALE_MIN}
+            max={PILL_SCALE_MAX}
+            step={PILL_SCALE_STEP}
+            // 固定兩位小數:滑桿的步進是 0.05,顯示 1× / 1.2× / 0.8× 會讓
+            // 「1」看不出是 1.00× 還是被夾住的 1.3×(使用者視角試用發現的不一致)
+            format={(v) => `${v.toFixed(2)}×`}
+            onChange={(v) => patchO({ pillScale: clampPillScale(v) })}
+          />
+          {/* 倍率是抽象的數字:把它換算成使用者眼前真正會看到的尺寸。
+              這裡的數字與實際視窗是同一個值——藥丸/貼鏡的視窗被設成不可調整大小
+              (只有展開形態能拖,見 windows.ts 的 applyOverlayWindowSettings),
+              所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
+              順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
+          <div className="mt-1.5 text-[11px] text-ink-400">
+            收合成精簡列時的實際尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（無法用滑鼠拖曳改大小，這就是實際尺寸）；
+            只縮放列本身，字級與按鈕大小不變。
+            「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
+          </div>
+        </div>
+        <div>
+          <div className="label">凝視錨點（貼鏡）</div>
+          {/* 把「眼神自然」從感覺變成度數:角度 = atan(實體偏移 ÷ 臉距)。
+              px→cm 用 calibration.ts 的 96dpi 假設(與 visualAngleDeg 同一套);
+              offsetPx 的幾何(錨點距螢幕物理上緣 + 文字帶在視窗內的偏移)
+              在 main/gaze.ts。臉距未校準時用文獻典型值 50cm 並**標明**,不裝作精確。 */}
+          {(() => {
+            const g = describeGazeStatus(gaze, settings.personal.profile?.viewingDistanceCm, effectiveDpi)
+            return (
+              <div className="mt-1.5 min-w-0 whitespace-normal break-words text-[11px] leading-relaxed text-ink-400" data-gaze-state={g.state}>
+                <div className="font-medium text-ink-200">{g.summary}</div>
+                <div>{g.detail}</div>
+              </div>
+            )
+          })()}
+          <div className="mt-3 min-w-0 rounded-lg border border-rule p-3 text-[11px] text-ink-400" data-testid="dpi-verify">
+            <div className="font-medium text-ink-200">螢幕實體尺寸</div>
+            {edidDpi === undefined && <div className="mt-1">正在讀取螢幕資訊…</div>}
+            {edidDpi && (
+              <div className="mt-1" data-dpi-source="edid">
+                已自動讀到螢幕實體尺寸 {edidInfo}（EDID，免輸入）→ {edidDpi.cssDpi} dpi。{screenDpi.source !== 'assumed' ? '你手動設定的值優先。' : ''}
+                {!showManualDpi && <button className="btn-ghost ml-1" onClick={() => setShowManualDpi(true)}>手動覆寫</button>}
+              </div>
+            )}
+            {edidDpi === null && <div className="mt-1">讀不到可信的螢幕尺寸（外接/虛擬螢幕或系統不提供），請手動填寫螢幕對角線。</div>}
+            {(edidDpi === null || showManualDpi || screenDpi.source !== 'assumed') && (<>
+            <div className="mt-1">
+              填入你螢幕銘牌/規格上的對角線英寸（例如 15.6、24、27）。程式用原生解析度 {Math.round(window.screen.width * window.devicePixelRatio)}×{Math.round(window.screen.height * window.devicePixelRatio)}（縮放 {window.devicePixelRatio}）算出實體 dpi，視線偏角會改用它。
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input aria-label="螢幕對角線，單位英寸" type="number" min={5} max={100} step={0.1} className="input w-24" value={diagInch} onChange={(e) => setDiagInch(e.target.value)} />
+              <span>英寸</span>
+              <button
+                className="btn-outline text-xs"
+                onClick={() => {
+                  const d = dpiFromSpec(window.screen.width * window.devicePixelRatio, window.screen.height * window.devicePixelRatio, Number(diagInch), window.devicePixelRatio)
+                  if (!d) toast.error('算不出合理的 dpi，請確認對角線英寸（5–100）')
+                  else applyDpi(d)
+                }}
+              >
+                套用
+              </button>
+              <input aria-label="手動覆寫螢幕 dpi" placeholder="或手動填 dpi" type="number" className="input w-32" value={dpiDraft} onChange={(e) => setDpiDraft(e.target.value)} />
+              <button
+                className="btn-outline text-xs"
+                onClick={() => {
+                  const v = Number(dpiDraft)
+                  if (Number.isFinite(v) && v >= 50 && v <= 250) applyDpi({ cssDpi: v, source: 'manual' })
+                  else toast.error('dpi 需在 50–250 之間')
+                }}
+              >
+                手動覆寫
+              </button>
+              {screenDpi.source !== 'assumed' && (
+                <button className="btn-outline text-xs" onClick={() => applyDpi(null)}>還原 96dpi 假設</button>
+              )}
+            </div>
+            <div className="mt-1" data-dpi-source={screenDpi.source}>
+              目前：{screenDpi.cssDpi} dpi（{screenDpi.source === 'spec' ? '螢幕規格計算' : screenDpi.source === 'manual' ? '手動' : '96dpi 假設，未校正'}）
+              {screenDpi.source !== 'assumed' && `，與 96dpi 假設相差 ${dpiErrorPercent(screenDpi)}%${dpiNeedsCorrection(screenDpi) ? '，已用於視線偏角（假設值偏差較大）' : '，偏差在 3% 內'}`}
+              。精度取決於標示的對角線（通常約 ±0.5%）。
+            </div>
+            </>)}
+            {edidDpi && screenDpi.source === 'assumed' && <div className="mt-1">目前採用：{edidDpi.cssDpi} dpi（螢幕 EDID，估計；EDID 回報的是面板可視區，誤差通常 ±1–2%）。</div>}
+          </div>          <div className="mt-2 flex flex-wrap gap-2">
+            <GazeLockControls anchored={!!gaze?.anchored} onChanged={() => void window.api.overlayGazeInfo().then(setGaze)} />
+          </div>
+        </div>
+        <div data-settings="display-layout-advanced" className="space-y-3">
+          <Slider
+            label="字間距"
+            value={o.letterSpacing}
+            min={0}
+            max={0.2}
+            step={0.01}
+            format={(v) => (v <= 0 ? '預設' : `${v.toFixed(2)} em`)}
+            hint="字與字之間的距離（疏排），中文提詞常用 0.05–0.1。行距管行與行，這裡管字與字。"
+            onChange={(v) => patchPreview({ letterSpacing: Math.round(v * 100) / 100 })}
+          />
+          <Slider
+            label="定時捲動（目標時長）"
+            value={o.timedScrollMin}
+            min={0}
+            max={30}
+            step={1}
+            format={(v) => (v <= 0 ? '關閉' : `${Math.round(v)} 分鐘`)}
+            hint="給了目標時長，連續捲動的速度就以「可捲動距離 ÷ 時長」反推（蓋過字/分與語速倍率）；十分鐘報告就是十分鐘。中途改稿會自動重算。0 = 關閉。"
+            onChange={(v) => patchO({ timedScrollMin: Math.round(v) })}
+          />
+          <Slider
+            label="欄寬（每行最多幾個字）"
+            value={o.columnChars || COLUMN_CHARS_MAX + 1}
+            min={COLUMN_CHARS_MIN}
+            max={COLUMN_CHARS_MAX + 1}
+            step={1}
+            format={(v) => (v > COLUMN_CHARS_MAX ? '跟著浮層寬度' : `${Math.round(v)} 字`)}
+            onChange={(v) => patchO({ columnChars: v > COLUMN_CHARS_MAX ? 0 : clampColumnChars(v) })}
+          />
+          <div className="text-[11px] text-ink-400" data-settings="chars-per-line">
+            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字（估計，依浮層寬度與字級換算）。
+            欄寬只作用在「連續捲動」；窄一點可以減少視線左右掃動，英文資料常建議每行 5–8 個詞，中文沒有現成的標準，請自己試。
+          </div>
+        </div>
         {/* 說明文字來自 lib/clickThroughCopy(與浮層底欄、狀態點 title 同一份)——
             它在這裡必須回答「按下之後怎麼回來」,而按鍵是從當下真的註冊成功的那幾顆算出來的。 */}
         <Switch
@@ -1453,7 +1512,7 @@ export default function SettingsPage({
             要取回滑鼠得回到主視窗：總覽頁的「提詞」按鈕，或這一頁的那顆開關。請先把其中一顆熱鍵改成沒有被佔用的組合。
           </div>
         )}
-        <Switch label="永遠置頂" checked={o.alwaysOnTop} onChange={(v) => patchO({ alwaysOnTop: v })} />
+        <Switch label="永遠置頂" checked={o.alwaysOnTop} onChange={(v) => patchO({ alwaysOnTop: v })} />        </AdvancedGroup>
       </Section>
 
       <Section id="stt" title="語音辨識" desc="本地 Whisper 完全離線免費；雲端更快更準">
@@ -1715,14 +1774,14 @@ export default function SettingsPage({
               })}
             </ul>
             <div className="mt-1 text-bad-600">
-              這些組合已被其他程式佔用（常見於常駐軟體或視窗管理器）。請把對應的下拉改成**其他**組合 —— 上面列的這幾顆已經按了不會有反應，選它們沒有用。
+              這些組合已被其他程式佔用（常見於常駐軟體或視窗管理器）。請把對應的下拉改成**其他**組合——上面列的這幾顆已經按了不會有反應，選它們沒有用。
             </div>
           </div>
         )}
         {/* 這段文案必須與程式的事實一致 —— 上一版有兩句是假的(2026-10-07 修正):
             1.「語速步進每次 ±0.1×」只對逐句/卡拉成立:連續捲動是 ±20 字/分(舊文案曾誤寫 px/s),
               重點要點是翻頁(映射表見 lib/speedStep.ts,主體是「熱鍵做畫面上那顆 ± 鈕的事」)。
-            2.「熱鍵在浮層隱藏時也有效」只對前三顆成立 —— ipc.ts 的
+            2.「熱鍵在浮層隱藏時也有效」只對前三顆成立——ipc.ts 的
               playPause / speedUp / speedDown 都寫著「未顯示時忽略」。
             使用者照著這一句去按,得到的是「按了沒反應」,而選項就在他眼前。 */}
         <div className="mt-1.5 space-y-0.5 text-[11px] text-ink-400">
@@ -1809,7 +1868,7 @@ export default function SettingsPage({
         <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
           main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。
           <span className="mt-0.5 block text-ink-500">
-            診斷報告只含版本、平台、設定旗標與錯誤碼 —— <strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。
+            診斷報告只含版本、平台、設定旗標與錯誤碼——<strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。
             這是刻意的：報告唯一的傳遞方式是貼到公開的問題回報裡，寫進去的東西必須假設它會離開這台電腦。
           </span>
         </div>
@@ -1833,7 +1892,7 @@ export default function SettingsPage({
           <div className="text-xs font-semibold text-ink-300">刪除所有本機資料</div>
           <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
             把這台電腦上的講稿、校準結果、設定與 API 金鑰全部刪除。
-            資料只存在這台電腦上，所以刪掉之後沒有地方可以救回來 —— 需要留的話，請先用上面的「匯出備份」存一份。
+            資料只存在這台電腦上，所以刪掉之後沒有地方可以救回來——需要留的話，請先用上面的「匯出備份」存一份。
             <span className="mt-0.5 block text-ink-500">
               刪完 App 會自動重新啟動。已經匯出的備份檔、你存到硬碟的錄影檔不受影響。
             </span>

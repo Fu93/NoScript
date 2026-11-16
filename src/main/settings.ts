@@ -65,7 +65,7 @@ const settingsFile = () => join(app.getPath('userData'), 'settings.json')
  * 抽成純函式是為了可以在 node 環境單元測試「哪些欄位必須存活」:
  * 原本這裡有一個 stripVolatileOverlay(),會把 `compact` / `lensMode` 刪掉
  * (理由是「那只是上次關閉前的暫態 UI 狀態」),結果是使用者每天都要重按一次
- * 「收合成藥丸」。形態是使用者刻意選的顯示方式,不是暫態 —— 現在會跨啟動保留,
+ * 「收合成精簡列」。形態是使用者刻意選的顯示方式,不是暫態 —— 現在會跨啟動保留,
  * 測試(settings.test.ts)就是防止它被「清理」回來。
  *
  * 連動:形態決定浮層視窗尺寸。視窗在 renderer 掛載前就建好了(用 width/height,

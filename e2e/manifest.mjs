@@ -74,6 +74,8 @@ export const BLOCKING_SPECS = [
   // 第十一輪:說明文字不留孤字行(校準頁原有兩處「…跳\n過」「…兩回\n事」)。量真實排版,
   // 因為 text-wrap: pretty 對 CJK 沒有作用,只能靠量測守住。
   'layout-orphans.spec.ts',
+  // 第十一輪:提詞浮層區塊的罕用項收進「進階設定」。守預設收合、鍵盤可展開、狀態記得住。
+  'settings-advanced.spec.ts',
   // 錄影前倒數的「不再顯示」勾選框:兩個方向都真的寫進 localStorage(接線純函式測不到)。
   'countdown-preference.spec.ts',
   // 凝視錨點:設定頁一顆鈕鎖定(自動開浮層),證據是資料層 gazeInfo。

@@ -681,7 +681,7 @@ export default function OverlayApp(): JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       // 焦點在工具列按鈕上時不要把按鍵吃掉:空白鍵會「同時」觸發該按鈕與播放/暫停,
-      // 變成一個按鍵做兩件事(例如把「收合成藥丸」連同播放一起切換)。
+      // 變成一個按鍵做兩件事(例如把「收合成精簡列」連同播放一起切換)。
       // 方向鍵同理 —— 留在按鈕上當作一般的按鈕操作。
       const target = e.target as HTMLElement | null
       if (target?.closest?.('button, input, select, textarea, [role="button"]')) return
@@ -919,7 +919,7 @@ export default function OverlayApp(): JSX.Element {
    * 視窗裡」:一顆小藥丸躺在 720×260 的暗色方塊中。
    *
    * 用 overlaySetSizeLive 而不是 overlaySetSize:後者會把藥丸尺寸寫回
-   * settings.overlay.width/height,下次「展開」就會展開成藥丸大小。
+   * settings.overlay.width/height,下次「展開」就會展開成精簡列大小。
    * Live 版本只改記憶體中的尺寸,正好符合「這是本次執行的顯示狀態,
    * 不是使用者選的展開尺寸」。
    */
@@ -948,7 +948,7 @@ export default function OverlayApp(): JSX.Element {
   // 「這條線現在有沒有東西可顯示」。
   //
   // 逐句/卡拉OK 的進度由索引算得,不需要量測;連續捲動不然 —— 使用者視角試用
-  // 發現的實際情況:收合成藥丸後換稿(藥丸沒有捲動容器,永遠量不到),播放中仍
+  // 發現的實際情況:收合成精簡列後換稿(藥丸沒有捲動容器,永遠量不到),播放中仍
   // 讓一條永遠 0% 的線貼在底緣,比完全不畫更糟:它看起來像「講稿還在第一行」,
   // 而畫面上沒有任何東西可以讓使用者發現那是假的。展開後就會量到、線就回來了。
   const progressKnown = engineMode !== 'scroll' || measured
@@ -1108,7 +1108,7 @@ export default function OverlayApp(): JSX.Element {
           // 公式在 global.css 的 .is-shape-morphing。
           morphing && 'is-shape-morphing',
         )}
-        title="拖曳可移動位置（大小在設定頁的「藥丸大小」調整）"
+        title="拖曳可移動位置（大小在設定頁的「精簡列大小」調整）"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {debugLayer}
@@ -1329,7 +1329,7 @@ export default function OverlayApp(): JSX.Element {
           <span className="flex-1" />
           {/* 凝視錨點 + 角落吸附:貼到螢幕上緣,離鏡頭軸線最近。
               貼鏡的寬度下限就是它的設計寬度(640),所以這一段只會在「morph 動畫
-              途中」遇到更窄的視窗 —— 那時候先讓位的應該是這五顆位置鈕,而不是
+              途中」遇到更窄的視窗——那時候先讓位的應該是這五顆位置鈕,而不是
               右邊的退出/pause/隱藏。 */}
           {winW >= 400 && (
             <div className="flex items-center gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
@@ -1402,7 +1402,7 @@ export default function OverlayApp(): JSX.Element {
             ◉ 鏡頭 / 三顆角落)都放進工具列的空白處(flex-1 spacer),
             不占用正文空間。*/}
         {/* 貼鏡只有 170px 高,而兩條提示都在絕對定位的同一段高度上:同時顯示會直接疊印。
-            gazeHint 優先 —— 它講的是凝視錨點**現在**怎麼了;lensHint 只是教學提醒,
+            gazeHint 優先——它講的是凝視錨點**現在**怎麼了;lensHint 只是教學提醒,
             而教學提示本身會在下次進貼鏡時再出現一次。 */}
         {lensHint && !gazeHint && (
           // data-overlay-hint:教學提示是純 div,列舉端不收(它不是控制項);
@@ -1479,7 +1479,7 @@ export default function OverlayApp(): JSX.Element {
    * 任何東西可捲,而讀數(說話時唯一要看的數字)就在那裡面。
    *
    * 唯一的已知縫隙(實測,2026-10-17):視窗**隱藏期間**被改變尺寸時,renderer
-   * 收不到 resize 事件,分級會停在舊值(例:可見時收成藥丸→隱藏→展開成 720,
+   * 收不到 resize 事件,分級會停在舊值(例:可見時收成精簡列→隱藏→展開成 720,
    * 此時念的是 bar 級)。視窗本來就沒顯示,所以使用者看不到這個狀態,而按下
    * 顯示的那一刻 resize 會補上(實測:顯示後 19 顆按鈕全部回來)。
    * 那條路上仍然踩到了一次假失敗(audit-effects 在隱藏視窗上點形態鈕),
@@ -1645,7 +1645,7 @@ export default function OverlayApp(): JSX.Element {
       >
         <div className="mr-1 flex items-center gap-1.5">
           {/* 展開態的狀態點:與藥丸那顆同一份狀態與同一套形狀語彙(見 overlayState)。
-              這裡原本是 clickThrough 琥珀、其餘綠/灰的圓點 —— 同樣有「穿透與
+              這裡原本是 clickThrough 琥珀、其餘綠/灰的圓點——同樣有「穿透與
               已播畢分不出來」的問題,只是半徑更小(6px)。 */}
           <span
             data-overlay-state={overlayState}
@@ -1702,12 +1702,12 @@ export default function OverlayApp(): JSX.Element {
 
         {/* 工具列。預設浮層寬 720px,這裡卻塞了計時器 + 18 顆左右,
             實測需要 551px 而可用空間只有約 422px。根節點是 overflow-hidden,
-            多出來的 113px 直接被裁掉 —— 最右側的「速度 +」等按鈕落在視窗外,
+            多出來的 113px 直接被裁掉——最右側的「速度 +」等按鈕落在視窗外,
             既看不到也點不到。
             外面包一層可橫向捲動的殼,內層用 w-max 撐出 max-content 寬度。
             只加 overflow-x-auto 沒用:捲動容器裡的 block 子元素會被壓成
             容器寬度,而 flex 子項預設可以收縮,於是按鈕被擠成 20px 寬的長條
-            而不是捲動 —— 換個方式壞而已。*/}
+            而不是捲動——換個方式壞而已。*/}
         <div
           className="min-w-0 shrink overflow-x-auto"
           data-allow-h-scroll="1"
@@ -1732,7 +1732,7 @@ export default function OverlayApp(): JSX.Element {
             {/* 時間列。文案由 formatTransport 產生(純函式,有測試):
               原本是 `{已播} / -{剩餘}`,播完時顯示 `0:00 / -0:00`。
               負號在這裡讀起來是「負的剩餘」而不是「倒數」,而且剩 0 秒是一個
-              沒有意義的敘述 —— 見 docs/UX_FINDINGS.md P0-3。
+              沒有意義的敘述——見 docs/UX_FINDINGS.md P0-3。
 
               三種狀態(第四輪 P0-1 / P0-2):
                 - 沒有稿 → 空字串。沒有稿就沒有「播過」(P0-2:舊寫法會讓畫面同時
@@ -1850,11 +1850,11 @@ export default function OverlayApp(): JSX.Element {
                   <ChevronLeft size={13} />
                 </ToolBtn>
                 {/* 讀數是**字/分**:那是使用者的語速,也是他從「設定」頁看到的那個數字。
-                  px/s 留給除錯層 —— 版面上它會隨字級改變,放在工具列只會誤導。
+                  px/s 留給除錯層——版面上它會隨字級改變,放在工具列只會誤導。
 
                   讀數本身的顏色也會變:超過實證可讀帶(350 字/分)之後轉 warn,並把
                   那一句話放進 title。浮層是**沒有提詞的時候唯一看得到的地方**,而
-                  他很可能是在台上才發現跟不上的 —— 那時唯一能做的事就是把它調慢,
+                  他很可能是在台上才發現跟不上的——那時唯一能做的事就是把它調慢,
                   所以這個提示必須在浮層上,不是只在設定頁。 */}
                 <span
                   className={cn(
@@ -1904,7 +1904,7 @@ export default function OverlayApp(): JSX.Element {
             {/* ── 群組四:視窗與形態(置中 / 收合 / 貼鏡 / 擷取 / 穿透 / 關閉)──
               這六顆是「改變浮層本身」而不是「改變內容」的操作。
 
-              收合與關閉是**每一級都留著**的兩顆 —— 一個把控制項藏起來的版面
+              收合與關閉是**每一級都留著**的兩顆——一個把控制項藏起來的版面
               必須自己留出口,否則在小尺寸上就只剩「拖大」一條路(而使用者未必
               知道可以拖)。其餘四顆 full 限定。 */}
           </div>
@@ -1918,7 +1918,7 @@ export default function OverlayApp(): JSX.Element {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {toolbarTier === 'full' && <MoreMenu items={moreItems} />}
-          <ToolBtn label="收成藥丸" title="收合成藥丸（低存在感）" onClick={() => enterCompact(o)}>
+          <ToolBtn label="收成精簡列" title="收合成精簡列（低存在感）" onClick={() => enterCompact(o)}>
             <Minimize2 size={13} />
           </ToolBtn>
           <ToolBtn label="關閉浮層" title={`關閉（${toggleHint}）`} onClick={() => void window.api.overlayHide()}>
@@ -1967,9 +1967,9 @@ export default function OverlayApp(): JSX.Element {
           {/* 工具列說明列 / 跟讀狀態條:同一條底欄的兩個使用者,誰優先見
               barOwner(bottomBarOwnerOf):跟讀在跑時是它,其餘才是說明列。
               舊註解寫的是「說明列一律優先」,而那個規則會在使用者用滑鼠點完
-              跟讀鈕(游標停在鈕上)時蓋掉整個載入進度 —— 理由見該函式。 */}
+              跟讀鈕(游標停在鈕上)時蓋掉整個載入進度——理由見該函式。 */}
           {/* 穿透那一行**不受 statusBarFits 管**:高度不足時讓位是為了不要壓住內容,
-              而這一行是這個狀態唯一的出口 —— 一個說明不了自己的狀態比一行被壓住的
+              而這一行是這個狀態唯一的出口——一個說明不了自己的狀態比一行被壓住的
               文字更糟(使用者連怎麼出來都無從得知)。 */}
           {(barOwner === 'clickThrough' || bottomBarShown) &&
             (barOwner === 'clickThrough' ? (
@@ -2025,7 +2025,7 @@ export default function OverlayApp(): JSX.Element {
             到主視窗「提詞講稿」頁按「開始提詞」
           </div>
           {/* 與工具列「主視窗」同一個 data-effect-id(同一個控制項的第二個入口):
-              空狀態正是「主視窗可能已經不在」最常撞見的畫面 —— 指示一條到不了
+              空狀態正是「主視窗可能已經不在」最常撞見的畫面——指示一條到不了
               的路,比沒有指示更糟(見 UX_FINDINGS 第三輪 P0-2)。 */}
           <button
             data-effect-id="overlay-show-main"

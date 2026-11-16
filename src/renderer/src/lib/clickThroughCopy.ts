@@ -114,7 +114,7 @@ export function clickThroughToggleTitle(k: ClickThroughKeys, latched: boolean): 
   }
   return key
     ? `滑鼠穿透：關（開啟後浮層收不到點擊；按 ${key} 收起浮層即取回滑鼠）`
-    : '滑鼠穿透：關（開啟後浮層收不到點擊，而且目前沒有可用的熱鍵 —— 要從主視窗取回滑鼠）'
+    : '滑鼠穿透：關（開啟後浮層收不到點擊，而且目前沒有可用的熱鍵——要從主視窗取回滑鼠）'
 }
 
 /**
@@ -128,5 +128,5 @@ export function clickThroughSwitchHint(k: ClickThroughKeys): string {
   const base = '滑鼠點擊直接穿過浮層，操作底下的視窗'
   return key
     ? `${base}；按 ${key} 收起浮層即取回滑鼠`
-    : `${base}。⚠ 目前沒有可用的逃生熱鍵 —— 開了之後要從主視窗的「提詞」或這一頁的開關取回滑鼠，建議先到「快速鍵」設定一顆`
+    : `${base}。⚠ 目前沒有可用的逃生熱鍵——開了之後要從主視窗的「提詞」或這一頁的開關取回滑鼠，建議先到「快速鍵」設定一顆`
 }

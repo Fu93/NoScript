@@ -70,8 +70,8 @@ test('第一次使用者的完整流程', async () => {
     // (診斷教訓:短講稿會很快播完轉 completed,斷言要緊跟載入,不能先等固定秒數)
     await expect(overlay.locator('[title^="暫停"]')).toHaveCount(1, { timeout: 5_000 })
 
-    // 4) 收合成藥丸:靈動島驗證
-    await overlay.locator('[title*="收合成藥丸"]').click()
+    // 4) 收合成精簡列:靈動島驗證
+    await overlay.locator('[title*="收合成精簡列"]').click()
     // 原本死等 1_200ms 後才數藥丸(count() 不等待)→ 改由 toHaveCount 輪詢等藥丸出現(5s)
     const pill = overlay.locator('.dynamic-island-pill')
     await expect(pill).toHaveCount(1, { timeout: 5_000 })

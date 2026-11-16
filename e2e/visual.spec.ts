@@ -3,7 +3,7 @@
  * 執行:npx playwright test e2e/visual.spec.ts(需先 npm run build)
  *
  * 觸發路徑皆為真實使用者操作(可重現):
- * - 浮層:開浮層 → 收合成藥丸(折射功能已移除)
+ * - 浮層:開浮層 → 收合成精簡列(折射功能已移除)
  *
  * 產出(test-results/screenshots/,gitignored;刻意刷新文件截圖用 scripts/capture-ui.mjs):
  * - 14-pill-refraction.png    藥丸折射 + specular(CSS 變數注入後)
@@ -74,8 +74,8 @@ test('藥丸折射 + 輪廓光截圖', async () => {
     // 15:展開浮層整體狀態
     await overlay.screenshot({ path: 'test-results/screenshots/15-overlay-refraction.png' })
 
-    // 收合成藥丸
-    await overlay.locator('[title*="收合成藥丸"]').click()
+    // 收合成精簡列
+    await overlay.locator('[title*="收合成精簡列"]').click()
     await overlay.waitForTimeout(1200) // 等 morph 彈簧收斂
 
     const info = await overlay.evaluate(() => ({

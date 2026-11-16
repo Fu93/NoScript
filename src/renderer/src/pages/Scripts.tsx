@@ -332,7 +332,7 @@ export default function Scripts({
     // 使用者要的東西已經在畫面上了。連點防護擋的是「同一拍的重複請求」,
     // 這一條擋的是「過一會兒又按一次」;兩者都會在清單裡留下多餘的空稿。
     if (selectedId != null && shouldReuseEmptyDraft(draft, dirty)) {
-      toast.info('已經有一份空白講稿了 —— 直接在右邊寫下你的內容吧。')
+      toast.info('已經有一份空白講稿了——直接在右邊寫下你的內容吧。')
       return
     }
     newBusyRef.current = true
@@ -619,7 +619,7 @@ export default function Scripts({
       }
       try {
         await window.api.overlayShow({ scriptId: id, title: DEMO_SCRIPT_TITLE, content: DEMO_SCRIPT_CONTENT })
-        toast.info('已建立範例講稿 —— 它是真的稿子，可以直接改成你自己的內容。')
+        toast.info('已建立範例講稿——它是真的稿子，可以直接改成你自己的內容。')
       } catch (err) {
         reportError('範例講稿已建立，但無法開啟提詞浮層', err, { event: 'overlay_show_failed' })
       }
@@ -1405,7 +1405,7 @@ export default function Scripts({
                 {/* 「最後使用」只在「最近使用」排序下出現,而且只在真的用過時出現。
                     理由見 scriptOrder.ts 的 formatLastUsed:對一個大多數時候是
                     預期狀態的事情說「從未使用」,只會白佔掉欄位寬度。
-                    綁在排序上是刻意的 —— 使用者切過去就是要看這個欄位。 */}
+                    綁在排序上是刻意的——使用者切過去就是要看這個欄位。 */}
                 {order === 'used' &&
                   (() => {
                     const used = formatLastUsed(s.lastUsedAt, Date.now())
@@ -1633,7 +1633,7 @@ export default function Scripts({
               {/* data-prompt-estimate:這個數字有沒有真的跟著顯示模式、捲動速度與
                   校準語速動,只有真畫面量得到(單元測試只蓋得到純函式)。
                   basis 放 title:它是一句解釋,放在標題列會把版面撐爆,
-                  但它必須在**滑得到的地方** —— 一個沒有依據的數字使用者無法判斷可不可信。 */}
+                  但它必須在**滑得到的地方**——一個沒有依據的數字使用者無法判斷可不可信。 */}
               <span
                 data-prompt-estimate="1"
                 title={pace.basis}
@@ -1657,7 +1657,7 @@ export default function Scripts({
               </button>
               {/* 寫入時間刻意**不**放在按鈕裡面。
                   按鈕的文字就是效果稽核的控制項身分(見 lib/effect-inventory.mjs 的
-                  key()),而時間會讓同一顆鈕變成不同的 key —— 09:05 一個、14:32 一個。
+                  key()),而時間會讓同一顆鈕變成不同的 key——09:05 一個、14:32 一個。
                   那個登記表會開始漏掉新的按鈕身分,於是「按了沒效果」的檢查
                   對**這一頁**失效,而它失效的原因正是我加的這行字。
                   非互動的 <span> 不會被列舉成控制項,所以時間放這裡是安全的。 */}

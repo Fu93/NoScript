@@ -262,7 +262,7 @@ function AuditTab({ onShowLayout }: { onShowLayout: (k: 'hits' | 'overflow') => 
           <Btn onClick={() => onShowLayout('overflow')}>在版面上標出裁切</Btn>
         </div>
         <div className="mt-2 text-[10px] leading-relaxed text-ink-400">
-          稽核結果只有種類與描述，沒有元素座標 —— 要知道是哪一個元素，用上面兩顆切到
+          稽核結果只有種類與描述，沒有元素座標——要知道是哪一個元素，用上面兩顆切到
           「版面」的標記，或開游標檢視器。
         </div>
       </Section>

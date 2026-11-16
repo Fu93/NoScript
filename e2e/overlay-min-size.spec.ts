@@ -58,7 +58,7 @@ const CONTENT = Array.from(
 ).join('\n')
 
 /** 每一級都留著的控制項(title 前綴):提詞操作 + 出口。 */
-const EVERY_TIER = ['語音跟讀', '速度 -', '速度 +', '收合成藥丸', '關閉'] as const
+const EVERY_TIER = ['語音跟讀', '速度 -', '速度 +', '收合成精簡列', '關閉'] as const
 /**
  * full 級獨有、bar/compact 刻意移除的按鈕(title 前綴)。
  *
@@ -114,7 +114,7 @@ const TIERS: TierCase[] = [
     menu: [],
     absent: FULL_ONLY,
     transport: false,
-    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉'],
+    clickable: ['速度 +', '速度 -', '收合成精簡列', '關閉'],
   },
   {
     tier: 'compact',
@@ -125,7 +125,7 @@ const TIERS: TierCase[] = [
     menu: [],
     absent: FULL_ONLY,
     transport: true,
-    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉'],
+    clickable: ['速度 +', '速度 -', '收合成精簡列', '關閉'],
   },
   {
     tier: 'full',
@@ -138,7 +138,7 @@ const TIERS: TierCase[] = [
     menu: MENU_ONLY,
     absent: [],
     transport: true,
-    clickable: ['速度 +', '速度 -', '收合成藥丸', '關閉', '模式：逐句短語'],
+    clickable: ['速度 +', '速度 -', '收合成精簡列', '關閉', '模式：逐句短語'],
   }
 ]
 
@@ -373,12 +373,12 @@ async function runTier(t: TierCase): Promise<void> {
         await expect
           .poll(readoutText, { message: `${t.tier} 級:按了「速度 -」但讀數沒回來`, timeout: 10_000 })
           .toBe(`${before - 20}字/分`)
-      } else if (label === '收合成藥丸') {
-        await overlay.locator(`[data-overlay-toolbar="1"] button[title^="收合成藥丸"]`).click()
+      } else if (label === '收合成精簡列') {
+        await overlay.locator(`[data-overlay-toolbar="1"] button[title^="收合成精簡列"]`).click()
         await expect
           .poll(() => overlaySize(app), {
             timeout: 15_000,
-            message: `${t.tier} 級:按了「收合成藥丸」但視窗尺寸沒變 —— 那是使用者脫離小尺寸的出口之一`
+            message: `${t.tier} 級:按了「收合成精簡列」但視窗尺寸沒變 —— 那是使用者脫離小尺寸的出口之一`
           })
           .not.toEqual([t.w, t.h])
         // 回到展開形態(尺寸會被記住,所以回到同一個大小)

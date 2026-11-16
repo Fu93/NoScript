@@ -5,6 +5,7 @@
  */
 import { test, expect } from '@playwright/test'
 import { launchApp as launchMain } from './helpers/launch'
+import { openOverlayAdvanced } from './helpers/settings'
 import { e2eEnv } from './helpers/env'
 
 test('設定頁一顆鈕就能鎖定凝視錨點（自動開浮層），並可重設', async () => {
@@ -12,6 +13,7 @@ test('設定頁一顆鈕就能鎖定凝視錨點（自動開浮層），並可�
   const { app, main } = await launchMain(e2eEnv())
   try {
     await main.locator('[data-tour="nav-settings"]').click()
+    await openOverlayAdvanced(main)
     const ctl = main.locator('[data-testid=gaze-lock-controls]')
     await ctl.scrollIntoViewIfNeeded()
     await expect(ctl.locator('[data-gaze-lock]')).toHaveText('鎖定目前浮層位置')

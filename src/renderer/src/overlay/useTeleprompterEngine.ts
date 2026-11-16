@@ -208,7 +208,7 @@ export function useTeleprompterEngine(params: UseTeleprompterEngineParams): UseT
       // 只量「現在真的掛在畫面上、而且屬於當前形態」的那個捲動容器。
       //
       // 為什麼需要這道防線(實測抓到的兩種幽靈幾何):
-      //   - 收合成藥丸時這個 effect 仍會重跑一次(形態是 measureKey 的一部分),
+      //   - 收合成精簡列時這個 effect 仍會重跑一次(形態是 measureKey 的一部分),
       //     而此時 scrollRef.current 還指著剛被卸載的節點 —— 分離的節點沒有佈局,
       //     scrollHeight/clientHeight 都是 0,餵進引擎會讓 maxScroll 退化成 0,
       //     播放不到 100ms 就被標成 completed,進度條一次跳到底。
