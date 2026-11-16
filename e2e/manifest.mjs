@@ -155,6 +155,7 @@ export const BLOCKING_SPECS = [
   'scripts-import-formats.spec.ts',
   'overlay-chapters.spec.ts',
   'overlay-chapter-headings.spec.ts',
+  'overlay-line-breaks.spec.ts',
   'precheck-card.spec.ts',
   'visual.spec.ts'
 ]

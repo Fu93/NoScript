@@ -12,8 +12,9 @@
 - **開始前檢查**:錄之前一鍵檢查講稿、麥克風、攝影機、字級、浮層位置、擷取隱形設定與磁碟空間。
 - **分享前模擬測試**:拍下**全部螢幕**的擷取縮圖(浮層所在的螢幕排第一),讓你親眼確認浮層沒有出現在擷取畫面裡。
 
-![提詞浮層](docs/screenshots/15-overlay-refraction.png)
-![藥丸模式](docs/screenshots/14-pill-refraction.png)
+![提詞浮層(連續捲動)](docs/screenshots/06-overlay-scroll.png)
+![藥丸模式](docs/screenshots/10-overlay-pill.png)
+![總覽](docs/screenshots/01-dashboard.png)
 
 ## 平台支援與限制(請先讀)
 

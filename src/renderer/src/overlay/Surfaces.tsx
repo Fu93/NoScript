@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { markBlocksStale, startWarmBlocks } from './lazyBlocks'
 import type { JSX, ReactNode } from 'react'
 import { AlignJustify, AudioLines, List, Type } from 'lucide-react'
@@ -163,22 +163,70 @@ export const stripHeadingMark = (t: string): string => t.replace(/^\s*#{1,6}\s*/
  * lazyBlocks:把章節之間的正文包成 content-visibility block(見 overlay/lazyBlocks.ts)。
  * 只在**非跟讀**的連續捲動用:跟讀模式已經是逐 chunk 的 span,而且需要逐字精確位置。
  */
+/**
+ * 正文裡的換行怎麼畫(捲動表面是 white-space: pre-line):
+ *   - 單一換行 = 換行(作者一行一句的節奏要保留);
+ *   - 空行(連續兩個以上換行)= 段落間距 0.6em,而不是一整行空白 —— 字級 30px 時
+ *     一整行空白是 45px,260px 高的浮層裡一段空行就佔掉五分之一,讀起來像斷掉;
+ *   - 緊接在章節標題後面的換行 = 0 高度(標題本身已經有 margin)。
+ * 換行字元**留在 DOM 裡**(包在 block span 裡、以 white-space: normal 摺掉):
+ * 章節跳轉與跟讀定位都是以「原文字元位置 → DOM 文字節點」換算的(domOffsets),
+ * 拿掉任何一個字元,後面所有位置都會錯一格。
+ */
+function renderParagraphs(text: string, afterHeading: boolean, keyBase: string): ReactNode {
+  const parts = text.split(/((?:\r?\n){2,})/)
+  if (parts.length === 1 && !(afterHeading && /^\r?\n/.test(text))) return text
+  const out: ReactNode[] = []
+  parts.forEach((part, j) => {
+    if (!part) return
+    if (j % 2 === 1) {
+      out.push(
+        <span key={`${keyBase}-g${j}`} data-para-gap="1" style={PARA_GAP_STYLE(j === 1 && afterHeading && parts[0] === '')}>
+          {part}
+        </span>
+      )
+      return
+    }
+    // 標題後面只有一個換行(沒有空行)時,它出現在正文開頭:同樣摺成 0 高度
+    const lead = j === 0 && afterHeading ? /^\r?\n/.exec(part)?.[0] : undefined
+    if (lead) {
+      out.push(
+        <span key={`${keyBase}-l`} data-para-gap="1" style={PARA_GAP_STYLE(true)}>
+          {lead}
+        </span>
+      )
+      out.push(part.slice(lead.length))
+    } else out.push(part)
+  })
+  return out
+}
+
+const PARA_GAP_STYLE = (collapse: boolean): React.CSSProperties => ({
+  display: 'block',
+  height: collapse ? 0 : '0.6em',
+  overflow: 'hidden',
+  whiteSpace: 'normal'
+})
+
 export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean }): ReactNode {
-  return splitChapterText(text).map((seg, i) =>
-    seg.kind === 'text' ? (
-      opts?.lazyBlocks ? (
+  const segs = splitChapterText(text)
+  return segs.map((seg, i) => {
+    if (seg.kind === 'text') {
+      const body = renderParagraphs(seg.text, i > 0 && segs[i - 1].kind === 'heading', String(i))
+      return opts?.lazyBlocks ? (
         <span
           key={i}
           data-cv-block="1"
           className="block"
           style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(1, Math.ceil(seg.text.length / 20))}lh` }}
         >
-          {seg.text}
+          {body}
         </span>
       ) : (
-        seg.text
+        <Fragment key={i}>{body}</Fragment>
       )
-    ) : (
+    }
+    return (
       <span
         key={i}
         data-chapter-heading="1"
@@ -199,7 +247,7 @@ export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean })
         {seg.eol}
       </span>
     )
-  )
+  })
 }
 
 export function ScrollSurface({
