@@ -563,8 +563,14 @@ export function createOverlayWindow(): void {
   hardenWebContents(state.overlayWindow)
   watchRendererHealth(state.overlayWindow, 'overlay')
 
-  state.overlayWindow.on('hide', () => notifyOverlayVisibility(false))
-  state.overlayWindow.on('show', () => notifyOverlayVisibility(true))
+  state.overlayWindow.on('hide', () => {
+    notifyOverlayVisibility(false)
+    overlayVisibilityHook?.(false)
+  })
+  state.overlayWindow.on('show', () => {
+    notifyOverlayVisibility(true)
+    overlayVisibilityHook?.(true)
+  })
   // 記住使用者拖過的位置:走 settings 的統一節流(單一 pending 寫入源,
   // 退出時在 will-quit 一次沖刷)。刻意不再自己 setTimeout + 直呼 saveSettings:
   // 那條路沒有 try/catch,磁碟滿時 timer callback 同步 throw = uncaughtException
@@ -577,6 +583,7 @@ export function createOverlayWindow(): void {
     saveSettingsThrottled(state.settings)
   })
   state.overlayWindow.on('closed', () => {
+    overlayVisibilityHook?.(false)
     state.overlayWindow = null
   })
 
@@ -616,6 +623,15 @@ export function releaseClickThrough(): void {
   saveSettingsThrottled(state.settings)
   applyOverlayWindowSettings()
   broadcastSettings()
+}
+
+/**
+ * 浮層顯示狀態的掛鉤 —— ipc.ts 用它在浮層顯示時才掛播放/語速/章節熱鍵(syncOverlayHotkeys)。
+ * 用掛鉤而不是直接 import:ipc.ts 已經 import 這個檔,反過來會形成循環。
+ */
+let overlayVisibilityHook: ((visible: boolean) => void) | null = null
+export function setOverlayVisibilityHook(fn: ((visible: boolean) => void) | null): void {
+  overlayVisibilityHook = fn
 }
 
 export function setOverlayVisible(visible: boolean): void {

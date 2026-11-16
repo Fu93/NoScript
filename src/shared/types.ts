@@ -179,7 +179,21 @@ export interface AppSettings {
   personal: {
     profile: PersonalProfile | null
   }
+  /**
+   * 熱鍵預設的版本（見 shared/hotkeyMigration.ts）。舊設定檔沒有這個欄位 →
+   * 載入時把仍是舊預設的 Alt+←/→ 換成新預設，並寫入目前版本，之後不再動。
+   */
+  hotkeyRev?: number
 }
+
+/** 啟動提示：設定檔損毀回退是 error；舊預設熱鍵被遷移是 info（見 main/settings.ts） */
+export interface StartupNotice {
+  level: 'error' | 'info'
+  message: string
+}
+
+/** 目前的熱鍵預設版本：2 = 章節跳轉改為 Alt+, / Alt+.（原 Alt+←/→ 與瀏覽器上一頁衝突） */
+export const HOTKEY_REV = 2
 
 export const DEFAULT_SETTINGS: AppSettings = {
   overlay: {
@@ -226,12 +240,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
     playPause: 'Alt+K',
     speedUp: 'Alt+Up',
     speedDown: 'Alt+Down',
-    nextChapter: 'Alt+Right',
-    prevChapter: 'Alt+Left'
+    // Alt+, / Alt+.（鍵帽上的 ‹ ›）。不用 Alt+←/→：那是瀏覽器與檔案總管的上一頁／下一頁；
+    // 也不用 Ctrl+Alt+方向：部分 Intel 顯示驅動拿它旋轉螢幕。理由與遷移見 shared/hotkeyMigration.ts
+    nextChapter: 'Alt+.',
+    prevChapter: 'Alt+,'
   },
   personal: {
     profile: null
-  }
+  },
+  hotkeyRev: HOTKEY_REV
 }
 
 // ===== IPC 通道 =====

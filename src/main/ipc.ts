@@ -28,6 +28,7 @@ import {
   applyOverlayMinSize,
   applyOverlayWindowSettings,
   setOverlayVisible,
+  setOverlayVisibilityHook,
   recenterOverlay,
   cancelCloseRequest,
   forceCloseMainWindow,
@@ -111,6 +112,38 @@ function releaseClickThroughWithoutEscape(): void {
   })
 }
 
+/** 浮層專用熱鍵(accelerator → 處理函式)。registerHotkeys 試註冊成功的才會在這裡。 */
+const overlayBindings = new Map<string, () => void>()
+/** 一直掛著的兩顆(開關/隱藏浮層):浮層藏起來時不能跟著放掉 */
+const alwaysAccels = (): string[] => [state.settings.hotkeys.toggleOverlay, state.settings.hotkeys.hideOverlay].filter(Boolean)
+
+/**
+ * 浮層顯示/隱藏時呼叫(windows.ts 的 show/hide/closed 事件)。
+ * 顯示 → 把播放/語速/章節熱鍵掛上;隱藏 → 放掉,按鍵還給其他程式。
+ * 顯示時才被別的程式搶走的組合記進衝突名單(設定頁會講),不靜默。
+ */
+export function syncOverlayHotkeys(visible: boolean): void {
+  if (!app.isPackaged && process.env['AI_TP_E2E_NO_GLOBAL_HOTKEYS'] === '1') return
+  for (const [accel, fn] of overlayBindings) {
+    if (alwaysAccels().includes(accel)) continue
+    if (!visible) {
+      globalShortcut.unregister(accel)
+      continue
+    }
+    if (globalShortcut.isRegistered(accel)) continue
+    let ok = false
+    try {
+      ok = globalShortcut.register(accel, fn)
+    } catch {
+      ok = false
+    }
+    if (!ok && !state.hotkeyConflicts.includes(accel)) {
+      state.hotkeyConflicts = [...state.hotkeyConflicts, accel]
+      console.warn(`熱鍵 ${accel} 在浮層顯示時註冊失敗 —— 剛被其他程式佔用。`)
+    }
+  }
+}
+
 export function registerHotkeys(): void {
   globalShortcut.unregisterAll()
   const { toggleOverlay, hideOverlay } = state.settings.hotkeys
@@ -128,10 +161,17 @@ export function registerHotkeys(): void {
    * 本 session 觀察到的 debug-panel「element not found」就是這個形狀。
    */
   const taken: string[] = []
-  const bind = (accel: string | undefined | null, fn: () => void): void => {
+  overlayBindings.clear()
+  // 「只在浮層顯示時才需要」的熱鍵(播放/語速/章節):浮層藏著時不佔住整台電腦的按鍵。
+  // 第十一輪(2026-11-16):原本 App 一開著就全域註冊 —— 浮層根本沒開,使用者在瀏覽器
+  // 按 Alt+← 回上一頁也會被吃掉。現在浮層隱藏時只做一次「試註冊再放掉」,
+  // 衝突照樣看得見(設定頁的警示仍然準),但按鍵還給其他程式;浮層顯示時才真的掛上。
+  const overlayVisible = (): boolean =>
+    !!state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()
+  const bind = (accel: string | undefined | null, fn: () => void, scope: 'always' | 'overlay' = 'always'): void => {
     if (!accel) return
     // 僅測試:AI_TP_E2E_NO_GLOBAL_HOTKEYS=1 時不向 OS 註冊(e2e 走稽核橋觸發同一個處理函式)。
-    // 否則測試期間 Alt+←/→/↑/↓、Alt+K 會被整台電腦攔走 —— 使用者在別的程式按 Alt+← 回上一頁會失靈。
+    // 否則測試期間 Alt+K、Alt+, 等會被整台電腦攔走 —— 使用者在別的程式的按鍵會失靈。
     // 一般使用者沒有這個環境變數,行為不變。
     // 只在未打包版生效:安裝版殼上殘留這個變數時,所有全域熱鍵(含穿透逃生鍵)會靜默失效,
     // 且 escapeHotkeyForClickThrough 會因衝突名單為空而誤判逃生鍵可用(isPackaged 是安全邊界)。
@@ -150,6 +190,11 @@ export function registerHotkeys(): void {
         `熱鍵 ${accel} 註冊失敗 —— 已被其他程式佔用或無效。` +
           `App 仍可操作，但這個快捷鍵不會有反應。`
       )
+      return
+    }
+    if (scope === 'overlay') {
+      overlayBindings.set(accel, fn)
+      if (!overlayVisible() && !alwaysAccels().includes(accel)) globalShortcut.unregister(accel)
     }
   }
 
@@ -159,33 +204,16 @@ export function registerHotkeys(): void {
   })
   bind(hideOverlay, () => setOverlayVisible(false))
   // 播放/語速熱鍵:浮層可被滑鼠穿透或失焦,全域熱鍵是唯一可靠入口。
-  // 廣播給浮層;未顯示時忽略(visibility sync 由 setOverlayVisible 管)
-  bind(state.settings.hotkeys.playPause, () => {
-    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
-      state.overlayWindow.webContents.send(IPC.OverlayPlayPause)
-    }
-  })
-  bind(state.settings.hotkeys.speedUp, () => {
-    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
-      state.overlayWindow.webContents.send(IPC.OverlaySpeedStep, 1)
-    }
-  })
-  bind(state.settings.hotkeys.speedDown, () => {
-    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
-      state.overlayWindow.webContents.send(IPC.OverlaySpeedStep, -1)
-    }
-  })
-  // 章節跳轉:同樣是全域熱鍵(浮層可穿透/失焦),未顯示時忽略
-  bind(state.settings.hotkeys.nextChapter, () => {
-    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
-      state.overlayWindow.webContents.send(IPC.OverlayChapterStep, 1)
-    }
-  })
-  bind(state.settings.hotkeys.prevChapter, () => {
-    if (state.overlayWindow && !state.overlayWindow.isDestroyed() && state.overlayWindow.isVisible()) {
-      state.overlayWindow.webContents.send(IPC.OverlayChapterStep, -1)
-    }
-  })
+  // 廣播給浮層;未顯示時忽略(而且未顯示時根本沒有註冊,見上)
+  const toOverlay = (channel: string, ...args: unknown[]) => (): void => {
+    if (overlayVisible()) state.overlayWindow!.webContents.send(channel, ...args)
+  }
+  bind(state.settings.hotkeys.playPause, toOverlay(IPC.OverlayPlayPause), 'overlay')
+  bind(state.settings.hotkeys.speedUp, toOverlay(IPC.OverlaySpeedStep, 1), 'overlay')
+  bind(state.settings.hotkeys.speedDown, toOverlay(IPC.OverlaySpeedStep, -1), 'overlay')
+  // 章節跳轉:同樣是全域熱鍵(浮層可穿透/失焦)
+  bind(state.settings.hotkeys.nextChapter, toOverlay(IPC.OverlayChapterStep, 1), 'overlay')
+  bind(state.settings.hotkeys.prevChapter, toOverlay(IPC.OverlayChapterStep, -1), 'overlay')
 
   if (taken.length) {
     // 寫進診斷快照,讓 DebugPanel 的「複製診斷 JSON」與使用者的回報裡
@@ -217,6 +245,7 @@ export function registerHotkeys(): void {
 }
 
 export function registerIpc(): void {
+  setOverlayVisibilityHook(syncOverlayHotkeys)
   // 落盤失敗 → 所有視窗(主視窗顯示 toast;浮層目前不顯示)
   setPersistFailureNotifier((message) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.PersistFailed, message)

@@ -2,9 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
+import { DEFAULT_SETTINGS, HOTKEY_REV, type AppSettings } from '@shared/types'
 import {
   consumeSettingsLoadFallback,
+  consumeStartupNotice,
+  HOTKEY_MIGRATION_NOTICE,
   createSettingsThrottle,
   SETTINGS_RETRY_DELAYS_MS,
   deepMerge,
@@ -312,6 +314,44 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
         saveSettings(loaded)
         expect(readFileSync(join(dir, backups[0]!)).equals(bad), '備份內容與原壞檔一字不差').toBe(true)
       }
+    })
+
+    it('舊版設定檔仍是 Alt+←/→ → 換成新預設、立刻落盤、只提示一次(第十一輪)', () => {
+      const dir = freshDir()
+      const old = structuredClone(DEFAULT_SETTINGS) as Partial<AppSettings>
+      delete old.hotkeyRev
+      old.hotkeys = { ...DEFAULT_SETTINGS.hotkeys, nextChapter: 'Alt+Right', prevChapter: 'Alt+Left', playPause: 'Control+Alt+S' }
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify(old), 'utf-8')
+      consumeStartupNotice()
+      const loaded = loadSettings()
+      expect(loaded.hotkeys.nextChapter).toBe(DEFAULT_SETTINGS.hotkeys.nextChapter)
+      expect(loaded.hotkeys.prevChapter).toBe(DEFAULT_SETTINGS.hotkeys.prevChapter)
+      expect(loaded.hotkeys.playPause, '使用者自己改過的其他熱鍵不動').toBe('Control+Alt+S')
+      const onDisk = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf-8')) as AppSettings
+      expect(onDisk.hotkeys.nextChapter, '遷移結果已落盤').toBe(DEFAULT_SETTINGS.hotkeys.nextChapter)
+      expect(onDisk.hotkeyRev).toBe(HOTKEY_REV)
+      expect(consumeStartupNotice()).toEqual({ level: 'info', message: HOTKEY_MIGRATION_NOTICE })
+      // 第二次啟動:不再遷移、不再提示
+      loadSettings()
+      expect(consumeStartupNotice()).toBeNull()
+    })
+
+    it('自訂的章節熱鍵不動;已遷移過的檔案即使選回 Alt+← 也尊重', () => {
+      const dir = freshDir()
+      const custom = structuredClone(DEFAULT_SETTINGS) as Partial<AppSettings>
+      delete custom.hotkeyRev
+      custom.hotkeys = { ...DEFAULT_SETTINGS.hotkeys, nextChapter: 'Control+Alt+Right', prevChapter: 'Alt+PageUp' }
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify(custom), 'utf-8')
+      consumeStartupNotice()
+      let loaded = loadSettings()
+      expect(loaded.hotkeys.nextChapter).toBe('Control+Alt+Right')
+      expect(loaded.hotkeys.prevChapter).toBe('Alt+PageUp')
+      expect(consumeStartupNotice()).toBeNull()
+
+      const chosen = { ...structuredClone(DEFAULT_SETTINGS), hotkeys: { ...DEFAULT_SETTINGS.hotkeys, prevChapter: 'Alt+Left' } }
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify(chosen), 'utf-8')
+      loaded = loadSettings()
+      expect(loaded.hotkeys.prevChapter, 'hotkeyRev 已是目前版本 → 使用者的選擇').toBe('Alt+Left')
     })
 
     it('首次啟動(沒有 settings.json)不產生備份', () => {

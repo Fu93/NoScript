@@ -30,6 +30,7 @@
 import { db } from './db'
 import type { AppSettings, Script } from '@shared/types'
 import { validateSettingsPatch } from '@shared/settingsPatch'
+import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
 
 export const BACKUP_FORMAT = 'ai-teleprompter-backup'
 export const BACKUP_VERSION = 1
@@ -238,7 +239,10 @@ export async function restoreBackup(
   assertValidScripts(b.data.scripts)
   const previous = await readSettings()
   try {
-    await applySettings(omitSecrets(b.settings) as Record<string, unknown>)
+    // 舊備份裡仍是舊預設的 Alt+←/→ 不能把「攔走瀏覽器上一頁」帶回來(與載入設定檔同一條遷移)
+    const incoming = omitSecrets(b.settings) as Record<string, unknown>
+    migrateLegacyHotkeys(incoming)
+    await applySettings(incoming)
     return await importBackup(b)
   } catch (err) {
     try {

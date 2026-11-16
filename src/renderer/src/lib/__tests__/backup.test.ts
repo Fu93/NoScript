@@ -116,6 +116,20 @@ describe('backup', () => {
     }
   })
 
+  it('舊備份裡仍是舊預設的 Alt+←/→:還原時換成新預設,自訂的熱鍵照備份還原(第十一輪)', async () => {
+    const old = { hotkeys: { ...DEFAULT_SETTINGS.hotkeys, nextChapter: 'Alt+Right', prevChapter: 'Alt+Left', speedUp: 'Control+Alt+Up' } }
+    const backup = parseBackup(serializeBackup(await buildBackup({ appVersion: '0.3.0-beta.2', settings: old })))
+    let applied: Record<string, unknown> = {}
+    await restoreBackup(backup, async () => structuredClone(DEFAULT_SETTINGS), async (patch) => {
+      applied = patch
+    })
+    const hk = applied.hotkeys as typeof DEFAULT_SETTINGS.hotkeys
+    expect(hk.nextChapter).toBe(DEFAULT_SETTINGS.hotkeys.nextChapter)
+    expect(hk.prevChapter).toBe(DEFAULT_SETTINGS.hotkeys.prevChapter)
+    expect(hk.speedUp).toBe('Control+Alt+Up')
+    expect((backup.settings as typeof old).hotkeys.nextChapter, '解析後的備份物件本身不被改寫').toBe('Alt+Right')
+  })
+
   it('還原保留這台電腦的金鑰，且設定寫入報錯時仍嘗試回復原設定', async () => {
     const backup = parseBackup(serializeBackup(await buildBackup({
       appVersion: '0.3.0',

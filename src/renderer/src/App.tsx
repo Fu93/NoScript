@@ -406,7 +406,10 @@ export default function App(): JSX.Element {
   // 只在主視窗顯示(浮層在台上,不能跳錯誤卡擋講稿)。
   useEffect(() => {
     if (isOverlay) return
-    void window.api.startupNotice().then((m) => m && toast.error(m)).catch(() => undefined)
+    void window.api
+      .startupNotice()
+      .then((n) => n && (n.level === 'info' ? toast.info(n.message) : toast.error(n.message)))
+      .catch(() => undefined)
     return window.api.onPersistFailed((m) => toast.error(m))
   }, [isOverlay])
 

@@ -23,7 +23,7 @@ const m = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
-  globalShortcut: { register: vi.fn(() => true), unregisterAll: vi.fn() },
+  globalShortcut: { register: vi.fn(() => true), unregister: vi.fn(), isRegistered: vi.fn(() => false), unregisterAll: vi.fn() },
   ipcMain: {
     handle: (channel: string, fn: (...args: unknown[]) => unknown) => {
       m.ipcHandlers.set(channel, fn)
@@ -42,6 +42,7 @@ vi.mock('electron', () => ({
 
 /** windows.ts 的視窗操作在這一組不需要真的發生(handler 只碰 state.mainWindow 那個 stub)。 */
 vi.mock('../windows', () => ({
+  setOverlayVisibilityHook: vi.fn(),
   applyOverlayMinSize: vi.fn(),
   applyOverlayWindowSettings: vi.fn(),
   setOverlayVisible: vi.fn(),

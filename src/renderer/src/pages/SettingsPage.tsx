@@ -18,7 +18,7 @@ import {
   pillSizeOf
 } from '@shared/overlayShapes'
 import { toast } from '../lib/toast'
-import { useHotkeyConflicts } from '../lib/hotkeys'
+import { hotkeyChoices, useHotkeyConflicts } from '../lib/hotkeys'
 import { cn, formatDateTime } from '../lib/utils'
 import type { AppSettings, GazeInfo } from '@shared/types'
 import {
@@ -1562,7 +1562,7 @@ export default function SettingsPage({
         )}
       </Section>
 
-      <Section id="hotkeys" title="快速鍵" desc="全域熱鍵，任何應用程式上方都有效；變更後立即生效">
+      <Section id="hotkeys" title="快速鍵" desc="開關浮層的兩顆隨時有效；播放、語速、章節只在浮層顯示時佔用按鍵，浮層收起後就還給其他程式。變更後立即生效。">
         <div className="flex gap-6 text-sm">
           <div className="flex-1">
             <div className="label">顯示 / 隱藏浮層</div>
@@ -1606,7 +1606,7 @@ export default function SettingsPage({
               aria-label="播放 / 暫停"
               onChange={(e) => update({ hotkeys: { playPause: e.target.value } })}
             >
-              {['Alt+K', 'Alt+Space', 'Control+Alt+S', 'Control+Alt+K'].map((k) => (
+              {hotkeyChoices(['Alt+K', 'Alt+Space', 'Control+Alt+S', 'Control+Alt+K'], settings.hotkeys.playPause).map((k) => (
                 <option key={k} value={k}>
                   {displayAccelerator(k, rendererPlatform())}
                 </option>
@@ -1622,7 +1622,7 @@ export default function SettingsPage({
                 aria-label="加快語速"
                 onChange={(e) => update({ hotkeys: { speedUp: e.target.value } })}
               >
-                {['Alt+Up', 'Control+Alt+Up'].map((k) => (
+                {hotkeyChoices(['Alt+Up', 'Control+Alt+Up'], settings.hotkeys.speedUp).map((k) => (
                   <option key={k} value={k}>
                     {displayAccelerator(k, rendererPlatform())}
                   </option>
@@ -1634,7 +1634,7 @@ export default function SettingsPage({
                 aria-label="減慢語速"
                 onChange={(e) => update({ hotkeys: { speedDown: e.target.value } })}
               >
-                {['Alt+Down', 'Control+Alt+Down'].map((k) => (
+                {hotkeyChoices(['Alt+Down', 'Control+Alt+Down'], settings.hotkeys.speedDown).map((k) => (
                   <option key={k} value={k}>
                     {displayAccelerator(k, rendererPlatform())}
                   </option>
@@ -1653,7 +1653,7 @@ export default function SettingsPage({
                 aria-label="上一章"
                 onChange={(e) => update({ hotkeys: { prevChapter: e.target.value } })}
               >
-                {['Alt+Left', 'Control+Alt+Left'].map((k) => (
+                {hotkeyChoices(['Alt+,', 'Alt+PageUp', 'Alt+Left'], settings.hotkeys.prevChapter).map((k) => (
                   <option key={k} value={k}>
                     {displayAccelerator(k, rendererPlatform())}
                   </option>
@@ -1665,7 +1665,7 @@ export default function SettingsPage({
                 aria-label="下一章"
                 onChange={(e) => update({ hotkeys: { nextChapter: e.target.value } })}
               >
-                {['Alt+Right', 'Control+Alt+Right'].map((k) => (
+                {hotkeyChoices(['Alt+.', 'Alt+PageDown', 'Alt+Right'], settings.hotkeys.nextChapter).map((k) => (
                   <option key={k} value={k}>
                     {displayAccelerator(k, rendererPlatform())}
                   </option>
