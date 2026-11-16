@@ -444,6 +444,17 @@ async function gotoViaSidebar(main, label) {
     return false
   }
   await sleep(500)
+  // 第十一輪:提詞浮層的罕用項收在「進階設定」(預設收合)。稽核要逐欄驗它們,
+  // 所以到設定頁就先展開 —— 與使用者要調它們時做的事一樣(點「進階設定」)。
+  if (want === 'settings') {
+    await main
+      .evaluate(() => {
+        const d = document.querySelector('details[data-settings-advanced]')
+        if (d && !d.open) d.querySelector('summary')?.click()
+      })
+      .catch(() => {})
+    await sleep(350)
+  }
   return true
 }
 
@@ -2467,32 +2478,22 @@ async function stepScripts(app, main) {
     else p.dead(`${how}:按了關閉但 modal ${gone ? '已關' : '還在'}(clicked=${clicked})`)
   }
 
-  // (i) 刪除講稿 → 確認 → 資料層真的 -1(取消則不變,負向)
+  // (i) 刪除講稿 → 資料層真的 -1,且「復原」真的把它放回來(第十一輪起不再有確認框)
   const pDel = probe(key('scripts', 'button', '刪除這份講稿'), '講稿')
+  const nBefore = await countOf(main, 'scripts')
   const delOk = await clickText(main, '刪除這份講稿')
   if (delOk !== true) {
     pDel.unreachable('找不到刪除鈕')
   } else {
-    await sleep(700)
-    const before = await countOf(main, 'scripts')
-    await clickEffectId(main, 'confirm-cancel')
-    await sleep(700)
-    const afterCancel = await countOf(main, 'scripts')
-    if (afterCancel !== before) {
-      pDel.dead(`按了「取消」但 scripts 從 ${before} 變成 ${afterCancel} —— 取消不該改變資料`)
-    } else {
-      const delOk2 = await clickText(main, '刪除這份講稿')
-      if (delOk2 !== true) {
-        pDel.unreachable('第二次開確認對話框失敗')
-      } else {
-        await sleep(700)
-        await clickEffectId(main, 'confirm-ok')
-        await sleep(1000)
-        const after = await countOf(main, 'scripts')
-        if (after === before - 1) pDel.works(`scripts ${before} → ${after}(取消不變、確認才刪)`, EVIDENCE.DATA)
-        else pDel.dead(`確認刪除後 scripts 是 ${after},預期 ${before - 1}`)
-      }
-    }
+    await sleep(900)
+    const afterDelete = await countOf(main, 'scripts')
+    const undoClicked = await clickEffectId(main, 'toast-action')
+    await sleep(900)
+    const afterUndo = await countOf(main, 'scripts')
+    if (afterDelete !== nBefore - 1) pDel.dead(`按了刪除但 scripts 是 ${afterDelete},預期 ${nBefore - 1}`)
+    else if (undoClicked !== true) pDel.dead('刪除之後沒有可按的「復原」')
+    else if (afterUndo !== nBefore) pDel.dead(`按了「復原」但 scripts 是 ${afterUndo},預期回到 ${nBefore}`)
+    else pDel.works(`scripts ${nBefore} → ${afterDelete} → ${afterUndo}(刪除生效、復原放得回來)`, EVIDENCE.DATA)
   }
 
   // (j) 空狀態的「用範例稿試提詞」
@@ -4415,17 +4416,15 @@ async function stepInventory(app, main, stt) {
       const sel = await forceOk('scripts.selectIndex', 0)
       if (!sel.ok) blocked(`狀態:${st.id}`, 'scripts.selectIndex 沒有生效(講稿清單是空的?);' + forceWhy(sel))
       await sleep(800)
-      const clicked = await clickText(main, '刪除這份講稿')
-      let opened = false
-      for (let i = 0; i < 16 && !opened; i++) {
-        opened = await main.evaluate(() => !!document.querySelector('[role="dialog"]')).catch(() => false)
-        if (!opened) await sleep(250)
-      }
-      if (clicked !== true || !opened) {
-        blocked(
-          `狀態:${st.id}`,
-          clicked !== true ? '找不到「刪除這份講稿」(編輯器沒掛載?)' : '按了刪除但確認對話框沒有出現'
-        )
+      // 第十一輪:刪除講稿不再有確認框。確認對話框改由「匯入覆蓋同一列」到達
+      // (弄髒編輯器 → 匯入 → 預覽確認 → 覆蓋確認),與 stepDialogs 同一條路。
+      const taDlg = main.locator('main textarea').first()
+      await taDlg.click().catch(() => {})
+      const imp = await importAndExpectConfirmDialog(main, taDlg, '狀態')
+      const clicked = true
+      const opened = imp.up
+      if (!opened) {
+        blocked(`狀態:${st.id}`, '匯入覆蓋時確認對話框沒有出現')
       }
       // 等「對話框裡的鈕真的算存在」,而不是等對話框的 DOM(理由見 waitScopeControls):
       // .anim-rise 的 from 是 opacity 0 且 fill-mode 是 both,所以容器先出現、

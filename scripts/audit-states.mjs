@@ -417,9 +417,12 @@ async function phaseDialogs(main, tag) {
     }
   }
 
-  // ── 2. 刪除講稿(danger) ──
+  // ── 2. 刪除講稿:立刻刪 + 復原 toast(第十一輪起不再有確認框) ──
+  //
+  // 原本量「確認框有沒有把刪除講出來」。現在的安全網是 toast 上的「復原」,
+  // 所以量的是:出現了、按下去真的把同一份稿放回來(標題輸入框讀回原標題)。
   {
-    const label = `dialog/delete-script${tag}`
+    const label = `toast/delete-undo${tag}`
     await resetMain(main)
     await goto(main, 'scripts', 1500)
     if (!(await clickBtn(main, 't=新講稿'))) report.unreached(label, '找不到「新講稿」按鈕')
@@ -431,12 +434,18 @@ async function phaseDialogs(main, tag) {
       report.unreached(label, `找不到「刪除這份講稿」按鈕。按鈕 ${p.buttons} 個:${p.titles.join('/')} | 文字:${p.text}`)
     }
     await sleep(800)
-    const d = await inspectDialog(main, label)
-    if (d && !/刪除/.test(d.ok)) report.add('dialog-danger-style', label, `確認鍵是「${d.ok}」,沒有把「刪除」講出來`)
-    if (d && d.title && !/刪除/.test(d.title)) report.add('dialog-wrong-title', label, `標題是「${d.title}」,但這裡應該是刪除確認`)
-    await shoot(main, label, `dialog-delete-script${tag}`)
-    await main.keyboard.press('Escape').catch(() => {})
-    await sleep(500)
+    const undo = main.locator('[data-effect-id="toast-action"]', { hasText: '復原' })
+    if (!(await undo.count())) {
+      report.add('delete-no-undo', label, '刪除之後畫面上沒有「復原」—— 誤觸會直接刪掉使用者的講稿')
+    } else {
+      report.measured(`${label}(刪除後出現復原)`)
+      await shoot(main, label, `toast-delete-undo${tag}`)
+      await undo.first().click().catch(() => {})
+      await sleep(900)
+      const back = await main.evaluate(() => document.querySelector('main input[placeholder="講稿標題"]')?.value ?? '')
+      if (back !== '要刪掉的講稿')
+        report.add('undo-not-restored', label, `按「復原」之後標題輸入框是 ${JSON.stringify(back)},預期「要刪掉的講稿」`)
+    }
   }
 }
 
