@@ -562,6 +562,7 @@ export function createOverlayWindow(): void {
   applyOverlayWindowSettings()
   hardenWebContents(state.overlayWindow)
   watchRendererHealth(state.overlayWindow, 'overlay')
+  state.overlayWindow.webContents.on('did-start-loading', () => state.pendingShow.onLoadStart())
 
   state.overlayWindow.on('hide', () => {
     notifyOverlayVisibility(false)

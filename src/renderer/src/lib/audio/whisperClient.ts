@@ -59,7 +59,7 @@ type OutMsg =
   | { type: 'progress'; payload: WhisperDownloadProgress }
   | { type: 'status'; message: string }
   | { type: 'result'; id: number; text: string; chunks?: WhisperStampedChunk[] }
-  | { type: 'error'; id: number | null; generation?: number; message: string }
+  | { type: 'error'; id: number | null; generation?: number; message: string; retryCpu?: boolean }
 
 export class WhisperClient {
   private worker: Worker | null = null
@@ -206,6 +206,18 @@ export class WhisperClient {
           this.rejectActiveLoad = null
           resolve(e.data.device)
         } else if (e.data.type === 'error' && e.data.id == null) {
+          if (e.data.retryCpu && preferGpu) {
+            // WebGPU 起不來:這個 worker 的 onnxruntime 已被汙染(見 webgpuProbe.ts),
+            // 丟掉它、用乾淨的 worker 以 CPU 重載;呼叫端等的是同一個 promise。
+            worker.removeEventListener('message', onMsg)
+            this.rejectActiveLoad = null
+            this.loadPromise = null
+            this.loadedKey = ''
+            if (this.worker === worker) this.worker = null
+            worker.terminate()
+            this.load(modelKey, false).then(resolve, reject)
+            return
+          }
           settleFailure(new Error(e.data.message))
         }
       }

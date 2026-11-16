@@ -1,3 +1,4 @@
+import { createPendingShow } from '../shared/pendingShow'
 import { BrowserWindow, type Tray } from 'electron'
 import { IPC, type AppSettings } from '@shared/types'
 import type { OverlayShowPayload } from '@shared/api'
@@ -23,6 +24,8 @@ const state = {
    */
   tray: null as Tray | null,
   /** 最近一次 OverlayShow/OverlaySync 的內容;浮層要重建或重新顯示時直接用這一塊 */
+  /** 浮層就緒前送達的「開始提詞」要在浮層取稿時補上自動播放(shared/pendingShow.ts) */
+  pendingShow: createPendingShow(),
   lastOverlayPayload: { title: undefined, content: undefined } as OverlayShowPayload,
   /**
    * renderer 宣告的「現在關掉會丢東西」訊息(未存講稿 / 錄音中)。

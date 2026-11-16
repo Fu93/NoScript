@@ -310,11 +310,18 @@ export function registerIpc(): void {
     } else {
       state.lastOverlayPayload = {}
     }
+    state.pendingShow.onShow()
     setOverlayVisible(true)
     state.overlayWindow?.webContents.send(IPC.OverlayLoadScript, state.lastOverlayPayload)
   })
 
-  ipcMain.handle(IPC.OverlayGetLastPayload, () => state.lastOverlayPayload)
+  ipcMain.handle(IPC.OverlayGetLastPayload, (e) => {
+    // 只有浮層自己取稿才代表「浮層就緒了」;主視窗(自檢、視距鎖定)取稿不算
+    if (e.sender === state.overlayWindow?.webContents && state.pendingShow.onSubscribe()) {
+      return { ...state.lastOverlayPayload, autoplay: true }
+    }
+    return state.lastOverlayPayload
+  })
 
   /**
    * 主視窗改稿 → 浮層換稿(2026-10-03)。

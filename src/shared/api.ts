@@ -26,6 +26,11 @@ export interface OverlayShowPayload {
    * 浮層據此接手播放位置與狀態,而不是當成「開始提詞」從頭自動播放。
    */
   sync?: boolean
+  /**
+   * 只出現在浮層啟動時「取最後一份稿」的回覆(2026-11-16):OverlayShow 比浮層就緒還早送達、
+   * 事件被丟掉時,告訴浮層這是一次還沒播放的「開始提詞」。見 shared/pendingShow.ts。
+   */
+  autoplay?: boolean
 }
 
 export interface CloudTranscribeArgs {

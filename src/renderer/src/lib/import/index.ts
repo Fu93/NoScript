@@ -3,6 +3,7 @@
  * 這裡不碰 DOM、不寫資料庫;呼叫端(Scripts 頁的預覽對話框)決定要不要採用。
  */
 import { decodeText, encodingLabel, type DetectedEncoding } from './encoding'
+import { cleanScriptText } from '../scriptText'
 import { stripSubtitles } from './subtitles'
 import { htmlToText, rtfToText } from './markup'
 import { docxToText, pptxToText } from './ooxml'
@@ -84,7 +85,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     else if (format === 'rtf') text = rtfToText(text)
     if (encoding === 'big5' || encoding === 'gbk') warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
   }
-  text = clamp(text.replace(/\r\n?/g, '\n').split(String.fromCharCode(0)).join(''), warnings)
+  text = clamp(cleanScriptText(text).split(String.fromCharCode(0)).join(''), warnings)
   if (!text.trim()) throw new ImportError('empty', '檔案裡沒有可用的文字（可能是空白檔，或只有空格與換行）。')
   return {
     format,

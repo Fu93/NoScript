@@ -1,4 +1,5 @@
 import { pipeline, env, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import { probeWebGpu } from './webgpuProbe'
 
 // 模型一律從 HuggingFace Hub 下載並快取在瀏覽器 Cache API（同 origin 共享）
 env.allowLocalModels = false
@@ -36,7 +37,16 @@ interface TranscribeMsg {
 }
 type InMsg = LoadMsg | TranscribeMsg
 
-async function load(modelId: string, preferGpu: boolean, generation: number): Promise<Device | null> {
+/** WebGPU 已經嘗試過而失敗:這個 worker 的 onnxruntime 已被汙染,不能在原地改用 CPU(見 webgpuProbe.ts) */
+class WebGpuInitError extends Error {}
+
+async function load(modelId: string, wantGpu: boolean, generation: number): Promise<Device | null> {
+  // 沒有 GPU 轉接器就根本不碰 webgpu 後端 —— 一旦碰過而失敗,同一個 worker 之後連 wasm 都起不來
+  let preferGpu = wantGpu
+  if (wantGpu && !(await probeWebGpu(navigator as unknown as Parameters<typeof probeWebGpu>[0]))) {
+    preferGpu = false
+    self.postMessage({ type: 'status', message: '這台電腦沒有可用的 GPU 加速，改用 CPU' })
+  }
   const key = `${modelId}::${preferGpu ? 'webgpu' : 'wasm'}`
   if (transcriber && currentKey === key) return preferGpu ? 'webgpu' : 'wasm'
 
@@ -79,6 +89,8 @@ async function load(modelId: string, preferGpu: boolean, generation: number): Pr
         type: 'status',
         message: `WebGPU 初始化失敗，改用 CPU（${err instanceof Error ? err.message.slice(0, 80) : 'unknown'}）`
       })
+      // 不在原地重試:交給 client 換一個乾淨的 worker 以 CPU 重載
+      throw new WebGpuInitError(err instanceof Error ? err.message : String(err))
     }
   }
   const next = await tryDevice('wasm')
@@ -180,6 +192,7 @@ async function handleMessage(msg: InMsg): Promise<void> {
       type: 'error',
       id: 'id' in msg ? msg.id : null,
       ...(msg.type === 'load' ? { generation: msg.generation } : {}),
+      ...(err instanceof WebGpuInitError ? { retryCpu: true } : {}),
       message
     })
   }

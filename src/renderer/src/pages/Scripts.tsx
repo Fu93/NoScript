@@ -32,6 +32,7 @@ import { DEFAULT_PACE_CPM } from '@shared/scrollPace'
 import { REC_COUNTDOWN_OFF_KEY, markCountedDown } from '../lib/oneTimeHints'
 import { describeRecordingStartError, probeMediaPresence } from '../lib/recordingErrors'
 import { rendererPlatform } from '../lib/rendererPlatform'
+import { cleanScriptText } from '../lib/scriptText'
 
 export default function Scripts({
   onDirtyChange,
@@ -1707,6 +1708,16 @@ export default function Scripts({
               className="flex-1 resize-none bg-transparent px-6 py-5 text-[15px] leading-[1.75] text-ink-100 outline-none"
               placeholder={'在這裡貼上或輸入講稿…\n\n換行與空行會照樣顯示在提詞浮層；用「# 標題」開一行就是一個章節，播放時可以直接跳章。'}
               value={draft.content}
+              onPaste={(e) => {
+                // 從網頁 / Word 貼上會夾帶零寬空格、不換行空格、U+2028:清掉再插入。
+                // 用 execCommand 插入以保留復原(Ctrl+Z)堆疊;取不到純文字就交給瀏覽器預設。
+                const raw = e.clipboardData?.getData('text/plain')
+                if (!raw) return
+                const cleaned = cleanScriptText(raw)
+                if (cleaned === raw.replace(/\r\n?/g, '\n')) return
+                e.preventDefault()
+                document.execCommand('insertText', false, cleaned)
+              }}
               onChange={(e) => {
                 editRevisionRef.current += 1
                 setDraft({ ...draft, content: e.target.value })
@@ -1721,7 +1732,7 @@ export default function Scripts({
                   {estimateMode === 'scroll' && settings.overlay.timedScrollMin > 0
                     ? `定時 ${settings.overlay.timedScrollMin} 分鐘捲完，`
                     : `每分鐘 ${settings.overlay.paceCpm} 字滾動，`}
-                  於{' '}
+                  於
                   <button
                     className="inline-block min-h-[28px] px-1 underline decoration-dotted underline-offset-2 transition-colors hover:text-ink-200"
                     onClick={() => onNavigate?.('settings')}

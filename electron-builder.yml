@@ -36,6 +36,12 @@ electronFuses:
   onlyLoadAppFromAsar: true
   resetAdHocDarwinSignature: true
 compression: maximum
+# 只留介面會用到的 Chromium 語言包(55 個 .pak 共 48 MB → 3 個):應用程式本身的字串都在 renderer,
+# .pak 只影響 Chromium 自己的選單與對話框,系統語言不在這三個內時退回 en-US。
+electronLanguages:
+  - en-US
+  - zh-TW
+  - zh-CN
 extraResources:
   # 系統匣圖示(main/tray.ts)。放在 resources/ 裡的 icon.ico 只給安裝程式/exe 用
   # (win.icon),**不會**自動進 resources/ —— 少了這一筆,安裝版的匣圖示在
@@ -63,7 +69,12 @@ extraResources:
 win:
   icon: resources/icon.ico
   # Windows 不需要 koffi(只用於 Mac Beta 私有擷取排除)及其平台二進位:不打包,安裝檔不增肥
+  # 第十二輪:這份清單必須自己再列一次 out/**。平台層的 files 只有排除規則時,electron-builder
+  # 會補上預設的 **/*,於是 Windows 安裝檔的 app.asar 把整個倉庫(src、e2e、scripts、docs、
+  # test-results)連同 out/ 一起包進去 —— 實測 asar 118 MB(只含 out/ 該是 ~77 MB),
+  # 而且使用者機器上多了一份原始碼。scripts 的單元測試會釘住這一行。
   files:
+    - out/**
     - '!node_modules/koffi/**'
     - '!node_modules/@koromix/**'
   target:
