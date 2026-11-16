@@ -105,6 +105,10 @@ let draining = false
 const queue: InMsg[] = []
 
 self.addEventListener('message', (e: MessageEvent<InMsg>) => {
+  // 世代在**收到**時就推進,不是輪到它執行時:佇列裡還排著較新的 load 時,
+  // 正在跑的舊 load 必須已經被判為過期 —— 否則它會發出未標記的 ready,
+  // 讓 client 端等待新模型的 load() 提早 resolve(實際載好的是舊模型)。
+  if (e.data.type === 'load' && e.data.generation > currentGeneration) currentGeneration = e.data.generation
   queue.push(e.data)
   if (!draining) void drainQueue()
 })
@@ -124,11 +128,12 @@ async function drainQueue(): Promise<void> {
 async function handleMessage(msg: InMsg): Promise<void> {
   try {
     if (msg.type === 'load') {
-      currentGeneration = msg.generation
+      // 排隊期間已被更新的 load 取代:直接跳過(不下載、不回覆;client 已 reject 舊輪)
+      if (msg.generation !== currentGeneration) return
       const device = await load(msg.modelId, msg.device !== 'wasm', msg.generation)
       // null = 這一輪已被更新的一輪取代。它**不該**發 ready:
       // client 端已經把舊輪 reject 掉了,發 ready 只會讓已終結的 promise 再動一次。
-      if (device !== null) self.postMessage({ type: 'ready', device })
+      if (device !== null) self.postMessage({ type: 'ready', device, generation: msg.generation })
       return
     }
     if (msg.type === 'transcribe') {
@@ -169,9 +174,12 @@ async function handleMessage(msg: InMsg): Promise<void> {
      * 加上這個前綴會把「這一段沒聽清楚」說成「模型下載失敗」。
      */
     const message = msg.type === 'load' ? `模型下載失敗：${detail}` : detail
+    // 載入失敗也標上世代:舊輪的失敗不能讓新一輪的 load() 被 reject
+    if (msg.type === 'load' && msg.generation !== currentGeneration) return
     self.postMessage({
       type: 'error',
       id: 'id' in msg ? msg.id : null,
+      ...(msg.type === 'load' ? { generation: msg.generation } : {}),
       message
     })
   }

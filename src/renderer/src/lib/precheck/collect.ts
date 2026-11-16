@@ -11,6 +11,16 @@ export function mediaStateFromError(err: unknown): MediaState {
   return 'unknown'
 }
 
+/**
+ * 自檢要看的講稿:最近使用的那篇;一篇都沒用過時退回最近編輯的那篇。
+ * lastUsedAt 是 optional,Dexie 的 orderBy 不會列出缺這個欄位的列 —— 只查它,
+ * 新使用者剛建好稿、還沒開過浮層時,自檢會誤報「還沒有講稿內容」。
+ */
+export async function latestScriptContent(): Promise<string | null> {
+  const latest = (await db.scripts.orderBy('lastUsedAt').last()) ?? (await db.scripts.orderBy('updatedAt').last())
+  return latest?.content ?? null
+}
+
 /** 開一下立刻放掉(只探測可不可用,不錄任何東西) */
 export async function probeMedia(kind: 'audio' | 'video'): Promise<MediaState> {
   try {
@@ -63,8 +73,9 @@ export async function collectPrecheckInputs(): Promise<PrecheckInputs> {
   // 會用舊 payload 誤報 pass)。浮層 payload 只在沒有任何講稿時作為後備。
   let latestContent: string | null = null
   try {
-    const latest = await db.scripts.orderBy('lastUsedAt').last()
-    latestContent = latest?.content ?? null
+    // lastUsedAt 是 optional:從沒開過浮層的稿不在這個索引裡。新使用者剛建好稿、
+    // 還沒用過時,退回最近編輯的那篇,而不是誤報「還沒有講稿內容」。
+    latestContent = await latestScriptContent()
   } catch {
     /* DB 不可用時退回 payload 來源(下方),兩個都是 null 就如實報「沒有內容」 */
   }

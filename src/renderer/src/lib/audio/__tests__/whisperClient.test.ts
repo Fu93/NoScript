@@ -227,3 +227,41 @@ describe('WhisperClient transcribeStamped', () => {
     vi.useRealTimers()
   })
 })
+
+/** 舊世代晚到的 ready 不能結算新一輪的 load()(連續換模型時,worker 佇列裡的舊 load 先跑完) */
+describe('WhisperClient load 世代', () => {
+  it('帶舊世代的 ready 被忽略,只有本世代的 ready 才 resolve', async () => {
+    const msgListeners: Array<(e: MessageEvent) => void> = []
+    const posted: Array<{ type: string; generation?: number }> = []
+    const fakeWorker = {
+      addEventListener: vi.fn((type: string, l: (e: MessageEvent) => void) => { if (type === 'message') msgListeners.push(l) }),
+      removeEventListener: vi.fn((type: string, l: (e: MessageEvent) => void) => {
+        const i = msgListeners.indexOf(l)
+        if (type === 'message' && i >= 0) msgListeners.splice(i, 1)
+      }),
+      postMessage: vi.fn((m: { type: string; generation?: number }) => { posted.push(m) }),
+      terminate: vi.fn()
+    } as unknown as Worker
+    vi.stubGlobal('Worker', vi.fn(function () { return fakeWorker }))
+    try {
+      const client = new WhisperClient()
+      const first = client.load('base')
+      first.catch(() => undefined)
+      const second = client.load('small')
+      const loads = posted.filter((m) => m.type === 'load')
+      expect(loads.length).toBe(2)
+      const [g1, g2] = [loads[0].generation!, loads[1].generation!]
+      expect(g2).toBeGreaterThan(g1)
+      let settled = false
+      void second.then(() => { settled = true }, () => { settled = true })
+      const emit = (data: unknown): void => { for (const l of [...msgListeners]) l({ data } as MessageEvent) }
+      emit({ type: 'ready', device: 'wasm', generation: g1 })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(settled, '舊世代的 ready 不能讓新一輪提早完成').toBe(false)
+      emit({ type: 'ready', device: 'wasm', generation: g2 })
+      await expect(second).resolves.toBe('wasm')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

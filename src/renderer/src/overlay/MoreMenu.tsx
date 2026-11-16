@@ -126,7 +126,7 @@ export function MoreMenu({ items }: { items: MoreMenuItem[] }): JSX.Element {
           aria-label="更多"
           data-more-popover="1"
           onKeyDown={onMenuKey}
-          className="absolute right-0 top-full z-30 mt-1 grid max-h-[max(160px,calc(100vh-44px))] w-[236px] grid-cols-2 gap-0.5 overflow-y-auto rounded-[14px] border border-studio-rule p-1"
+          className="absolute right-0 top-full z-30 mt-1 grid max-h-[max(56px,calc(100vh-44px))] w-[236px] grid-cols-2 gap-0.5 overflow-y-auto rounded-[14px] border border-studio-rule p-1"
           style={{ background: 'rgba(12, 14, 20, 0.97)' }}
         >
           {items.map((it, i) => (

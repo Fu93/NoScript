@@ -78,7 +78,7 @@ export function shareTestNote(platform: PlatformId): { intro: string; pass: stri
       intro:
         '用本機的螢幕擷取抓一張主螢幕縮圖給你看。macOS 上不同軟體走的擷取路徑不同（ScreenCaptureKit 或舊式），這張圖只代表這一條路徑；浮層有出現，代表至少有一條路徑看得到它。',
       pass: '這條擷取路徑沒有看到浮層。不代表 Zoom、Teams、QuickTime 等也看不到，請再用實際要用的軟體小窗確認。',
-    fail: '縮圖裡看得到浮層 —— 擷取保護目前沒有生效（保護被關閉，或 Windows 版本早於 2004）。把「螢幕擷取隱形」打開後再測一次；仍看得到時，正式錄影前請改把提詞放在第二螢幕。'
+    fail: '縮圖裡看得到浮層 —— 這條擷取路徑看得到它（保護被關閉，或這條路徑不受 macOS 的視窗擷取排除影響）。把「螢幕擷取隱形」打開後再測一次；仍看得到時，正式錄影前請改把提詞放在第二螢幕。'
     }
   }
   return {

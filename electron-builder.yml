@@ -28,7 +28,11 @@ asar: true
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
-  enableNodeCliInspectArguments: false
+  # --inspect 這條**刻意留著**:Playwright 的 electron.launch 靠 --inspect=0 接上主行程,
+  # 關掉後 smoke:installer(release.yml 的安裝前冒煙)、smoke-unpacked(mac CI)與
+  # measure-installed 對打包版一律逾時 —— 2026-11-16 在 linux dir 打包版上實測:false 逾時、true 通過。
+  # 另兩條(runAsNode / NODE_OPTIONS)仍關,onlyLoadAppFromAsar 仍開。
+  enableNodeCliInspectArguments: true
   onlyLoadAppFromAsar: true
   resetAdHocDarwinSignature: true
 compression: maximum

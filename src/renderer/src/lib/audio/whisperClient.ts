@@ -55,11 +55,11 @@ export interface WhisperStampedChunk {
 }
 
 type OutMsg =
-  | { type: 'ready'; device: WhisperDevice }
+  | { type: 'ready'; device: WhisperDevice; generation?: number }
   | { type: 'progress'; payload: WhisperDownloadProgress }
   | { type: 'status'; message: string }
   | { type: 'result'; id: number; text: string; chunks?: WhisperStampedChunk[] }
-  | { type: 'error'; id: number | null; message: string }
+  | { type: 'error'; id: number | null; generation?: number; message: string }
 
 export class WhisperClient {
   private worker: Worker | null = null
@@ -199,6 +199,8 @@ export class WhisperClient {
         // 晚到的舊世代訊息:已被換掉,丟棄。否則它會讓已 reject 的 promise
         // 再次 resolve(無作用),更糟的是 worker 端會以舊模型為準。
         if (this.loadGeneration !== generation) return
+        // worker 回覆帶世代時必須是這一輪的(舊輪晚到的 ready/失敗不能結算新一輪)
+        if ((e.data.type === 'ready' || e.data.type === 'error') && e.data.generation != null && e.data.generation !== generation) return
         if (e.data.type === 'ready') {
           worker.removeEventListener('message', onMsg)
           this.rejectActiveLoad = null

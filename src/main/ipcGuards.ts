@@ -38,7 +38,14 @@ export function sanitizeFileName(raw: unknown, fallback: string): string {
   if (name.length > 120) {
     const dot = name.lastIndexOf('.')
     const ext = dot > 0 && name.length - dot <= 10 ? name.slice(dot) : ''
-    name = Array.from(name).slice(0, 120 - ext.length).join('') + ext
+    // 只截主檔名、以碼點為單位(不切壞 emoji/罕用字),上限仍以 UTF-16 長度 120 計
+    const stem = Array.from(ext ? name.slice(0, dot) : name)
+    let out = ''
+    for (const ch of stem) {
+      if (out.length + ch.length + ext.length > 120) break
+      out += ch
+    }
+    name = out + ext
   }
   return name
 }

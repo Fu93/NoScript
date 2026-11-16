@@ -99,6 +99,10 @@ describe('分享前測試文案與擷取隱形結論一致', () => {
     expect(shareTestNote('darwin').pass).toContain('Zoom')
     expect(shareTestNote('win32').pass).toContain('小窗')
   })
+  it('macOS 失敗文案不把原因推給 Windows 版本', () => {
+    expect(shareTestNote('darwin').fail).not.toContain('Windows')
+    expect(shareTestNote('darwin').fail).toContain('macOS')
+  })
   it('Windows 文案誠實列出不在保證內的情況與舊版黑色方塊', () => {
     const t = captureProtectionNote('win32').text
     expect(t).toContain('2004')

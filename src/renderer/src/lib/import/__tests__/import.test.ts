@@ -71,6 +71,16 @@ describe('html / rtf', () => {
     const t = htmlToText('<html><head><title>x</title><style>p{}</style></head><body><h1>開場</h1><p>你好&amp;歡迎&#33;</p><script>alert(1)</script><h2>第二部分</h2><p>內容<br>換行</p></body></html>')
     expect(t).toBe('# 開場\n\n你好&歡迎!\n\n# 第二部分\n\n內容\n換行')
   })
+  it('漏寫 </head> 時不把整份內文刪光(head 在 <body> 隱式結束)', () => {
+    const t = htmlToText('<html><head><title>標題</title><meta charset="utf-8"><body><p>內文第一段</p><p>第二段</p></body></html>')
+    expect(t).toContain('內文第一段')
+    expect(t).toContain('第二段')
+    expect(t).not.toContain('標題')
+  })
+  it('漏寫 </head> 也沒有 <body> 時仍保留內文', () => {
+    const t = htmlToText('<head><meta charset="utf-8"><p>只有段落</p>')
+    expect(t).toContain('只有段落')
+  })
   it('html:未閉合的 <script> 截到檔尾,不把 JS 原文當內容(瀏覽器同語意)', () => {
     const t = htmlToText('<p>開場</p><script>alert(1)\nfetch("/api")\n</p>這段不該出現')
     expect(t).toBe('開場')
