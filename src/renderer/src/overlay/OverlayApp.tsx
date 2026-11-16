@@ -503,7 +503,14 @@ export default function OverlayApp(): JSX.Element {
     const offSettings = window.api.onSettingsChanged((s) => settingsSnapshot.update(s))
     // 先訂閱再取初始快照；讀取期間若有推播，舊回覆不能蓋掉新狀態。
     void settingsSnapshot.load(() => window.api.getSettings()).catch(() => undefined)
-    void payloadSnapshot.load(() => window.api.overlayGetLastPayload()).catch(() => undefined)
+    void payloadSnapshot
+      .load(async () => {
+        const p = await window.api.overlayGetLastPayload()
+        // 「開始提詞」比浮層就緒還早送達(事件被丟掉)時,main 在這裡補上自動播放(見 shared/pendingShow.ts)
+        if (p?.autoplay) autoPlayRef.current = true
+        return p
+      })
+      .catch(() => undefined)
     return () => {
       settingsSnapshot.dispose()
       payloadSnapshot.dispose()
