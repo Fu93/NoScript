@@ -325,7 +325,7 @@ async function stepFirstOverlayEver(app, main) {
   const overlayText = await overlay.evaluate(() => document.body?.innerText || '').catch(() => '')
   // 範例稿的內容是共用的那一份(lib/demoScript.ts);這裡只取一句特徵字串,
   // 不整段比對 —— 這樣改文案不會讓這條檢查變成「永遠紅的檢查」。
-  const gotContent = /Flow|市場痛點/.test(overlayText)
+  const gotContent = /歡迎來到這一集/.test(overlayText)
   report.note('範例稿 → 浮層文字前 40 字', JSON.stringify(overlayText.replace(/\s+/g, ' ').slice(0, 40)))
   if (!gotContent) {
     report.add(

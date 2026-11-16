@@ -2030,7 +2030,7 @@ async function stepDashboard(app, main) {
     const dTxt = dWin ? await dWin.evaluate(() => document.body?.textContent || '').catch(() => '') : ''
     if (demoAfter <= demoBefore) {
       pDemo.dead(`按了範例稿鈕但 scripts 數量 ${demoBefore} → ${demoAfter} —— 稿子沒有被建立`)
-    } else if (!/Flow|市場痛點/.test(dTxt.replace(/\s+/g, ''))) {
+    } else if (!/歡迎來到這一集/.test(dTxt.replace(/\s+/g, ''))) {
       pDemo.dead(
         `範例稿建好了(scripts ${demoBefore} → ${demoAfter})但浮層沒有帶到它的內容` +
           `(浮層文字前 80 字=${JSON.stringify(dTxt.replace(/\s+/g, ' ').slice(0, 80))})`
@@ -2518,7 +2518,7 @@ async function stepScripts(app, main) {
     const flat2 = t2.replace(/\s+/g, '')
     if (d2After <= d2Before) {
       pDemo2.dead(`按了範例稿鈕但 scripts 數量 ${d2Before} → ${d2After} —— 稿子沒有被建立`)
-    } else if (!/Flow|市場痛點/.test(flat2)) {
+    } else if (!/歡迎來到這一集/.test(flat2)) {
       pDemo2.dead(
         `範例稿建好了(scripts ${d2Before} → ${d2After})但浮層沒有帶到它的內容` +
           `(浮層文字前 80 字=${JSON.stringify(t2.replace(/\s+/g, ' ').slice(0, 80))})`
