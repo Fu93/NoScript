@@ -14,6 +14,7 @@ import {
   loadSettings,
   loadSettingsFrom,
   mergeLoadedSettings,
+  mergeSettingsPatch,
   saveSettings,
   saveSettingsThrottled,
   writeSettingsFileAtomic
@@ -360,5 +361,60 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
       consumeSettingsLoadFallback()
       expect(readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))).toHaveLength(0)
     })
+  })
+})
+
+describe('第十二輪 P2-1:有限但荒謬的浮層數值在載入與寫入時被夾回', () => {
+  it('已被汙染的 settings.json（width=1e9）載入後回到合理範圍，而不是原樣帶進視窗建立', () => {
+    const loaded = mergeLoadedSettings(JSON.stringify({ overlay: { width: 1e9, height: 1e9, x: 1e9, y: 1e9, fontSize: 0 } }))
+    expect(loaded.overlay.width).toBe(7680)
+    expect(loaded.overlay.height).toBe(4320)
+    expect(loaded.overlay.fontSize).toBe(12)
+    expect([loaded.overlay.x, loaded.overlay.y]).toEqual([null, null])
+  })
+  it('寫入路徑（備份還原／setSettings）同一張桌子', () => {
+    const r = mergeSettingsPatch(structuredClone(DEFAULT_SETTINGS), { overlay: { width: 1e9, height: -9, opacity: 7 } })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.settings.overlay.width).toBe(7680)
+      expect(r.settings.overlay.height).toBe(40)
+      expect(r.settings.overlay.opacity).toBe(1)
+    }
+  })
+})
+
+describe('BOM 容錯（第十二輪 P3-3）', () => {
+  it('帶 UTF-8 BOM 的 settings.json 照常載入（不是壞檔）', () => {
+    const raw = '\uFEFF' + JSON.stringify({ overlay: { fontSize: 41 } })
+    expect(mergeLoadedSettings(raw).overlay.fontSize).toBe(41)
+    const r = loadSettingsFrom(() => raw)
+    expect(r.fallback).toBeNull()
+    expect(r.settings.overlay.fontSize).toBe(41)
+  })
+})
+
+describe('列舉型設定值驗證（第十二輪 P3-5）', () => {
+  it('載入：engine／language／localModel 不是選項之一 → 預設值，其餘欄位照舊', () => {
+    const raw = JSON.stringify({ stt: { engine: 'banana', language: 'klingon', localModel: 'huge-xl' }, overlay: { fontSize: 44, displayMode: 'nope' } })
+    const s = mergeLoadedSettings(raw)
+    expect(s.stt.engine).toBe(DEFAULT_SETTINGS.stt.engine)
+    expect(s.stt.language).toBe(DEFAULT_SETTINGS.stt.language)
+    expect(s.stt.localModel).toBe(DEFAULT_SETTINGS.stt.localModel)
+    expect(s.overlay.displayMode).toBe(DEFAULT_SETTINGS.overlay.displayMode)
+    expect(s.overlay.fontSize).toBe(44)
+  })
+  it('合法值不動', () => {
+    const s = mergeLoadedSettings(JSON.stringify({ stt: { engine: 'cloud', language: 'auto', localModel: 'small' }, overlay: { displayMode: 'karaoke' } }))
+    expect([s.stt.engine, s.stt.language, s.stt.localModel, s.overlay.displayMode]).toEqual(['cloud', 'auto', 'small', 'karaoke'])
+  })
+  it('寫入（IPC／備份還原）：非法值退回「寫入前的值」而不是預設值', () => {
+    const base = { ...DEFAULT_SETTINGS, stt: { ...DEFAULT_SETTINGS.stt, engine: 'cloud' as const, language: 'en' } }
+    const r = mergeSettingsPatch(base, { stt: { engine: 'banana', language: 'klingon', localModel: 'huge-xl' } })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.settings.stt.engine).toBe('cloud')
+      expect(r.settings.stt.language).toBe('en')
+      expect(r.settings.stt.localModel).toBe(DEFAULT_SETTINGS.stt.localModel)
+    }
   })
 })

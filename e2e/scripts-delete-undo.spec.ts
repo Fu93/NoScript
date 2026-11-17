@@ -96,3 +96,48 @@ test('刪除講稿後不按復原:那一列就是沒了', async () => {
     await app.close()
   }
 })
+
+/** 直接寫 IndexedDB(模擬已有多份講稿) */
+async function seedScripts(main: Page, rows: Array<{ id: number; title: string; content: string }>): Promise<void> {
+  await main.evaluate(async (rs) => {
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('ai-teleprompter')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const idb = open.result
+        const tx = idb.transaction('scripts', 'readwrite')
+        const st = tx.objectStore('scripts')
+        const now = Date.now()
+        rs.forEach((r, i) => st.put({ ...r, createdAt: now - i * 1000, updatedAt: now - i * 1000 }))
+        tx.oncomplete = () => { idb.close(); resolve() }
+        tx.onerror = () => reject(tx.error)
+      }
+    })
+  }, rows)
+}
+
+test('垃圾桶連點兩下只刪一份(第十二輪 P1-2:原本一次刪兩份)', async () => {
+  test.setTimeout(90_000)
+  const { app, main } = await launchMain()
+  try {
+    await navTo(main, '提詞講稿')
+    await seedScripts(main, [
+      { id: 9001, title: '甲稿', content: '甲的內容。' },
+      { id: 9002, title: '乙稿', content: '乙的內容。' },
+      { id: 9003, title: '丙稿', content: '丙的內容。' }
+    ])
+    await navTo(main, '總覽')
+    await navTo(main, '提詞講稿')
+    await expect(main.locator('textarea')).toBeVisible({ timeout: 10_000 })
+    expect((await readScripts(main)).length).toBe(3)
+
+    await main.locator('button[aria-label="刪除這份講稿"]').dblclick({ delay: 30 })
+    await main.waitForTimeout(1200)
+    expect((await readScripts(main)).length, '連點兩下只能刪一份').toBe(2)
+    // 隔了一段時間再按,仍然可以刪(守衛只是短暫時間窗,不是鎖死)
+    await main.locator('button[aria-label="刪除這份講稿"]').click()
+    await expect.poll(async () => (await readScripts(main)).length).toBe(1)
+  } finally {
+    await app.close()
+  }
+})

@@ -28,9 +28,11 @@
  *    資料回來了,實際上什麼都沒發生,還要等下一次用到才發現。
  */
 import { db } from './db'
+import { dismissUndoToasts } from './toast'
 import type { AppSettings, Script } from '@shared/types'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
+import { stripBom } from '@shared/stripBom'
 
 export const BACKUP_FORMAT = 'ai-teleprompter-backup'
 export const BACKUP_VERSION = 1
@@ -131,6 +133,12 @@ export function serializeBackup(b: BackupFile): string {
 /** 驗證並解析。每一種失敗都給人話 —— 呼叫端直接把訊息顯示出來,不吞。 */
 export class BackupError extends Error {}
 
+/** 備份檔的欄位大小上限（第十二輪 P3-5）：標題 / 內文 / 標籤。超過就拒收整份（不截斷，免得悄悄丟資料）。 */
+export const BACKUP_MAX_TITLE_CHARS = 1_000
+export const BACKUP_MAX_CONTENT_CHARS = 5_000_000
+export const BACKUP_MAX_TAGS = 200
+export const BACKUP_MAX_TAG_CHARS = 200
+
 function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
@@ -148,13 +156,22 @@ function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
     ) {
       throw new BackupError(`備份檔第 ${i + 1} 份講稿缺少必要欄位或欄位格式不正確，未取代現有資料。`)
     }
+    if (s.title!.length > BACKUP_MAX_TITLE_CHARS) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的標題長達 ${s.title!.length} 字（上限 ${BACKUP_MAX_TITLE_CHARS}），檔案可能損毀，未取代現有資料。`)
+    }
+    if (s.content!.length > BACKUP_MAX_CONTENT_CHARS) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的內容長達 ${s.content!.length} 字（上限 ${BACKUP_MAX_CONTENT_CHARS}），檔案可能損毀，未取代現有資料。`)
+    }
+    if (s.tags && (s.tags.length > BACKUP_MAX_TAGS || s.tags.some((tag) => tag.length > BACKUP_MAX_TAG_CHARS))) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的標籤數量或長度超出合理範圍，檔案可能損毀，未取代現有資料。`)
+    }
   }
 }
 
 export function parseBackup(text: string): BackupFile {
   let raw: unknown
   try {
-    raw = JSON.parse(text)
+    raw = JSON.parse(stripBom(text))
   } catch {
     throw new BackupError('這不是一個 JSON 檔。請確認選到的是真詞 ScriptZen 匯出的備份檔（ScriptZen-backup-*.json；改名前的 ai-teleprompter-backup-*.json 也可以）。')
   }
@@ -243,7 +260,10 @@ export async function restoreBackup(
     const incoming = omitSecrets(b.settings) as Record<string, unknown>
     migrateLegacyHotkeys(incoming)
     await applySettings(incoming)
-    return await importBackup(b)
+    const result = await importBackup(b)
+    // 庫已被取代:舊的「復原刪除」提示不能再用(會讓同一份稿重複)
+    dismissUndoToasts()
+    return result
   } catch (err) {
     try {
       await applySettings(previous as unknown as Record<string, unknown>)

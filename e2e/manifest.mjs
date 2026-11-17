@@ -35,6 +35,11 @@ export const BLOCKING_SPECS = [
   'smoke.spec.ts',
   'overlay-playback-stability.spec.ts',
   'overlay-long-script.spec.ts',
+  'overlay-giant-line.spec.ts',
+  'keys-hardening.spec.ts',
+  'overlay-display-hazards.spec.ts',
+  'a11y-round13.spec.ts',
+  'settings-copy-round13.spec.ts',
   'overlay-chapter-landing.spec.ts',
   'overlay-edit-during-playback.spec.ts',
   'overlay-font-change-position.spec.ts',
@@ -71,6 +76,12 @@ export const BLOCKING_SPECS = [
   // 第十一輪:刪除講稿改成「立刻刪 + 十秒內可復原」。單元測試蓋得到 toast 倒數,
   // 蓋不到按下「復原」真的把同一個 id(含未存修改)放回 IndexedDB 並重新打開。
   'scripts-delete-undo.spec.ts',
+  // 第十三輪:正式版沒有 Electron 預設選單／Ctrl+R／Ctrl+Shift+I／Alt 選單列（兩個視窗）
+  'app-menu-hardening.spec.ts',
+  // 第十三輪:浮層尺寸上下限(IPC 荒謬值不掛 App、被汙染的 settings.json 啟動時自癒)
+  'overlay-size-clamp.spec.ts',
+  // 第十三輪:磁碟滿時自動存檔失敗要有聲(中文、內容留著、自動重試);資料庫打不開不能裝成空庫
+  'storage-failure.spec.ts',
   // 第十一輪:說明文字不留孤字行(校準頁原有兩處「…跳\n過」「…兩回\n事」)。量真實排版,
   // 因為 text-wrap: pretty 對 CJK 沒有作用,只能靠量測守住。
   'layout-orphans.spec.ts',

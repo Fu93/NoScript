@@ -68,7 +68,7 @@ export function clickThroughBarText(k: ClickThroughKeys): string {
   const key = escapeKeyOf(k)
   return key
     ? `滑鼠穿透中 · 按 ${key} 取回滑鼠`
-    : '滑鼠穿透中 · 到主視窗設定頁關閉「滑鼠穿透」'
+    : '滑鼠穿透中 · 到主視窗設定頁的「進階設定」關閉「滑鼠穿透」'
 }
 
 /**
@@ -85,7 +85,7 @@ export function clickThroughTitle(k: ClickThroughKeys): string {
     // 沒有可用的熱鍵時,主視窗那兩條路都要寫出來:總覽頁的「提詞」(overlayShow
     // 一樣會經 setOverlayVisible → 解除)與設定頁的開關。只寫一條會讓看得懂的人
     // 白繞一圈 —— 而這一刻他正在找的是「怎麼把滑鼠拿回來」。
-    return '滑鼠穿透中：浮層收不到點擊。到主視窗設定頁關掉「滑鼠穿透」，或按主視窗的「提詞」重新顯示浮層即取回滑鼠'
+    return '滑鼠穿透中：浮層收不到點擊。到主視窗設定頁，展開「進階設定」關掉「滑鼠穿透」，或按主視窗的「提詞」重新顯示浮層即取回滑鼠'
   }
   const head = `滑鼠穿透中：浮層收不到點擊。按 ${key} 收起浮層即取回滑鼠`
   // 只有「第二條路真的不同」時才補:同一顆熱鍵講兩次只會稀釋第一句

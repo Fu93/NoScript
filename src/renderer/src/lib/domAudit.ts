@@ -741,7 +741,9 @@ export function domAudit(): DomFinding[] {
     //    是「捲得到」而不是「被截斷」,報出來就是把設計當缺陷(工具列外殼就是)。
     tally['truncated-no-label'] = (tally['truncated-no-label'] || 0) + 1
     const selfScrollsX = cs.overflowX === 'auto' || cs.overflowX === 'scroll'
-    if (hasText && !selfScrollsX && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0) {
+    // clientWidth <= 1 是 sr-only（1×1 剪裁的視覺隱藏文字，只給螢幕閱讀器）：它**不是**「被截斷的可見文字」，
+    // 第十三輪加入 <h1 class="sr-only"> 後被這條誤報（scrollWidth=31 > clientWidth=1）。
+    if (hasText && !selfScrollsX && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 1) {
       if (!el.getAttribute('title') && !el.getAttribute('aria-label')) {
         const key = 'trunc:' + el.className
         if (!seen.has(key)) {

@@ -139,3 +139,10 @@ describe('clickThroughSwitchHint(設定頁開關的說明,開啟當下唯一讀�
     expect(hint).not.toContain('undefined')
   })
 })
+
+describe('進階設定的指路（第十二輪 P3-10）', () => {
+  it('沒有可用熱鍵時，底欄與提示都說要到「進階設定」（滑鼠穿透、精簡列大小都收在那裡）', () => {
+    expect(clickThroughBarText({ hideKey: '', toggleKey: '' })).toContain('進階設定')
+    expect(clickThroughTitle({ hideKey: '', toggleKey: '' })).toContain('進階設定')
+  })
+})

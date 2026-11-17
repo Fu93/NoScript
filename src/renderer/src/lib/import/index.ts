@@ -2,10 +2,10 @@
  * import/index.ts — 講稿檔案 → 預覽結果(格式、編碼、章節、警告)。
  * 這裡不碰 DOM、不寫資料庫;呼叫端(Scripts 頁的預覽對話框)決定要不要採用。
  */
-import { decodeText, encodingLabel, type DetectedEncoding } from './encoding'
+import { decodeText, encodingLabel, isGuessedEncoding, looksBinary, type DetectedEncoding } from './encoding'
 import { cleanScriptText } from '../scriptText'
 import { stripSubtitles } from './subtitles'
-import { htmlToText, rtfToText } from './markup'
+import { htmlToText, markdownToText, rtfToText } from './markup'
 import { docxToText, pptxToText } from './ooxml'
 import { pdfToText } from './pdf'
 import { parseChapters, type Chapter } from './chapters'
@@ -80,10 +80,13 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     const dec = decodeText(bytes)
     encoding = dec.encoding
     text = dec.text
+    if (!encoding.startsWith('utf-16') && looksBinary(bytes))
+      throw new ImportError('corrupt', '這個檔案看起來不是文字檔（裡面有大量無法顯示的控制字元），可能是 Word、PDF 或圖片被改了副檔名。請用原本的程式開啟，另存成 .txt、.docx 或 .pdf 後再匯入。')
     if (format === 'srt' || format === 'vtt') text = stripSubtitles(text)
+    else if (format === 'md') text = markdownToText(text)
     else if (format === 'html') text = htmlToText(text)
     else if (format === 'rtf') text = rtfToText(text)
-    if (encoding === 'big5' || encoding === 'gbk') warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
+    if (isGuessedEncoding(encoding) && encoding) warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
   }
   text = clamp(cleanScriptText(text).split(String.fromCharCode(0)).join(''), warnings)
   if (!text.trim()) throw new ImportError('empty', '檔案裡沒有可用的文字（可能是空白檔，或只有空格與換行）。')

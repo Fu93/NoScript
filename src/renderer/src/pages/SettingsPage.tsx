@@ -142,7 +142,7 @@ function AdvancedGroup({
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-ink-100 [&::-webkit-details-marker]:hidden">
         <ChevronRight size={15} className="shrink-0 text-ink-400 transition-transform duration-200 group-open:rotate-90" aria-hidden />
         <span>{summary}</span>
-        <span className="min-w-0 truncate text-[11px] font-normal text-ink-400">{hint}</span>
+        <span className="min-w-0 truncate text-[11px] font-normal text-ink-400" title={hint}>{hint}</span>
       </summary>
       <div className="space-y-5 border-t border-ink-700 px-4 pb-4 pt-4">{children}</div>
     </details>
@@ -1161,8 +1161,8 @@ export default function SettingsPage({
           />
           <div className="mt-1.5 text-[11px] text-ink-400">
             {settings.personal.profile
-              ? `逐句/逐詞以你的個人語速 ${settings.personal.profile.charsPerMin} 字/分為基準推進（倍率 1×＝你自己的語速）；重點要點自動切出 Markdown 大綱或段落，手動（← →）翻頁。`
-              : '逐句/逐詞以 120 WPM 為基準推進（完成個人化校準後改以你的語速為基準）；重點要點自動切出 Markdown 大綱或段落，手動（← →）翻頁。'}
+              ? `逐句/逐詞以你的個人語速 ${settings.personal.profile.charsPerMin} 字/分為基準推進（倍率 1×＝你自己的語速）；重點要點自動切出 Markdown 大綱或段落，手動翻頁（在浮層內按 ← →）。`
+              : '逐句/逐詞以 120 WPM 為基準推進（完成個人化校準後改以你的語速為基準）；重點要點自動切出 Markdown 大綱或段落，手動翻頁（在浮層內按 ← →）。'}
           </div>
           {/* 密度建議:出現在「做決定的地方」——使用者正在看這四顆模式鈕。 */}
           {densityAdvice && (
@@ -1194,7 +1194,7 @@ export default function SettingsPage({
           max={MAX_PACE_CPM}
           step={PACE_STEP_CPM}
           unit=" 字/分"
-          hint={`只在「連續捲動」有效；每格 ${PACE_STEP_CPM} 字/分；240 字/分 ≈ 一般朗讀速度。逐句短語 / 逐詞高亮看的是「語速倍率」，重點要點靠 ← → 翻頁；貼鏡模式也是逐句推進，所以那時這一欄同樣不作用。`}
+          hint={`只在「連續捲動」有效；每格 ${PACE_STEP_CPM} 字/分；240 字/分 ≈ 一般朗讀速度。逐句短語 / 逐詞高亮看的是「語速倍率」，重點要點靠浮層內的 ← → 翻頁；貼鏡模式也是逐句推進，所以那時這一欄同樣不作用。`}
           band={{ upto: READABLE_PACE_CPM, label: `實證可讀帶 ≤ ${READABLE_PACE_CPM}` }}
           marker={
             measuredCpm !== null && measuredCpm !== o.paceCpm
@@ -1364,7 +1364,7 @@ export default function SettingsPage({
             </div>
           )}
         </div>
-        <AdvancedGroup id="overlay" summary="進階設定" hint="精簡列大小、貼鏡、字間距、定時捲動、欄寬、滑鼠穿透、永遠置頂">
+        <AdvancedGroup id="overlay" summary="進階設定" hint="精簡列大小、滑鼠穿透、永遠置頂、貼鏡、字間距、定時捲動、欄寬（點開調整）">
         <div>
           <Slider
             label="精簡列大小"

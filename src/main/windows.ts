@@ -8,6 +8,9 @@ import { saveSettingsThrottled } from './settings'
 import { pickTestDisplay, placeOnDisplay } from './testDisplay'
 import { logMain } from './logging'
 import { trayIconPath } from './tray'
+import { DEBUG } from './debug'
+import { fitSizeToDisplays } from '@shared/overlayBounds'
+import { isBlockedBrowserShortcut } from './appMenu'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
 import { finalizeInterruptedVideoRecording } from './videoRecording'
@@ -58,6 +61,14 @@ export function isAppOwnedUrl(url: string): boolean {
 /** 視窗安全:禁新視窗;僅允許 dev server 或本 app 的 index.html 內部導航 */
 export function hardenWebContents(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // 正式版：Ctrl+R／F5／Ctrl+Shift+I／F12／縮放鍵不准動到視窗（見 appMenu.ts）。
+  // 選單本身已移除；這是第二層，DEBUG 時不擋（開發者要 Reload 與 DevTools）。
+  if (!DEBUG) {
+    win.webContents.on('before-input-event', (e, input) => {
+      if (isBlockedBrowserShortcut(input)) e.preventDefault()
+    })
+    if (process.platform !== 'darwin') win.removeMenu()
+  }
   win.webContents.on('will-navigate', (e, url) => {
     if (!isAppOwnedUrl(url)) e.preventDefault()
   })
@@ -501,7 +512,10 @@ export function createOverlayWindow(): void {
   const testDisplay = 'x' in savedPos ? null : e2eTestDisplay()
   // 初始尺寸就跟著還原後的形態走:直接沿用展開尺寸的話,啟動時會先出現一個
   // 720×260 的暗方塊,renderer 掛載後才被還原成藥丸(那一眼就是「閃一下」)。
-  const initial = overlayShapeDesignSize(s.overlay) ?? { w: s.overlay.width, h: s.overlay.height }
+  const initial = fitSizeToDisplays(
+    overlayShapeDesignSize(s.overlay) ?? { w: s.overlay.width, h: s.overlay.height },
+    screen.getAllDisplays().map((d) => d.workArea)
+  )
   state.overlayWindow = new BrowserWindow({
     width: initial.w,
     height: initial.h,

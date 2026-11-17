@@ -82,7 +82,7 @@
   --color-studio-rule: #6a6a75; /* 棚內邊線:對 studio-800/900/950 都 ≥3:1 */
   --color-studio-600: #3a3a42;
   --color-studio-500: #5a5a64;
-  --color-studio-400: #8a8a96;
+  --color-studio-400: #9494a0; /* 對棚內底色(#24262b)≥4.5:1；舊值 #8a8a96 是 4.43，10px 小字未達 WCAG AA（R12 P3-9） */
   --color-studio-300: #b4b4be;
   --color-studio-100: #f2f2f5;
 

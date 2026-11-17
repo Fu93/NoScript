@@ -110,11 +110,10 @@ export interface Api {
   onOverlaySpeedStep(cb: (dir: 1 | -1) => void): Unsubscribe
   onOverlayChapterStep(cb: (dir: 1 | -1) => void): Unsubscribe
 
-  // 雲端語音辨識(經 main 代理)。注意:key 的實況與這行歷史註解相反 —— keysGet()
-  // 會把明文金鑰**交給任何掛了 preload 的視窗**(含浮層),cloudTranscribe 也接受
-  // renderer 傳入的 apiKey fallback。要收緊的話:cloudTranscribe 以 main 端
-  // getUserKeys() 為準、keysGet 只回「存在與否」,編輯框只在使用者輸入新值時寫回。
-  cloudTranscribe(args: CloudTranscribeArgs): Promise<{ ok: boolean; text?: string; error?: string }>
+  // 雲端語音辨識(經 main 代理)。金鑰:keysGet() 只對**主視窗**(設定頁要顯示／編輯)回明文,
+  // 浮層等其他視窗只拿到遮罩值(只知道「有沒有」);cloudTranscribe 以 main 端 getUserKeys() 為準,
+  // renderer 傳入的 apiKey 只是遷移期 fallback。
+  cloudTranscribe(args: CloudTranscribeArgs): Promise<{ ok: boolean; text?: string; error?: string; fatal?: boolean }>
   /** 安全儲存裡的雲端金鑰(keys.enc;現在只剩語音辨識那一顆)。明文往返,見上。 */
   keysGet(): Promise<Record<string, unknown> | null>
   keysSet(keys: Record<string, unknown>): Promise<boolean>

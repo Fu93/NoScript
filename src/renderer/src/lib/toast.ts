@@ -182,3 +182,13 @@ export const toast = {
   success: (message: string, action?: ToastAction): void => useToasts.getState().push('success', message, action),
   info: (message: string): void => useToasts.getState().push('info', message)
 }
+
+/**
+ * 收掉所有還活著的「復原」提示。
+ *
+ * 還原備份會取代整個講稿庫;之後再按舊的「復原刪除」,舊稿會被放回,與備份裡的同一份
+ * 並存而重複(第十二輪 P3-1)。還原成功後那些復原選項已經沒有意義,直接收掉。
+ */
+export function dismissUndoToasts(): void {
+  useToasts.setState((s) => ({ items: s.items.filter((t) => t.action?.kind !== 'undo') }))
+}

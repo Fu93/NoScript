@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { markBlocksStale, startWarmBlocks } from './lazyBlocks'
+import { splitLongText } from './blockSplit'
 import type { JSX, ReactNode } from 'react'
 import { AlignJustify, AudioLines, List, Type } from 'lucide-react'
 import type { AppSettings, OverlayDisplayMode } from '@shared/types'
@@ -215,19 +216,21 @@ export function renderChapterText(text: string, opts?: { lazyBlocks?: boolean })
   const segs = splitChapterText(text)
   return segs.map((seg, i) => {
     if (seg.kind === 'text') {
-      const body = renderParagraphs(seg.text, i > 0 && segs[i - 1].kind === 'heading', String(i))
-      return opts?.lazyBlocks ? (
+      const afterHeading = i > 0 && segs[i - 1].kind === 'heading'
+      if (!opts?.lazyBlocks) return <Fragment key={i}>{renderParagraphs(seg.text, afterHeading, String(i))}</Fragment>
+      // 章節之間的正文再依長度切塊(blockSplit.ts):一整段十萬字的稿子原本是**一個**塊,
+      // 每次重排都要整段重排。短的段落仍是一塊,DOM 與以前完全相同。
+      const pieces = splitLongText(seg.text)
+      return pieces.map((piece, k) => (
         <span
-          key={i}
+          key={`${i}-${k}`}
           data-cv-block="1"
           className="block"
-          style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(1, Math.ceil(seg.text.length / 20))}lh` }}
+          style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(1, Math.ceil(piece.length / 20))}lh` }}
         >
-          {body}
+          {renderParagraphs(piece, afterHeading && k === 0, `${i}-${k}`)}
         </span>
-      ) : (
-        <Fragment key={i}>{body}</Fragment>
-      )
+      ))
     }
     return (
       <span
@@ -306,7 +309,11 @@ export function ScrollSurface({
     <div
       ref={scrollRef}
       data-scroll-surface="1"
-      className="min-h-0 flex-1 cursor-pointer overflow-y-auto px-7 py-5"
+      // 鍵盤可聚焦（Tab）才能用方向鍵捲動；沒有它，只用鍵盤的人完全進不到講稿區（axe：scrollable-region-focusable）
+      tabIndex={0}
+      role="region"
+      aria-label="講稿內容"
+      className="min-h-0 flex-1 cursor-pointer overflow-y-auto px-7 py-5 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-300"
       style={{ scrollbarWidth: 'none', marginBottom: bottomInset }}
       onClick={followChunks ? undefined : onTogglePlay}
       onWheel={(e) => onWheelAdjust(e.deltaY)}

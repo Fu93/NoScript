@@ -39,3 +39,9 @@ describe('匯入走同一道清理', () => {
     expect(p.text).toBe('第一行內容\n第二行 a b')
   })
 })
+
+describe('cleanScriptText 控制字元（第十二輪 P3-8）', () => {
+  it('貼上／匯入也剝 C0 與雙向控制字元', () => {
+    expect(cleanScriptText('a\u0007b\u202Ec\u200Bd\r\ne')).toBe('abcd\ne')
+  })
+})

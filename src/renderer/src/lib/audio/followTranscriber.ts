@@ -14,6 +14,7 @@
  *     會把位置往回拉不了、卻可能讓後一段被判成落後。所以**依序**送出、依序交回。
  */
 import { encodeWav } from './wav'
+import { createCloudBackoff } from './cloudBackoff'
 import type { AppSettings } from '@shared/types'
 import type { CloudTranscribeArgs } from '@shared/api'
 
@@ -23,7 +24,7 @@ export interface SegmentTranscriber {
   transcribe(audio: Float32Array, language: string): Promise<string>
 }
 
-type CloudFn = (args: CloudTranscribeArgs) => Promise<{ ok: boolean; text?: string; error?: string }>
+type CloudFn = (args: CloudTranscribeArgs) => Promise<{ ok: boolean; text?: string; error?: string; fatal?: boolean }>
 
 /**
  * 雲端設定不完整時的說明(給跟讀狀態條);完整則回 null。
@@ -36,15 +37,24 @@ export function cloudFollowConfigError(stt: AppSettings['stt']): string | null {
   return '雲端語音辨識還沒設定好：到「設定 → 語音辨識」填好 Base URL 與模型，或改回本地 Whisper。'
 }
 
-export function createCloudTranscriber(stt: AppSettings['stt'], cloud: CloudFn): SegmentTranscriber {
+export function createCloudTranscriber(stt: AppSettings['stt'], cloud: CloudFn, now: () => number = Date.now): SegmentTranscriber {
   let chain: Promise<unknown> = Promise.resolve()
+  const backoff = createCloudBackoff()
   return {
     needsModel: false,
     transcribe(audio, language) {
       const run = async (): Promise<string> => {
         const { baseUrl, apiKey, model } = stt.cloud
+        // 退避中：不把使用者的聲音送出去，直接重複上次的失敗原因
+        const wait = backoff.blocked(now())
+        if (wait !== null) throw new Error(wait)
         const res = await cloud({ baseUrl, apiKey, model, audio: encodeWav(audio, 16000), language })
-        if (!res.ok) throw new Error(res.error || '雲端辨識失敗')
+        if (!res.ok) {
+          const msg = res.error || '雲端辨識失敗'
+          backoff.failed(now(), msg, res.fatal === true)
+          throw new Error(msg)
+        }
+        backoff.succeeded()
         return res.text ?? ''
       }
       const p = chain.then(run, run)

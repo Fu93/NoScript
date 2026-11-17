@@ -1,9 +1,12 @@
 import { app } from 'electron'
+import { stripBom } from '@shared/stripBom'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS, HOTKEY_REV, type StartupNotice } from '@shared/types'
 import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
 import { snapPace } from '@shared/scrollPace'
+import { sanitizeOverlayNumbers } from '@shared/overlayBounds'
+import { sanitizeSettingsEnums } from '@shared/settingsEnums'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 export { validateSettingsPatch } from '@shared/settingsPatch'
 export { sanitizeSettingsPatch } from '@shared/settingsPatch'
@@ -42,6 +45,9 @@ export function mergeSettingsPatch(base: AppSettings, patch: unknown): SettingsP
   const merged = deepMerge(base, patch)
   // 驗證保證 overlay 是物件;這裡仍是唯一的吸附點(寫入端不分來源)。
   merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
+  // 寫入端也夾限(有限但荒謬的數值:備份還原與 IPC 都經過這裡,見 shared/overlayBounds.ts)
+  sanitizeOverlayNumbers(merged.overlay, DEFAULT_SETTINGS.overlay)
+  sanitizeSettingsEnums(merged, base)
   return { ok: true, settings: merged }
 }
 
@@ -74,7 +80,7 @@ const settingsFile = () => join(app.getPath('userData'), 'settings.json')
  * 展開的視窗」。
  */
 export function mergeLoadedSettings(raw: string): AppSettings {
-  const parsed: unknown = JSON.parse(raw)
+  const parsed: unknown = JSON.parse(stripBom(raw))
   // settings.json 的內容不是 JSON 物件(例如曾被寫進 'null')時丟錯,讓
   // loadSettings 走預設值:deepMerge 對非物件的 patch 是原樣回傳,若把 null
   // 帶進去,啟動載入經同一條 deepMerge 又是 null —— 每一次啟動都是 null,
@@ -105,6 +111,11 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   // 滑桿 thumb 與讀數各說各話(letterSpacing 負數甚至讓正文疊字不可讀)。
   merged.overlay.letterSpacing = Math.max(0, Math.min(0.2, Number(merged.overlay.letterSpacing) || 0))
   merged.overlay.timedScrollMin = Math.max(0, Math.min(30, Math.round(Number(merged.overlay.timedScrollMin) || 0)))
+  // 「有限但荒謬」的數值(例如先前被 IPC 寫進去的 width=1e9):夾回合理範圍。
+  // 沒有這一步,已被汙染的 settings.json 會讓每次啟動都建立不了視窗(第十二輪實測)。
+  sanitizeOverlayNumbers(merged.overlay, DEFAULT_SETTINGS.overlay)
+  // 列舉型字串（engine/localModel/language/displayMode）不是選項之一 → 預設值（第十二輪 P3-5）
+  sanitizeSettingsEnums(merged, DEFAULT_SETTINGS)
   return merged
 }
 
@@ -118,6 +129,11 @@ let loadFallback: string | null = null
 let startupNotice: StartupNotice | null = null
 /** 最近一次 mergeLoadedSettings 遷移掉的熱鍵欄位（loadSettings 讀完就清） */
 let lastHotkeyMigration: string[] = []
+
+/** 其他模組（例如 keys.enc 檢查）要補一則啟動提示：已有更重要的就不蓋掉。 */
+export function offerStartupNotice(notice: StartupNotice): void {
+  if (!startupNotice || (startupNotice.level === 'info' && notice.level === 'error')) startupNotice = notice
+}
 
 /** 單次取出啟動提示(renderer 掛載後經 IPC.StartupNotice 拿) */
 export function consumeStartupNotice(): StartupNotice | null {

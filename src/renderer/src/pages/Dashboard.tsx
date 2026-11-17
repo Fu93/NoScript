@@ -7,6 +7,7 @@ import { formatDateTime } from '../lib/utils'
 import { useSettings } from '../lib/store'
 import { toast } from '../lib/toast'
 import { reportError } from '../lib/reportError'
+import { describeError } from '../lib/describeError'
 import { DEMO_SCRIPT_CONTENT, DEMO_SCRIPT_TITLE } from '../lib/demoScript'
 import { useHotkeyConflicts } from '../lib/hotkeys'
 import { PrecheckCard } from '../components/PrecheckCard'
@@ -23,6 +24,8 @@ const RECENT_LIMIT = 10
 export default function Dashboard({ onNavigate }: Props): JSX.Element {
   const [scripts, setScripts] = useState<Script[]>([])
   const [loaded, setLoaded] = useState(false)
+  /** 講稿庫讀不出來:不能裝成「還沒有講稿」(第十三輪 P2-3) */
+  const [loadError, setLoadError] = useState<string | null>(null)
   /** 範例稿建立中:擋連點(建立講稿 + 開浮層是兩次 IPC,連點會建出兩份) */
   const [demoBusy, setDemoBusy] = useState(false)
   // 欄位選擇器而不是整包解構:store 任何欄位變化(含 overlayVisible 開/關)
@@ -40,7 +43,8 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
         setScripts(recent)
       } catch (err) {
         // 載入失敗不能裝成「沒有講稿」:那會讓有資料的人以為稿子被清掉了。
-        reportError('總覽頁資料載入失敗', err, { event: 'storage_read_failed' })
+        reportError('總覽頁資料載入失敗', err, { event: 'storage_read_failed', store: 'read' })
+        setLoadError(describeError(err, { store: 'read' }))
       } finally {
         setLoaded(true)
       }
@@ -118,7 +122,7 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
               真正的區塊標籤)。 */}
           <h1 className="text-2xl font-semibold tracking-tight">總覽</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-400">
-            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : '還沒有講稿。'}
+            {latest ? '最近編輯 ' + formatDateTime(latest.updatedAt) : loadError ? '講稿庫暫時讀不出來。' : '還沒有講稿。'}
           </p>
         </div>
         {/* 浮層真的顯示著 = 這一刻有一個 on-air 的狀態,所以它用全系統唯一的彩色
@@ -138,7 +142,12 @@ export default function Dashboard({ onNavigate }: Props): JSX.Element {
             </span>
             提詞浮層
           </div>
-          {!loaded ? null : latest ? (
+          {!loaded ? null : loadError && !latest ? (
+            <div role="alert" data-load-error="dashboard" className="mt-4 max-w-lg space-y-2">
+              <p className="text-sm font-medium text-ink-100">講稿庫暫時讀不出來</p>
+              <p className="text-sm leading-relaxed text-ink-400">{loadError}</p>
+            </div>
+          ) : latest ? (
             <div className="mt-5 flex items-center justify-between gap-6">
               <div className="min-w-0">
                 <div className="truncate text-lg font-medium tracking-tight" title={latest.title}>

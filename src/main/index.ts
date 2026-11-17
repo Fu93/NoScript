@@ -1,4 +1,4 @@
-import { app, globalShortcut, powerMonitor, screen } from 'electron'
+import { app, globalShortcut, Menu, powerMonitor, screen } from 'electron'
 import { mkdirSync } from 'fs'
 import { join } from 'path'
 import { USER_DATA_DIR_NAME } from '@shared/brand'
@@ -14,14 +14,15 @@ import {
 } from './windows'
 import { installPermissionHandlers } from './permissions'
 import { registerHotkeys, registerIpc } from './ipc'
-import { consumeSettingsLoadFallback, flushSettingsSave, saveSettings } from './settings'
+import { consumeSettingsLoadFallback, flushSettingsSave, offerStartupNotice, saveSettings } from './settings'
 import { initLogging, logMain } from './logging'
 import { recordEvent } from './events'
 import { DEBUG } from './debug'
+import { appMenuPlan, macMinimalMenuTemplate } from './appMenu'
 import { initUpdater } from './updater'
 import { createQuitGuard } from './quitGuard'
 import { createTray, destroyTray } from './tray'
-import { migrateLegacyKeys } from './secureKeys'
+import { KEYS_CORRUPT_NOTICE, checkUserKeysFile, migrateLegacyKeys } from './secureKeys'
 import { registerAppAssetProtocol, registerAppAssetScheme } from './appProtocol'
 import { resolveE2EIsolation } from './e2eIsolation'
 import { shouldPinUserData } from './userDataPin'
@@ -107,6 +108,12 @@ if (!gotLock) {
     // safeStorage 必須等 Electron ready 後才可依賴；在此遷移舊 settings.json 明文金鑰。
     // saveSettings 走靜態 import:settings.ts 已被 state/ipc/windows 靜態引入,
     // 動態 import 只是讓 vite 每次啟動都警告「dynamic import will not move module」。
+    // keys.enc 解不開：留存原檔並給使用者一句話（以前是靜默當成沒有金鑰）
+    const keysCheck = checkUserKeysFile()
+    if (keysCheck.status === 'corrupt') {
+      logMain('WARN', `keys.enc 解不開（${keysCheck.reason}）${keysCheck.backupPath ? `，原檔留存為 ${keysCheck.backupPath}` : '，且無法改名留存'}`)
+      offerStartupNotice({ level: 'error', message: KEYS_CORRUPT_NOTICE(keysCheck.backupPath) })
+    }
     if (migrateLegacyKeys(state.settings)) {
       saveSettings(state.settings)
     }
@@ -123,6 +130,11 @@ if (!gotLock) {
     // 權限請求的預設答案是「准」—— 而第一個視窗一建立就可能馬上有請求進來。
     // 規則與來源檢查其中一份在 permissions.ts(決策是純函式,有單測)。
     installPermissionHandlers(isAppOwnedUrl)
+    // 應用程式選單：正式版不留 Electron 預設選單（Ctrl+R 重載、Ctrl+Shift+I DevTools、
+    // Alt 選單列），見 appMenu.ts。必須在建立視窗之前，才不會有視窗先帶著預設選單出現。
+    const menuPlan = appMenuPlan({ debug: DEBUG, platform: process.platform })
+    if (menuPlan === 'none') Menu.setApplicationMenu(null)
+    else if (menuPlan === 'mac-minimal') Menu.setApplicationMenu(Menu.buildFromTemplate(macMinimalMenuTemplate(app.name)))
     createMainWindow()
     createOverlayWindow()
     /**

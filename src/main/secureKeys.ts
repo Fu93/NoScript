@@ -111,3 +111,63 @@ export function migrateLegacyKeys(settings: AppSettings): boolean {
   settings.stt.cloud.apiKey = ''
   return true
 }
+
+export type KeysFileCheck =
+  | { status: 'none' | 'ok' | 'unavailable' }
+  | { status: 'corrupt'; reason: string; backupPath: string | null }
+
+export interface KeysFileDeps {
+  filePath: string
+  encryptionAvailable: () => boolean
+  decrypt: (buf: Buffer) => string
+  exists: (p: string) => boolean
+  read: (p: string) => Buffer
+  rename: (from: string, to: string) => void
+  now: () => number
+}
+
+/**
+ * 啟動時檢查 keys.enc（第十二輪 P3-6）。
+ *
+ * 舊行為：解不開（檔案壞了、從別台電腦／別的 Windows 使用者複製來的）就當作「沒有金鑰」，
+ * 設定頁只看到「金鑰是空的」，完全不知道為什麼；而且使用者重新輸入後新檔會把舊檔蓋掉。
+ * 現在：解不開時把原檔改名成 keys.corrupt-<時間>.enc 留存，並回報給呼叫端顯示啟動提示。
+ * （改名而不是複製：下次啟動就不會再提示一次。）
+ * safeStorage 不可用（Linux 無 keyring 等）不算壞檔，不動它。
+ */
+export function checkKeysFile(deps: KeysFileDeps): KeysFileCheck {
+  if (!deps.exists(deps.filePath)) return { status: 'none' }
+  if (!deps.encryptionAvailable()) return { status: 'unavailable' }
+  let reason = ''
+  try {
+    const parsed: unknown = JSON.parse(deps.decrypt(deps.read(deps.filePath)))
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return { status: 'ok' }
+    reason = '內容不是物件'
+  } catch (err) {
+    reason = err instanceof Error ? err.message : String(err)
+  }
+  const dir = dirname(deps.filePath)
+  const backupPath = join(dir, `keys.corrupt-${deps.now()}.enc`)
+  try {
+    deps.rename(deps.filePath, backupPath)
+    return { status: 'corrupt', reason, backupPath }
+  } catch {
+    return { status: 'corrupt', reason, backupPath: null }
+  }
+}
+
+export const KEYS_CORRUPT_NOTICE = (backupPath: string | null): string =>
+  `已儲存的語音辨識 API Key 讀不出來（檔案壞了，或是從別台電腦／別的使用者帳號複製過來的），需要到「設定 → 語音辨識」重新輸入。${backupPath ? `原檔已留存為 ${backupPath}。` : ''}`
+
+/** 啟動流程用：檢查真實的 keys.enc。 */
+export function checkUserKeysFile(): KeysFileCheck {
+  return checkKeysFile({
+    filePath: KEYS_FILE(),
+    encryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    decrypt: (b) => safeStorage.decryptString(b),
+    exists: existsSync,
+    read: (p) => readFileSync(p),
+    rename: renameSync,
+    now: Date.now
+  })
+}

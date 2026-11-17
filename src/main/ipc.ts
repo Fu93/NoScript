@@ -6,11 +6,14 @@ import {
   type AppSettings,
   type DebugOverlayAction,
 } from '@shared/types'
-import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
+import { overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
+import { clampOverlayExpandedSize, clampOverlayLiveSize } from '@shared/overlayBounds'
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
 import { consumeStartupNotice, mergeSettingsPatch, sanitizeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
+import { stripDisplayHazards } from '@shared/displayText'
+import { cloudSttHttpFailure, cloudSttThrownFailure } from './cloudSttErrors'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
@@ -20,7 +23,7 @@ import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
 import { planShareShots } from '@shared/shareSimulation'
 import { getDisplaySize } from './displayInfo'
-import { clampMaxBytes, isSafeExternalUrl, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
+import { clampMaxBytes, isSafeExternalUrl, maskSecureKeys, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
 
 /** 匯入備份的大小硬上限(renderer 傳來的 maxBytes 不得超過) */
 const MAX_IMPORT_BYTES_HARD = 200 * 1024 * 1024
@@ -301,8 +304,8 @@ export function registerIpc(): void {
     if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
       const raw = payload as Record<string, unknown>
       state.lastOverlayPayload = {
-        ...(typeof raw.title === 'string' ? { title: raw.title.slice(0, 200) } : {}),
-        ...(typeof raw.content === 'string' ? { content: raw.content.slice(0, 4_000_000) } : {}),
+        ...(typeof raw.title === 'string' ? { title: stripDisplayHazards(raw.title.slice(0, 200)) } : {}),
+        ...(typeof raw.content === 'string' ? { content: stripDisplayHazards(raw.content.slice(0, 4_000_000)) } : {}),
         ...(Number.isFinite(raw.scriptId) ? { scriptId: raw.scriptId as number } : {}),
         ...(typeof raw.lang === 'string' ? { lang: raw.lang.slice(0, 10) } : {}),
         ...(raw.sync === true ? { sync: true } : {})
@@ -343,8 +346,8 @@ export function registerIpc(): void {
     const clamped: OverlayShowPayload = {}
     // typeof 而非 truthy:使用者把稿清空後存檔,content 是 '' —— 也必須同步過去,
     // 否則浮層會繼續顯示清空前的舊稿。
-    if (typeof payload.title === 'string') clamped.title = payload.title.slice(0, 200)
-    if (typeof payload.content === 'string') clamped.content = payload.content.slice(0, 4_000_000)
+    if (typeof payload.title === 'string') clamped.title = stripDisplayHazards(payload.title.slice(0, 200))
+    if (typeof payload.content === 'string') clamped.content = stripDisplayHazards(payload.content.slice(0, 4_000_000))
     if (Number.isFinite(payload.scriptId)) clamped.scriptId = payload.scriptId
     const { sync: _ignored, ...rest } = clamped
     state.lastOverlayPayload = rest
@@ -409,11 +412,14 @@ export function registerIpc(): void {
     // 壞幀防護:Math.round(NaN)=NaN、Math.max(280,NaN) 仍是 NaN,會以 NaN 寫進 settings,
     // JSON 序列化成 null → 下次啟動 validateSettingsPatch 拒整份檔 → 全部設定回退預設。
     // morph 動畫的退化幀真的會送出 NaN(實測過),所以這裡必須在賦值之前擋掉。
-    if (!Number.isFinite(w) || !Number.isFinite(h)) return
+    // 第十二輪 P2-1:只擋 NaN 不夠 —— 1e9 會讓原生 setSize 直接把整個 App 帶走,
+    // 而且會被存進 settings.json 讓之後每次啟動都開不起來。上下限見 shared/overlayBounds.ts。
+    const size = clampOverlayExpandedSize(w, h)
+    if (!size) return
     const shape = overlayShapeOf(state.settings.overlay)
     if (shape === 'expanded') {
-      state.settings.overlay.width = Math.max(EXPANDED_MIN.w, Math.round(w))
-      state.settings.overlay.height = Math.max(EXPANDED_MIN.h, Math.round(h))
+      state.settings.overlay.width = size.w
+      state.settings.overlay.height = size.h
       saveSettings(state.settings)
     }
     applyOverlayWindowSettings()
@@ -427,7 +433,8 @@ export function registerIpc(): void {
    *  (兩者都是實測結論,見 windows.ts 的 createOverlayWindow)。 */
   ipcMain.handle(IPC.OverlaySetSizeLive, (_e, w: number, h: number) => {
     // 同 OverlaySetSize 的壞幀防護:每幀 setSize(NaN) 會讓 morph 動畫以原生例外收場。
-    if (!Number.isFinite(w) || !Number.isFinite(h)) return
+    const size = clampOverlayLiveSize(w, h)
+    if (!size) return
     if (state.overlayWindow && !state.overlayWindow.isDestroyed()) {
       // 形態下限必須跟著動畫走,理由見 applyOverlayMinSize 的註解。
       // 這裡不能整包走 applyOverlayWindowSettings:那會每帧做 setContentProtection 與
@@ -435,7 +442,7 @@ export function registerIpc(): void {
       applyOverlayMinSize()
       // 刻意不寫 settings.overlay.width/height:那兩個欄位是「使用者選的展開尺寸」，
       // 這條路徑每帧呼叫(morph 動畫)，寫進去等於用動畫中的尺寸不斷污染它。
-      state.overlayWindow.setSize(Math.round(w), Math.round(h))
+      state.overlayWindow.setSize(size.w, size.h)
     }
   })
 
@@ -489,12 +496,12 @@ export function registerIpc(): void {
       })
       if (!res.ok) {
         const detail = await res.text().catch(() => '')
-        throw new Error(`語音 API 回應 ${res.status}: ${detail.slice(0, 200)}`)
+        return cloudSttHttpFailure(res.status, detail)
       }
       const data = (await res.json()) as { text?: string }
       return { ok: true, text: (data.text ?? '').trim() }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return cloudSttThrownFailure(err)
     }
   })
 
@@ -902,7 +909,12 @@ export function registerIpc(): void {
   })
 
   // ---- 安全儲存裡的金鑰(keys.enc;雲端語音辨識用)----
-  ipcMain.handle(IPC.KeysGet, () => getUserKeys())
+  // 明文只給主視窗（設定頁要顯示／編輯它）；浮層等其他視窗只拿到「有沒有」。
+  // cloudTranscribe 的金鑰本來就由 main 端 getUserKeys() 補，浮層不需要明文。
+  ipcMain.handle(IPC.KeysGet, (e) => {
+    const keys = getUserKeys()
+    return e.sender === state.mainWindow?.webContents ? keys : maskSecureKeys(keys)
+  })
 
   ipcMain.handle(IPC.KeysSet, (_e, keys: unknown) => {
     // 只收已知欄位、限制長度(見 ipcGuards.sanitizeSecureKeys)
