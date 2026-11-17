@@ -71,6 +71,8 @@ export const BLOCKING_SPECS = [
   // 第十一輪:刪除講稿改成「立刻刪 + 十秒內可復原」。單元測試蓋得到 toast 倒數,
   // 蓋不到按下「復原」真的把同一個 id(含未存修改)放回 IndexedDB 並重新打開。
   'scripts-delete-undo.spec.ts',
+  // 第十三輪:正式版沒有 Electron 預設選單／Ctrl+R／Ctrl+Shift+I／Alt 選單列（兩個視窗）
+  'app-menu-hardening.spec.ts',
   // 第十一輪:說明文字不留孤字行(校準頁原有兩處「…跳\n過」「…兩回\n事」)。量真實排版,
   // 因為 text-wrap: pretty 對 CJK 沒有作用,只能靠量測守住。
   'layout-orphans.spec.ts',

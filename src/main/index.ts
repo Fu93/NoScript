@@ -1,4 +1,4 @@
-import { app, globalShortcut, powerMonitor, screen } from 'electron'
+import { app, globalShortcut, Menu, powerMonitor, screen } from 'electron'
 import { mkdirSync } from 'fs'
 import { join } from 'path'
 import { USER_DATA_DIR_NAME } from '@shared/brand'
@@ -18,6 +18,7 @@ import { consumeSettingsLoadFallback, flushSettingsSave, saveSettings } from './
 import { initLogging, logMain } from './logging'
 import { recordEvent } from './events'
 import { DEBUG } from './debug'
+import { appMenuPlan, macMinimalMenuTemplate } from './appMenu'
 import { initUpdater } from './updater'
 import { createQuitGuard } from './quitGuard'
 import { createTray, destroyTray } from './tray'
@@ -123,6 +124,11 @@ if (!gotLock) {
     // 權限請求的預設答案是「准」—— 而第一個視窗一建立就可能馬上有請求進來。
     // 規則與來源檢查其中一份在 permissions.ts(決策是純函式,有單測)。
     installPermissionHandlers(isAppOwnedUrl)
+    // 應用程式選單：正式版不留 Electron 預設選單（Ctrl+R 重載、Ctrl+Shift+I DevTools、
+    // Alt 選單列），見 appMenu.ts。必須在建立視窗之前，才不會有視窗先帶著預設選單出現。
+    const menuPlan = appMenuPlan({ debug: DEBUG, platform: process.platform })
+    if (menuPlan === 'none') Menu.setApplicationMenu(null)
+    else if (menuPlan === 'mac-minimal') Menu.setApplicationMenu(Menu.buildFromTemplate(macMinimalMenuTemplate(app.name)))
     createMainWindow()
     createOverlayWindow()
     /**

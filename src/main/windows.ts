@@ -8,6 +8,8 @@ import { saveSettingsThrottled } from './settings'
 import { pickTestDisplay, placeOnDisplay } from './testDisplay'
 import { logMain } from './logging'
 import { trayIconPath } from './tray'
+import { DEBUG } from './debug'
+import { isBlockedBrowserShortcut } from './appMenu'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
 import { finalizeInterruptedVideoRecording } from './videoRecording'
@@ -58,6 +60,14 @@ export function isAppOwnedUrl(url: string): boolean {
 /** 視窗安全:禁新視窗;僅允許 dev server 或本 app 的 index.html 內部導航 */
 export function hardenWebContents(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // 正式版：Ctrl+R／F5／Ctrl+Shift+I／F12／縮放鍵不准動到視窗（見 appMenu.ts）。
+  // 選單本身已移除；這是第二層，DEBUG 時不擋（開發者要 Reload 與 DevTools）。
+  if (!DEBUG) {
+    win.webContents.on('before-input-event', (e, input) => {
+      if (isBlockedBrowserShortcut(input)) e.preventDefault()
+    })
+    if (process.platform !== 'darwin') win.removeMenu()
+  }
   win.webContents.on('will-navigate', (e, url) => {
     if (!isAppOwnedUrl(url)) e.preventDefault()
   })
