@@ -28,6 +28,7 @@
  *    資料回來了,實際上什麼都沒發生,還要等下一次用到才發現。
  */
 import { db } from './db'
+import { dismissUndoToasts } from './toast'
 import type { AppSettings, Script } from '@shared/types'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
@@ -243,7 +244,10 @@ export async function restoreBackup(
     const incoming = omitSecrets(b.settings) as Record<string, unknown>
     migrateLegacyHotkeys(incoming)
     await applySettings(incoming)
-    return await importBackup(b)
+    const result = await importBackup(b)
+    // 庫已被取代:舊的「復原刪除」提示不能再用(會讓同一份稿重複)
+    dismissUndoToasts()
+    return result
   } catch (err) {
     try {
       await applySettings(previous as unknown as Record<string, unknown>)

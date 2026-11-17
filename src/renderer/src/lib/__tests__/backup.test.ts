@@ -15,6 +15,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 
 import { db } from '../db'
+import { toast, useToasts } from '../toast'
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -389,5 +390,33 @@ describe('restoreConfirmCopy(還原確認框)', () => {
   it('fileBaseName 認 Windows 與 POSIX 路徑', () => {
     expect(fileBaseName('D:\\備份\\b.json')).toBe('b.json')
     expect(fileBaseName('/home/a/b.json')).toBe('b.json')
+  })
+})
+
+describe('還原備份與「復原刪除」提示(第十二輪 P3-1)', () => {
+  it('還原成功後，還活著的「復原」提示被收掉（否則按下去會讓同一份稿重複）；其他提示不動', async () => {
+    useToasts.setState({ items: [] })
+    toast.success('已刪除「舊稿」。', { label: '復原', kind: 'undo', onClick: () => undefined })
+    toast.info('別的提示')
+    expect(useToasts.getState().items.some((t) => t.action?.kind === 'undo')).toBe(true)
+
+    const backup = parseBackup(serializeBackup(await buildBackup({ appVersion: '0.3.0', settings: structuredClone(DEFAULT_SETTINGS) })))
+    await restoreBackup(backup, async () => structuredClone(DEFAULT_SETTINGS), async () => undefined)
+
+    const items = useToasts.getState().items
+    expect(items.some((t) => t.action?.kind === 'undo')).toBe(false)
+    expect(items.map((t) => t.message)).toContain('別的提示')
+  })
+  it('還原失敗時不動復原提示（資料沒被取代，復原仍然有效）', async () => {
+    useToasts.setState({ items: [] })
+    toast.success('已刪除「舊稿」。', { label: '復原', kind: 'undo', onClick: () => undefined })
+    const backup = parseBackup(serializeBackup(await buildBackup({ appVersion: '0.3.0', settings: structuredClone(DEFAULT_SETTINGS) })))
+    const failure = vi.spyOn(db, 'transaction').mockRejectedValueOnce(new Error('資料庫無法寫入'))
+    try {
+      await expect(restoreBackup(backup, async () => structuredClone(DEFAULT_SETTINGS), async () => undefined)).rejects.toThrow()
+    } finally {
+      failure.mockRestore()
+    }
+    expect(useToasts.getState().items.some((t) => t.action?.kind === 'undo')).toBe(true)
   })
 })
