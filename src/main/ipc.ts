@@ -139,7 +139,7 @@ export function syncOverlayHotkeys(visible: boolean): void {
     }
     if (!ok && !state.hotkeyConflicts.includes(accel)) {
       state.hotkeyConflicts = [...state.hotkeyConflicts, accel]
-      console.warn(`熱鍵 ${accel} 在浮層顯示時註冊失敗 —— 剛被其他程式佔用。`)
+      console.warn(`熱鍵 ${accel} 在浮層顯示時註冊失敗——剛被其他程式佔用。`)
     }
   }
 }
@@ -187,7 +187,7 @@ export function registerHotkeys(): void {
     if (!ok) {
       taken.push(accel)
       console.warn(
-        `熱鍵 ${accel} 註冊失敗 —— 已被其他程式佔用或無效。` +
+        `熱鍵 ${accel} 註冊失敗——已被其他程式佔用或無效。` +
           `App 仍可操作，但這個快捷鍵不會有反應。`
       )
       return

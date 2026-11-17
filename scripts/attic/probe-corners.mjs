@@ -124,7 +124,7 @@ await sleep(1800)
 
 const dpr = await overlay.evaluate(() => window.devicePixelRatio)
 const SURFACES = [
-  ['pill', '收合成藥丸', 24], // r = PILL_BASE.h/2
+  ['pill', '收合成精簡列', 24], // r = PILL_BASE.h/2
   ['expanded', '展開完整面板', 20], // .overlay-radius
   ['lens', '貼鏡模式:貼近攝影機', 20]
 ]

@@ -7,7 +7,7 @@
 
 | 腳本 | 原用途 |
 |---|---|
-| audit-slider.mjs | 藥丸大小滑桿的幾何稽核(後由 audit-deep 規則取代) |
+| audit-slider.mjs | 精簡列大小滑桿的幾何稽核(後由 audit-deep 規則取代) |
 | analyze-slider-pixels.mjs | 從截圖量滑桿像素位置 |
 | analyze-specular.mjs | 玻璃 specular 高光分析 |
 | probe-corners.mjs | 圓角/邊緣探測(**頁面層**;視窗層要另外看 probe-window-layer) |

@@ -80,15 +80,15 @@ function audioMessage(cause: CaptureInterruptionCause): string {
 function videoMessage(cause: CaptureInterruptionCause): string {
   switch (cause) {
     case 'device-mute':
-      return '畫面來源被系統靜音或中斷了。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '畫面來源被系統靜音或中斷了。這一段錄影可能不完整——請按「停止」再重新開始錄影。'
     case 'source-ended':
-      return '畫面分享已經結束（你按了「停止分享」，或分享的視窗被關掉）。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '畫面分享已經結束（你按了「停止分享」，或分享的視窗被關掉）。這一段錄影可能不完整——請按「停止」再重新開始錄影。'
     case 'system-resume':
-      return '系統剛從睡眠回來，畫面來源已經中斷。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '系統剛從睡眠回來，畫面來源已經中斷。這一段錄影可能不完整——請按「停止」再重新開始錄影。'
     case 'device-removed':
       // 接線目前**不會**對視訊發出這個成因,但這一分支仍然要寫:型別上它是可能的,
       // 而一個空分支就是一句會變成 `undefined` 的訊息。
-      return '攝影機已經從這台電腦上移除。這一段錄影可能不完整 —— 請按「停止」再重新開始錄影。'
+      return '攝影機已經從這台電腦上移除。這一段錄影可能不完整——請按「停止」再重新開始錄影。'
   }
 }
 

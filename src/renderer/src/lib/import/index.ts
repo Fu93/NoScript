@@ -67,7 +67,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
       text = r.text
       warnings.push(
         r.slidesWithNotes > 0
-          ? `共 ${r.slides} 張投影片，其中 ${r.slidesWithNotes} 張有備忘稿 —— 有備忘稿的投影片使用備忘稿，其餘使用投影片文字。`
+          ? `共 ${r.slides} 張投影片，其中 ${r.slidesWithNotes} 張有備忘稿——有備忘稿的投影片使用備忘稿，其餘使用投影片文字。`
           : `共 ${r.slides} 張投影片，都沒有備忘稿，使用投影片上的文字。`
       )
     } else {
@@ -106,7 +106,7 @@ export function describeImportFailure(name: string, err: unknown): string {
   const head = `無法匯入「${name}」：`
   if (err instanceof ImportError) return head + err.message
   const raw = err instanceof Error ? err.message : String(err)
-  return `${head}檔案可能已損壞、正被其他程式開啟，或格式不完整 —— 關掉其他程式，或另存成 .txt／.docx 再試一次。${raw ? `（${raw}）` : ''}`
+  return `${head}檔案可能已損壞、正被其他程式開啟，或格式不完整——關掉其他程式，或另存成 .txt／.docx 再試一次。${raw ? `（${raw}）` : ''}`
 }
 
 export { ImportError } from './limits'

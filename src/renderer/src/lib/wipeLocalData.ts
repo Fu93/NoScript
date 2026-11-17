@@ -239,7 +239,7 @@ export function localWipeContextMessage(
     parts.push(`已經刪掉的是：${outcome.removed.map((id) => localDataLabel(id)).join('、')}。`)
   }
   if (outcome.dbReopenError) {
-    parts.push('資料庫的連線沒有接回來，現在存不了任何新內容 —— 請立刻重新啟動 App。')
+    parts.push('資料庫的連線沒有接回來，現在存不了任何新內容——請立刻重新啟動 App。')
   }
   return parts.join(' ')
 }

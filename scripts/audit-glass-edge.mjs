@@ -203,7 +203,7 @@ await main.evaluate(() =>
 await sleep(1800)
 
 const SURFACES = [
-  ['pill', '收合成藥丸'],
+  ['pill', '收合成精簡列'],
   ['expanded', '展開'],
   ['lens', '貼鏡模式']
 ]

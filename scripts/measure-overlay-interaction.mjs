@@ -101,7 +101,7 @@ const CASES = [
   { re: /^回到開頭/, via: 'menu' }, { re: /^字體縮小/, via: 'menu' }, { re: /^字體放大/, via: 'menu' }, { re: /^鏡像/, via: 'menu' },
   { re: /^浮層置頂置中/, via: 'menu' }, { re: /^開啟主視窗/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' }, { re: /^螢幕擷取隱形/, via: 'menu' },
   { re: /^貼鏡模式/, via: 'menu' }, { re: /^滑鼠穿透/, via: 'menu' },
-  { re: /^收合成藥丸/, then: [/^暫停|^播放/, /^展開完整面板/] }, { re: /^關閉/ }
+  { re: /^收合成精簡列/, then: [/^暫停|^播放/, /^展開完整面板/] }, { re: /^關閉/ }
 ]
 const pdCount = () => overlay.evaluate(() => window.__lag.clicks.length)
 for (const c of CASES) {

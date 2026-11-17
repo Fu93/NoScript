@@ -1062,7 +1062,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     reportEvent('calibration_succeeded', { message: '校準完成，已套用個人化設定', fields: { step: 'apply' } })
     // 完成後回**總覽**(原先是設定頁頁首 —— 旅程終點是死路,剛配好的字級與
     // 「下一步去試」之間沒有任何線),並用帶數值的 toast 把價值時刻說出來。
-    toast.success(`已套用個人化設定：字級 ${baseFontSize}px、語速 ${appliedPace} 字/分 —— 到「提詞講稿」開始試跑一次提詞。`)
+    toast.success(`已套用個人化設定：字級 ${baseFontSize}px、語速 ${appliedPace} 字/分——到「提詞講稿」開始試跑一次提詞。`)
     onDone()
   }
 
@@ -1130,7 +1130,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
     <div className="mx-auto max-w-2xl px-8 py-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">個人化校準</h1>
       <p className="mb-6 text-xs text-ink-400">
-        幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度；每一步都可以跳過或改手動。
+        幾個小測驗量出你的瞳距、觀看距離、語速與螢幕尺寸，自動產出最適合你的提詞字級與滾動速度。每一步都可以跳過，或改成手動填寫。
       </p>
 
       <StepBar labels={steps} current={stepIndex} />
@@ -1204,7 +1204,6 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             )}
             <div className="mt-1 text-ink-400">
               目前採用：{ipdMm} mm（{ipdSource === 'measured' ? `相機估計 ±${ipdErrorMm ?? '?'}mm` : ipdSource === 'manual' ? '手動輸入，已覆蓋量測' : '預設值，尚未量測'}）。
-              下方的「距離」是臉到相機的距離（cm），與瞳距是兩回事。
               {ipdSource !== 'default' && (
                 <button
                   type="button"
@@ -1223,6 +1222,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 </button>
               )}
             </div>
+            <div className="mt-1 text-pretty text-ink-400">下方的「距離」是臉到相機的距離（cm），不是瞳距。</div>
           </div>
 
           <div className="studio rounded-[14px] border border-studio-rule bg-studio-900 p-3">
@@ -1289,7 +1289,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
             // 為什麼要說出「距離會偏高」而不是只說「請正面對鏡頭」:使用者的下一步
             // 取決於他知道還是不知道後果(歪臉 → 距離偏高 → 字級偏大)。
             <div className="text-xs text-warn-600">
-              偵測到頭部轉向。請正面對鏡頭 —— 斜著臉量到的瞳距會偏短，反推出來的距離會偏高。
+              偵測到頭部轉向。請正面對鏡頭——斜著臉量到的瞳距會偏短，反推出來的距離會偏高。
             </div>
           )}
           {pendingScaleRef && (
@@ -1361,7 +1361,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 className="input w-28"
               />
               {/* 範圍寫出來:超出範圍的值會被夾限,而「被默默改成別的數字」
-                  比照著做更讓人困惑 —— 先講清楚可接受的區間。 */}
+                  比照著做更讓人困惑——先講清楚可接受的區間。 */}
               <span className="text-xs text-ink-400">
                 cm（{MIN_VIEWING_DISTANCE_CM}–{MAX_VIEWING_DISTANCE_CM}）
               </span>
@@ -1502,7 +1502,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               {/*
                 可靠度，與 pooled 值並排顯示。
 
-                pooled 值是時間加權**平均**，而平均不告訴你它有多準 —— 兩段
+                pooled 值是時間加權**平均**，而平均不告訴你它有多準——兩段
                 260/280 與兩段 120/430 的平均都是 274，但第二種不是任何一次
                 真實朗讀的描述。所以單段時說「無從判斷」而不說穩定（一段沒有
                 散布可言，寫 0 會被讀成「很穩定」），段數夠但散布大時明說它大到
@@ -1520,7 +1520,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
                 )}
               >
                 {rateSpread.segments < 2
-                  ? '目前只有一段取樣 —— 平均值是對的，但它的散布還無從判斷；再測一段就能看出來。'
+                  ? '目前只有一段取樣——平均值是對的，但它的散布還無從判斷；再測一段就能看出來。'
                   : rateSpread.segmentsShort > 0
                     ? `已 ${rateSpread.segments} 段，再測 ${rateSpread.segmentsShort} 段會更穩（${MIN_STABLE_RATE_SEGMENTS} 段以上才看得出散布是否穩定）。`
                     : rateSpread.stable
@@ -1591,7 +1591,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
           />
 
           {/* 縮小版提詞預覽。它是攝影棚的畫面(黑底 + studio 細線),
-              不是紙面面板 —— 這一段是這個 App 裡唯一會出現在別人螢幕上的東西。 */}
+              不是紙面面板——這一段是這個 App 裡唯一會出現在別人螢幕上的東西。 */}
           <div className="studio overflow-hidden rounded-[14px] border border-studio-rule bg-studio-900">
             {/* 四個讀數各自一格、用間隔分開 —— 而不是用全形空格或中點串成
                 一句「A·B·C」的 meta 字串。間隔由版面負責,分隔符就不必存在

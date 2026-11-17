@@ -40,7 +40,7 @@ await sleep(1500)
 
 // 切到藥丸
 await overlay.evaluate(() => {
-  const b = Array.from(document.querySelectorAll('button')).find((x) => (x.getAttribute('title') || '').includes('收合成藥丸'))
+  const b = Array.from(document.querySelectorAll('button')).find((x) => (x.getAttribute('title') || '').includes('收合成精簡列'))
   b?.click()
 }).catch(() => {})
 await sleep(1500)

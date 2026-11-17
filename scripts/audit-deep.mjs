@@ -396,7 +396,7 @@ async function main() {
     const sizesSeen = new Set()
 
     for (const [id, toolTitle] of [
-      ['pill', '收合成藥丸'],
+      ['pill', '收合成精簡列'],
       ['expanded', '展開'],
       ['lens', '貼鏡模式']
     ]) {
@@ -889,7 +889,7 @@ async function main() {
          * 的實證(這也是為什麼不能用 setSizeLive 來模擬拖窄:量到的會一直是設計寬,
          * 看起來像稽核通過,實際上什麼都沒發生)。
          *
-         * 為什麼要在意:如果哪天有人為了「讓使用者自由調整藥丸大小」而打開 resizable,
+         * 為什麼要在意:如果哪天有人為了「讓使用者自由調整精簡列大小」而打開 resizable,
          * 這個狀態會立刻失敗 —— 那時 0.8× 的 256px 會立刻變成一個真的會裁掉展開鈕的
          * 視窗,而沒有任何其他狀態看得出來。
          */
@@ -986,7 +986,7 @@ async function main() {
      * morph 途中材質不能被隱藏(回歸測試:120ms 黑洞)。
      *
      * 舊版把 content-morph-in 掛在藥丸 root 上(delay 120ms + fill both),
-     * 於是「收合成藥丸」的前 120ms 整顆膠囊是空白的:視窗已經縮小、內容還沒出現。
+     * 於是「收合成精簡列」的前 120ms 整顆膠囊是空白的:視窗已經縮小、內容還沒出現。
      * 這裡在點擊後立刻連續取樣「當下形態 root 的 computed opacity」,
      * 任何一個取樣點 < 0.99 就代表材質被藏起來了。
      * 注意:這一刻**不能**跑 domAudit —— 動畫正在跑,animation-unsettled 會誤報。
@@ -998,7 +998,7 @@ async function main() {
         () =>
           new Promise((resolve) => {
             const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-              (b.getAttribute('title') || '').includes('收合成藥丸')
+              (b.getAttribute('title') || '').includes('收合成精簡列')
             )
             if (!btn) return resolve(null)
             btn.click()
@@ -1026,7 +1026,7 @@ async function main() {
       await sleep(900)
       const after = await readSize()
       if (!samples) {
-        report.unreached(state, '浮層找不到「收合成藥丸」控制項')
+        report.unreached(state, '浮層找不到「收合成精簡列」控制項')
       } else {
         report.note(
           'overlay.pill.morphSamples',

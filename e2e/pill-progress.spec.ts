@@ -2,7 +2,7 @@
  * pill-progress.spec.ts — 藥丸進度細線的語意回歸(使用者視角試用抓到的 bug)。
  *
  * 症狀(修正前):
- *   收合成藥丸後在主視窗換一份講稿 → 藥丸的狀態點 600ms 就從「播放中」跳成
+ *   收合成精簡列後在主視窗換一份講稿 → 藥丸的狀態點 600ms 就從「播放中」跳成
  *   「已播畢」,進度細線閃一下就不見;接著把藥丸展開,講稿仍停在頂端、
  *   狀態仍是 completed、計時器是 0:00 / -0:00 —— 提詞機看起來完全壞掉。
  *
@@ -78,8 +78,8 @@ test('藥丸換稿不會被誤標成播畢，展開後重新量測並繼續播',
     await expect(overlay.locator('[title="展開完整面板"]')).toHaveCount(0)
     await expect(overlay.locator('[title^="暫停"]').first()).toBeVisible({ timeout: 5_000 })
 
-    // 2) 播放中收合成藥丸:量測值留在同一顆引擎上 → 線可見、填充有進度、仍在播
-    await overlay.locator('[title*="收合成藥丸"]').click()
+    // 2) 播放中收合成精簡列:量測值留在同一顆引擎上 → 線可見、填充有進度、仍在播
+    await overlay.locator('[title*="收合成精簡列"]').click()
     // 原本死等 1_500ms 後同步讀視窗尺寸 → 改輪詢等藥丸收合尺寸 320x48(5s)
     await expect.poll(() => winSize(overlay), { timeout: 5_000 }).toBe('320x48')
     const collapsed = await pillProbe(overlay)

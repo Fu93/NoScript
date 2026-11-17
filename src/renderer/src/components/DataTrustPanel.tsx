@@ -90,7 +90,7 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
   return (
     <div data-trust="panel" data-trust-external={external ? '1' : '0'}>
       {/* 這句話是動態的:「全部都在本機」在使用者改設定之後會變成
-          「部分會離開」,而它必須變 —— 否則這裡就在對他說謊。 */}
+          「部分會離開」,而它必須變——否則這裡就在對他說謊。 */}
       <div
         className={cn(
           'mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed',
@@ -135,8 +135,7 @@ export function DataTrustPanel({ variant = 'full' }: DataTrustPanelProps): JSX.E
       </ul>
 
       <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
-        這一張表是根據你<strong className="font-semibold text-ink-300">目前的設定</strong>算出來的。改設定之後它會跟著變 —— 例如把語音辨識從本地改成雲端，
-        就會多出一列寫著音訊會送到哪裡。
+        這一張表是根據你<strong className="font-semibold text-ink-300">目前的設定</strong>算出來的。改設定之後它會跟著變：例如把語音辨識改成雲端，就會多出一列寫著音訊會送到哪裡。
       </p>
     </div>
   )

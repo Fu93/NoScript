@@ -104,7 +104,7 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
 
   // 2 擷取隱形
   if (!i.captureProtected) {
-    out.push({ id: 'capture', title: '擷取隱形', status: 'fail', detail: '「擷取隱形」目前是關閉的 —— 錄影或分享畫面時觀眾會看到浮層。', fix: { id: 'enable-capture-protection', label: '開啟擷取隱形' } })
+    out.push({ id: 'capture', title: '擷取隱形', status: 'fail', detail: '「擷取隱形」目前是關閉的——錄影或分享畫面時觀眾會看到浮層。', fix: { id: 'enable-capture-protection', label: '開啟擷取隱形' } })
   } else if (i.platform === 'win32') {
     out.push({ id: 'capture', title: '擷取隱形', status: 'pass', detail: '已啟用（Windows 的視窗擷取排除）。', guidance: 'App 內建「分享前模擬測試」（設定 → 提詞浮層）可以直接看每一個螢幕的擷取縮圖；正式錄影前再用實際要用的軟體小窗確認一次。' })
   } else if (i.platform === 'darwin') {
@@ -210,7 +210,7 @@ export function evaluatePrecheck(i: PrecheckInputs): CheckResult[] {
   // 8 滑鼠穿透
   out.push(
     i.clickThrough
-      ? { id: 'click-through', title: '滑鼠穿透', status: 'warn', detail: '滑鼠穿透已開啟 —— 浮層上的按鈕點不到。', guidance: '用熱鍵（播放/暫停、顯示/隱藏）操作，或先關閉穿透。', fix: { id: 'disable-click-through', label: '關閉穿透' } }
+      ? { id: 'click-through', title: '滑鼠穿透', status: 'warn', detail: '滑鼠穿透已開啟——浮層上的按鈕點不到。', guidance: '用熱鍵（播放/暫停、顯示/隱藏）操作，或先關閉穿透。', fix: { id: 'disable-click-through', label: '關閉穿透' } }
       : { id: 'click-through', title: '滑鼠穿透', status: 'pass', detail: '未開啟，浮層可以直接點。' }
   )
 

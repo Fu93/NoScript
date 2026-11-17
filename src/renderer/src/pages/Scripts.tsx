@@ -332,7 +332,7 @@ export default function Scripts({
     // 使用者要的東西已經在畫面上了。連點防護擋的是「同一拍的重複請求」,
     // 這一條擋的是「過一會兒又按一次」;兩者都會在清單裡留下多餘的空稿。
     if (selectedId != null && shouldReuseEmptyDraft(draft, dirty)) {
-      toast.info('已經有一份空白講稿了 —— 直接在右邊寫下你的內容吧。')
+      toast.info('已經有一份空白講稿了——直接在右邊寫下你的內容吧。')
       return
     }
     newBusyRef.current = true
@@ -468,22 +468,29 @@ export default function Scripts({
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  /**
+   * 刪除 = 立刻刪 + 十秒內可復原(第十一輪)。
+   *
+   * 以前是「確認框 → 刪掉 → 無法復原」:按下那顆小垃圾桶旁邊就是「匯出」,誤觸要多按
+   * 一次確認才救得回來,而一般人會習慣性按「刪除」。改成與 Gmail 同一套心智:
+   * 先做、給一個看得見的後悔窗口。快照取的是**畫面上的草稿**(含尚未存檔的修改):
+   * 復原要回到「刪掉前一秒你看到的樣子」,不是回到上一次存檔。
+   */
   const remove = async (): Promise<void> => {
     if (selectedId == null) return
-    if (
-      !(await confirmDialog({
-        title: `刪除「${draft.title || '未命名講稿'}」？`,
-        body: '這份講稿的內容會一併移除，無法復原。',
-        confirmLabel: '刪除講稿',
-        variant: 'danger'
-      }))
-    )
-      return
+    const id = selectedId
+    const stored = scripts.find((s) => s.id === id)
+    const snapshot: Script = {
+      ...(stored ?? { createdAt: Date.now() }),
+      id,
+      title: normalizeScriptTitle(draft.title),
+      content: draft.content,
+      updatedAt: dirty || !stored ? Date.now() : stored.updatedAt
+    }
     // 這一步以前寫在 transaction 裡,因為當時還有「其他紀錄指向這份講稿」的參照
     // 要一起清掉。那些紀錄整條移除之後,講稿是唯一一種產出,沒有任何東西再
     // 指向它 —— 單列刪除就是完整的語意,而 transaction 只剩下一個動作,
     // 讀起來反而讓人以為還有別的事發生。
-    const id = selectedId
     try {
       await db.scripts.delete(id)
     } catch (err) {
@@ -496,8 +503,29 @@ export default function Scripts({
     setScripts(remaining)
     setSelectedId(next?.id ?? null)
     setDraft(next ? { title: next.title, content: next.content } : { title: '', content: '' })
-    toast.success('講稿已刪除')
     setDirty(false)
+    const revisionAfterDelete = editRevisionRef.current
+    const autoSelectedId = next?.id ?? null
+    const restore = async (): Promise<void> => {
+      try {
+        await db.scripts.put(snapshot)
+      } catch (err) {
+        toast.error(`無法復原講稿。${describeError(err)}`)
+        return
+      }
+      setScripts((list) => (list.some((s) => s.id === id) ? list : [snapshot, ...list]))
+      // 只有「刪完之後使用者什麼都沒動」才把復原的稿子直接打開;
+      // 他已經去編輯別份時,不能把他手上的內容換掉。
+      const untouched =
+        liveRef.current.id === autoSelectedId && editRevisionRef.current === revisionAfterDelete
+      if (untouched) {
+        setSelectedId(id)
+        setDraft({ title: snapshot.title, content: snapshot.content })
+        setDirty(false)
+      }
+      toast.info(`已復原「${snapshot.title}」。`)
+    }
+    toast.success(`已刪除「${snapshot.title}」。`, { label: '復原', kind: 'undo', onClick: restore })
   }
 
   const importFile = async (file: File): Promise<void> => {
@@ -591,7 +619,7 @@ export default function Scripts({
       }
       try {
         await window.api.overlayShow({ scriptId: id, title: DEMO_SCRIPT_TITLE, content: DEMO_SCRIPT_CONTENT })
-        toast.info('已建立範例講稿 —— 它是真的稿子，可以直接改成你自己的內容。')
+        toast.info('已建立範例講稿——它是真的稿子，可以直接改成你自己的內容。')
       } catch (err) {
         reportError('範例講稿已建立，但無法開啟提詞浮層', err, { event: 'overlay_show_failed' })
       }
@@ -1377,7 +1405,7 @@ export default function Scripts({
                 {/* 「最後使用」只在「最近使用」排序下出現,而且只在真的用過時出現。
                     理由見 scriptOrder.ts 的 formatLastUsed:對一個大多數時候是
                     預期狀態的事情說「從未使用」,只會白佔掉欄位寬度。
-                    綁在排序上是刻意的 —— 使用者切過去就是要看這個欄位。 */}
+                    綁在排序上是刻意的——使用者切過去就是要看這個欄位。 */}
                 {order === 'used' &&
                   (() => {
                     const used = formatLastUsed(s.lastUsedAt, Date.now())
@@ -1589,7 +1617,7 @@ export default function Scripts({
                 flex-wrap 讓窄視窗時整組按鈕落到第二行,shrink-0 讓按鈕維持應有大小。*/}
             <div className="flex flex-wrap items-center gap-2 border-b border-rule px-6 py-3.5">
               <input
-                className="min-w-[12rem] flex-1 bg-transparent text-lg font-semibold text-ink-100 outline-none placeholder:text-ink-400"
+                className="min-w-[12rem] flex-1 truncate bg-transparent text-lg font-semibold text-ink-100 outline-none placeholder:text-ink-400"
                 placeholder="講稿標題"
                 value={draft.title}
                 onChange={(e) => {
@@ -1605,7 +1633,7 @@ export default function Scripts({
               {/* data-prompt-estimate:這個數字有沒有真的跟著顯示模式、捲動速度與
                   校準語速動,只有真畫面量得到(單元測試只蓋得到純函式)。
                   basis 放 title:它是一句解釋,放在標題列會把版面撐爆,
-                  但它必須在**滑得到的地方** —— 一個沒有依據的數字使用者無法判斷可不可信。 */}
+                  但它必須在**滑得到的地方**——一個沒有依據的數字使用者無法判斷可不可信。 */}
               <span
                 data-prompt-estimate="1"
                 title={pace.basis}
@@ -1613,7 +1641,7 @@ export default function Scripts({
               >
                 {promptEstimate}
               </span>
-              <button className="btn-ghost shrink-0 text-bad-600 hover:text-bad-600" onClick={remove} title="刪除這份講稿">
+              <button className="btn-ghost shrink-0 text-ink-400 hover:bg-bad-100 hover:text-bad-600 focus-visible:text-bad-600" onClick={remove} title="刪除這份講稿（10 秒內可復原）" aria-label="刪除這份講稿">
                 <Trash2 size={15} />
               </button>
               <button
@@ -1629,7 +1657,7 @@ export default function Scripts({
               </button>
               {/* 寫入時間刻意**不**放在按鈕裡面。
                   按鈕的文字就是效果稽核的控制項身分(見 lib/effect-inventory.mjs 的
-                  key()),而時間會讓同一顆鈕變成不同的 key —— 09:05 一個、14:32 一個。
+                  key()),而時間會讓同一顆鈕變成不同的 key——09:05 一個、14:32 一個。
                   那個登記表會開始漏掉新的按鈕身分,於是「按了沒效果」的檢查
                   對**這一頁**失效,而它失效的原因正是我加的這行字。
                   非互動的 <span> 不會被列舉成控制項,所以時間放這裡是安全的。 */}

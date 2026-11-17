@@ -77,7 +77,7 @@ test('預設 720×260：四種模式的每一顆按鈕都在視窗內且點得�
       )
       const bad = g.rows.filter((r) => !r.inside || !r.hit).map((r) => `${r.title}(inside=${r.inside},hit=${r.hit})`)
       expect(bad, `${mode}：常駐按鈕有不在視窗內/被蓋住的`).toEqual([])
-      for (const p of ['收合成藥丸', '關閉', '更多']) {
+      for (const p of ['收合成精簡列', '關閉', '更多']) {
         expect(g.rows.some((r) => r.title.startsWith(p)), `${mode}：找不到「${p}」`).toBe(true)
       }
       if (mode === 'phrase' || mode === 'karaoke') {

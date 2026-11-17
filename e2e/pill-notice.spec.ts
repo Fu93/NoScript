@@ -49,10 +49,10 @@ test('藥丸不會吞掉跟讀訊息', async () => {
     await expect(followBtn).toHaveCount(1, { timeout: 5_000 })
     await followBtn.click()
     await overlay.waitForTimeout(400)
-    // 收合成藥丸(藥丸才是被驗的對象;展開面板底部的狀態條不在藥丸上)。
+    // 收合成精簡列(藥丸才是被驗的對象;展開面板底部的狀態條不在藥丸上)。
     // 原本死等 1_500ms 後用 count()>0 判斷要不要收合(不等待,按鈕未渲染會靜默跳過):
     // 上面已等跟讀鈕出現(=已展開、收合鈕必在場)→ 改成等收合鈕出現後無條件點擊(5s)
-    const collapseBtn = overlay.locator('[title*="收合成藥丸"]')
+    const collapseBtn = overlay.locator('[title*="收合成精簡列"]')
     await expect(collapseBtn).toHaveCount(1, { timeout: 5_000 })
     await collapseBtn.click()
     const pill = overlay.locator('.dynamic-island-pill')

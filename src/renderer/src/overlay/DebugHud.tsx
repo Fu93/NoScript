@@ -68,7 +68,7 @@ declare global {
 
 /** 動作 → 浮層控制項 title 的片段(走真實 UI,不直接改 state) */
 const ACTION_TITLES: Record<Exclude<DebugOverlayAction, 'recenter'>, { include: string; exclude?: string }> = {
-  compact: { include: '收合成藥丸' },
+  compact: { include: '收合成精簡列' },
   expand: { include: '展開完整面板' },
   // '貼鏡模式' 同時出現在進入與退出的 title,必須排除『退出』才不會在貼鏡模式裡按到退出
   lens: { include: '貼鏡模式', exclude: '退出' },

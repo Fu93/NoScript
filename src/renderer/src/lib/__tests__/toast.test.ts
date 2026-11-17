@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useToasts, toast } from '../toast'
+import { useToasts, toast, UNDO_WINDOW_MS } from '../toast'
 
 describe('toast store', () => {
   beforeEach(() => {
@@ -68,5 +68,41 @@ describe('toast store', () => {
     const id = useToasts.getState().items[0].id
     useToasts.getState().dismiss(id)
     expect(useToasts.getState().items).toHaveLength(0)
+  })
+
+  describe('復原(undo)toast', () => {
+    const undo = (onClick: () => void) => ({ label: '復原', kind: 'undo' as const, onClick })
+
+    it('有固定的復原窗口:不是 4 秒也不是無限期', () => {
+      toast.success('已刪除「A」。', undo(() => undefined))
+      const [t] = useToasts.getState().items
+      expect(t.remainingMs).toBe(UNDO_WINDOW_MS)
+      expect(UNDO_WINDOW_MS).toBeGreaterThan(4000)
+      expect(Number.isFinite(t.remainingMs)).toBe(true)
+    })
+
+    it('窗口走完就移除(之後無法復原),hover 暫停時不消耗', () => {
+      toast.success('已刪除「A」。', undo(() => undefined))
+      const id = useToasts.getState().items[0].id
+      useToasts.getState().setPaused(id, true)
+      useToasts.getState().tick(UNDO_WINDOW_MS * 2)
+      expect(useToasts.getState().items).toHaveLength(1)
+      useToasts.getState().setPaused(id, false)
+      useToasts.getState().tick(UNDO_WINDOW_MS - 1)
+      expect(useToasts.getState().items).toHaveLength(1)
+      useToasts.getState().tick(2)
+      expect(useToasts.getState().items).toHaveLength(0)
+    })
+
+    it('同名講稿刪兩次不合併:各自帶著各自的還原函式', () => {
+      const a = (): void => undefined
+      const b = (): void => undefined
+      toast.success('已刪除「同名」。', undo(a))
+      toast.success('已刪除「同名」。', undo(b))
+      const items = useToasts.getState().items
+      expect(items).toHaveLength(2)
+      // 新的在前
+      expect(items.map((t) => t.action?.onClick)).toEqual([b, a])
+    })
   })
 })

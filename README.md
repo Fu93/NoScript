@@ -13,7 +13,7 @@
 - **分享前模擬測試**:拍下**全部螢幕**的擷取縮圖(浮層所在的螢幕排第一),讓你親眼確認浮層沒有出現在擷取畫面裡。
 
 ![提詞浮層(連續捲動)](docs/screenshots/06-overlay-scroll.png)
-![藥丸模式](docs/screenshots/10-overlay-pill.png)
+![精簡列模式](docs/screenshots/10-overlay-pill.png)
 ![總覽](docs/screenshots/01-dashboard.png)
 
 ## 平台支援與限制(請先讀)
@@ -89,7 +89,7 @@
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1688 單元測試(170 個檔案)
+npm test             # 1691 單元測試(170 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)

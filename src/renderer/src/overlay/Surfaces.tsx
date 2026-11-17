@@ -95,9 +95,9 @@ export function ToolBtn({
     <button
       // title **必須留著**,即使說明列已經有短標籤。三個理由,每一個都是實測的:
       //   1. 六支稽核(deep / effects / glass-edge)與 probe-* 都用 title 找浮層
-      //      上的控制項(例如 `title === '收合成藥丸(低存在感)'`)。拿掉 title
+      //      上的控制項(例如 `title === '收合成精簡列(低存在感)'`)。拿掉 title
       //      會讓它們回報「找不到控制項」—— 那是**工具壞了**,不是 UI 壞了。
-      //   2. e2e 也一樣:`[title^="暫停"]`、`[title*="收合成藥丸"]` 之類的定位器
+      //   2. e2e 也一樣:`[title^="暫停"]`、`[title*="收合成精簡列"]` 之類的定位器
       //      散在 pill-progress / pill-notice / blindspot / playtest3 等 spec。
       //   3. 貼鏡模式的四顆沒有說明列(那裡的視窗只有 170px 高),title 是它們
       //      唯一的長說明。

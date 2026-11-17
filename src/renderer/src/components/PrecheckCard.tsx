@@ -152,7 +152,7 @@ export function PrecheckCard({ onNavigate }: { onNavigate: (p: 'scripts' | 'cali
       )}
       {overall && (
         <div data-precheck-overall={overall} className={`mt-4 rounded-lg px-3 py-2 text-xs font-medium ${TONE[overall]}`}>
-          {overall === 'pass' ? '全部通過，可以開錄。' : overall === 'warn' ? '有幾項警告 —— 通常不影響，但建議看一下。' : '有項目失敗 —— 建議先處理再錄影。'}
+          {overall === 'pass' ? '全部通過，可以開錄。' : overall === 'warn' ? '有幾項警告——通常不影響，但建議看一下。' : '有項目失敗——建議先處理再錄影。'}
         </div>
       )}
       {results && (

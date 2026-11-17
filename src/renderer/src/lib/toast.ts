@@ -32,7 +32,7 @@ export interface ToastAction {
    * 被 main 也會 import),不能在那裡放函式。真正的副作用(跳頁、開瀏覽器)
    * 在 ToastHost 一側接起來,新增一種目的地只需要改那裡一處。
    */
-  kind: 'retry' | 'goto' | 'external' | 'docs'
+  kind: 'retry' | 'goto' | 'external' | 'docs' | 'undo'
   /** kind==='goto' 的目的頁 */
   page?: 'settings' | 'scripts'
   /**
@@ -48,7 +48,18 @@ export interface ToastAction {
   section?: string
   /** kind==='external' / 'docs' 的網址 */
   url?: string
+  /**
+   * kind==='undo' 專用:按下去要做的事,由**呼叫端**帶進來(它才知道要還原什麼)。
+   *
+   * 這是唯一一個執行期 callback。前面說錯誤碼表是純資料所以不放函式 ——
+   * 'undo' 不會出現在錯誤碼表裡,只由頁面在「剛做完一件可還原的事」時自己 push,
+   * 所以不違反那條界線。
+   */
+  onClick?: () => void | Promise<void>
 }
+
+/** 「復原」按鈕可以按多久。比一般 toast 長(要給人時間看到、反應過來),但不無限期:資料已刪,拖久了只會擋畫面。 */
+export const UNDO_WINDOW_MS = 10_000
 
 export interface ToastItem {
   id: number
@@ -102,12 +113,13 @@ export const useToasts = create<ToastState>((set) => ({
   push: (kind, message, action) =>
     set((s) => {
       const displayMs = kind === 'error' ? ERROR_DISPLAY_MS : DISPLAY_MS
-      const remainingMs = action ? NO_EXPIRY : displayMs
+      const remainingMs = action?.kind === 'undo' ? UNDO_WINDOW_MS : action ? NO_EXPIRY : displayMs
       // 重複訊息不堆疊,重設計時(常常:同一錯誤連續觸發)
       // 連 action 也要比:同一個錯誤第二次帶著按鈕進來,若只比對訊息,
       // 會被當成同一則而只更新計時 —— 舊的那張(可能沒有按鈕)會留在畫面上,
       // 使用者看到的是「這次沒有下一步可按」。
-      const dupe = s.items.find(
+      // 'undo' 永遠不合併:兩次刪除同名講稿時,各自的「復原」要還原各自的那一份。
+      const dupe = action?.kind === 'undo' ? undefined : s.items.find(
         (t) => t.message === message && t.kind === kind && sameAction(t.action, action)
       )
       if (dupe) {
@@ -167,6 +179,6 @@ function sameAction(a: ToastAction | undefined, b: ToastAction | undefined): boo
 
 export const toast = {
   error: (message: string, action?: ToastAction): void => useToasts.getState().push('error', message, action),
-  success: (message: string): void => useToasts.getState().push('success', message),
+  success: (message: string, action?: ToastAction): void => useToasts.getState().push('success', message, action),
   info: (message: string): void => useToasts.getState().push('info', message)
 }

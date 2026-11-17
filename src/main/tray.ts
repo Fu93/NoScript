@@ -264,7 +264,7 @@ function applyIndicator(tray: Tray): void {
     // 第一次套用且本來就是 idle 時不記:那一行會被讀成「匣圖示自己還原了一次」,
     // 而事實是什麼都沒發生(建立它的那一行就在上面)。
     if (first) {
-      if (indicator.active) logMain('INFO', `系統匣圖示：匣建立時已在錄 —— ${tooltip}`)
+      if (indicator.active) logMain('INFO', `系統匣圖示：匣建立時已在錄——${tooltip}`)
     } else {
       logMain('INFO', indicator.active ? `系統匣圖示：${tooltip}` : '系統匣圖示：還原（錄音/錄影結束）')
     }

@@ -97,7 +97,7 @@ function SidebarHotkeyHint({
       <div data-tour="overlay-hotkey" className={toggleBroken ? 'text-bad-600' : undefined} data-hotkey-conflict={toggleBroken ? '1' : undefined}>
         {toggleKey
           ? toggleBroken
-            ? `${toggleKey.replaceAll('Control', 'Ctrl')} 註冊失敗 —— 按了沒反應`
+            ? `${toggleKey.replaceAll('Control', 'Ctrl')} 註冊失敗——按了沒反應`
             : `${toggleKey.replaceAll('Control', 'Ctrl')} 顯示 / 隱藏浮層`
           : '熱鍵未設定：到設定頁設定'}
       </div>
@@ -116,11 +116,11 @@ function SidebarHotkeyHint({
           // 只把人送到設定頁頂端,等於把「找」的工作丟回給一個已經在受苦的使用者。
           onClick={() => onNavigate('settings', 'hotkeys')}
         >
-          {conflicts.length} 顆熱鍵沒有註冊成功 —— 到設定頁修改
+          {conflicts.length} 顆熱鍵沒有註冊成功——到設定頁修改
         </button>
       )}
       {/* 「稍後」之後的復原入口:見上方 updateDismissed 的註解。
-          點按不重開橫幅(dismissed 維持 true —— 使用者已說過現在別擋路),
+          點按不重開橫幅(dismissed 維持 true——使用者已說過現在別擋路),
           而是直接走與橫幅同一條安裝路徑(relaunchApp)。
           updateInfo 先存進區域常數:函式守衛幫不了 JSX 內的窄化。 */}
       {updateEntryVisible({ info: updateInfo, dismissed: updateDismissed }) &&
@@ -135,7 +135,7 @@ function SidebarHotkeyHint({
           onClick={() => void window.api.relaunchApp()}
           title={`已下載更新 v${info.version}，重新啟動後安裝（你在橫幅上按過「稍後」）`}
         >
-          已下載更新 v{info.version} —— 重新啟動以安裝
+          已下載更新 v{info.version}——重新啟動以安裝
         </button>
           )
         })()}
