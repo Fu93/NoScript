@@ -1108,7 +1108,7 @@ export default function OverlayApp(): JSX.Element {
           // 公式在 global.css 的 .is-shape-morphing。
           morphing && 'is-shape-morphing',
         )}
-        title="拖曳可移動位置（大小在設定頁的「精簡列大小」調整）"
+        title="拖曳可移動位置（大小：設定頁 → 進階設定 → 精簡列大小）"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {debugLayer}
