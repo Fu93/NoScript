@@ -21,7 +21,7 @@ function on<T>(channel: string, cb: (payload: T) => void): () => void {
 
 const api: Api = {
   getSettings: () => ipcRenderer.invoke(IPC.SettingsGet),
-  setSettings: (patch) => ipcRenderer.invoke(IPC.SettingsSet, patch),
+  setSettings: (patch, opts) => ipcRenderer.invoke(IPC.SettingsSet, patch, opts),
   onSettingsChanged: (cb) => on<AppSettings>(IPC.OverlaySettingsChanged, cb),
 
   overlayShow: (payload: OverlayShowPayload) => ipcRenderer.invoke(IPC.OverlayShow, payload),

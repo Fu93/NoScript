@@ -258,7 +258,9 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.SettingsGet, () => settings())
 
-  ipcMain.handle(IPC.SettingsSet, (_e, rawPatch: unknown) => {
+  ipcMain.handle(IPC.SettingsSet, (_e, rawPatch: unknown, rawOpts?: unknown) => {
+    // 第十四輪：morph 動畫期間的形態旗標寫入帶 { morph: true }，main 不先一步改視窗尺寸（見 applyOverlayWindowSettings）
+    const keepSize = typeof rawOpts === 'object' && rawOpts !== null && (rawOpts as { morph?: unknown }).morph === true
     // 紅隊 F1:未知鍵丟棄 + 字串夾 4KB — settings 是唯一無界通道,被控 renderer
     // 可以塞 100MB junk 進 settings.json 並在重啟後存活。sanitize 在 validate 之前:
     // 先把不認識的東西剝掉,再做形狀驗證(載入路徑保留未知鍵以兼容舊檔,IPC 寫入不保留)。
@@ -288,7 +290,7 @@ export function registerIpc(): void {
     // patchTouchesOverlayWindow):設定頁每敲一個字都是一次 SettingsSet,無條件
     // 套用就是每次 3 個原生視窗呼叫 + 尺寸比對(第十輪實測 10 次不相干寫入 =
     // 10/10/10)。broadcast 不受影響——renderer 要的資料照發。
-    if (patchTouchesOverlayWindow(patch)) applyOverlayWindowSettings()
+    if (patchTouchesOverlayWindow(patch)) applyOverlayWindowSettings({ keepSize })
     broadcastSettings()
     // 熱鍵只有在真的變了才重新註冊:設定頁的字體/速度滑桿拖一格就是一次
     // SettingsSet,每 tick 都 unregisterAll + 註冊 6 顆 OS 層熱鍵是純浪費,

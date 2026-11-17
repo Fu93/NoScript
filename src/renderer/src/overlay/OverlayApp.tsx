@@ -657,8 +657,8 @@ export default function OverlayApp(): JSX.Element {
     }
   }, [])
 
-  const patchOverlay = useCallback(async (patch: Partial<AppSettings['overlay']>): Promise<void> => {
-    await window.api.setSettings({ overlay: patch })
+  const patchOverlay = useCallback(async (patch: Partial<AppSettings['overlay']>, opts?: { morph?: boolean }): Promise<void> => {
+    await window.api.setSettings({ overlay: patch }, opts)
   }, [])
 
   const setMode = useCallback(

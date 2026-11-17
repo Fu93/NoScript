@@ -116,10 +116,18 @@ describe('decidePermission —— 白名單是唯一的入口', () => {
   })
 
   it('白名單本身要小:多一項就是多一條要維護與測試的路', () => {
-    // 目前是兩項。多加一項就必須在這裡改數字 —— 這個變更是刻意的摩擦,
+    // 目前是三項(第十四輪加入 persistent-storage:bootstrap 的 storage.persist() 申請)。多加一項就必須在這裡改數字 —— 這個變更是刻意的摩擦,
     // 因為白名單的整個意義就是「每一項都有人看著」。
     // 注意 `clipboard-read` **不**在裡面,那不是遺漏(見上一條測試)。
-    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['clipboard-sanitized-write', 'media'])
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual(['clipboard-sanitized-write', 'media', 'persistent-storage'])
+  })
+})
+
+describe('persistent-storage(第十四輪)', () => {
+  it('本 app 頁面的持久儲存申請放行；外部頁面照樣拒絕', () => {
+    const isAppUrl = (u: string): boolean => u.startsWith('app://')
+    expect(decidePermission({ permission: 'persistent-storage', pageUrl: 'app://index.html', isAppUrl }).grant).toBe(true)
+    expect(decidePermission({ permission: 'persistent-storage', pageUrl: 'https://evil.example/', isAppUrl }).grant).toBe(false)
   })
 })
 

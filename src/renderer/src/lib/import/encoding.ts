@@ -149,7 +149,25 @@ function looksWestern(bytes: Uint8Array, big5: string, gbk: string): boolean {
   return hits <= Math.floor(high * 0.05)
 }
 
-export function decodeText(bytes: Uint8Array): { text: string; encoding: DetectedEncoding } {
+/**
+ * 「幾乎是 UTF-8」：只有零星幾個壞位元組（從 Word／筆記複製時截斷、檔案尾巴被切在字中間、
+ * 單一個無法辨識的符號）。第十四輪實測：大檔 UTF-8 中文稿裡只要有 1 個壞位元組，嚴格解碼就失敗，
+ * 然後整份被當成 GBK 變成滿屏亂碼（「鍚勪綅鍚屽…」）。判準很保守：壞序列不到有效非 ASCII 字元的 2%，
+ * 而且有效字元夠多（≥ 8）。真正的 GBK／Big5 檔當 UTF-8 解會有大量壞序列，過不了這道門檻。
+ */
+function decodeMostlyUtf8(bytes: Uint8Array): { text: string; lossy: number } | null {
+  const text = new TextDecoder('utf-8').decode(bytes)
+  let bad = 0
+  let good = 0
+  for (const ch of text) {
+    if (ch === '\uFFFD') bad++
+    else if ((ch.codePointAt(0) ?? 0) > 0x7f) good++
+  }
+  if (bad === 0 || good < 8 || bad * 50 > good) return null
+  return { text, lossy: bad }
+}
+
+export function decodeText(bytes: Uint8Array): { text: string; encoding: DetectedEncoding; lossy?: number } {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return { text: new TextDecoder('utf-8').decode(bytes.subarray(3)), encoding: 'utf-8-bom' }
   }
@@ -165,6 +183,8 @@ export function decodeText(bytes: Uint8Array): { text: string; encoding: Detecte
   if (u16nul) return { text: new TextDecoder(u16nul === 'utf-16le-nobom' ? 'utf-16le' : 'utf-16be').decode(bytes), encoding: u16nul }
   const utf8 = decodeStrict(bytes, 'utf-8')
   if (utf8 !== null) return { text: utf8, encoding: 'utf-8' }
+  const nearUtf8 = decodeMostlyUtf8(bytes)
+  if (nearUtf8) return { text: nearUtf8.text, encoding: 'utf-8', lossy: nearUtf8.lossy }
   const u16 = detectUtf16NoBom(bytes, false)
   if (u16) return { text: new TextDecoder(u16 === 'utf-16le-nobom' ? 'utf-16le' : 'utf-16be').decode(bytes), encoding: u16 }
   const sjis = looksShiftJis(bytes)

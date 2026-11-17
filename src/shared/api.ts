@@ -75,7 +75,8 @@ export interface DebugOverlayInfo {
 export interface Api {
   // 設定
   getSettings(): Promise<AppSettings>
-  setSettings(patch: Record<string, unknown>): Promise<AppSettings>
+  /** opts.morph：浮層形態動畫期間的旗標寫入，main 不預先改視窗尺寸（尺寸由動畫每幀接手） */
+  setSettings(patch: Record<string, unknown>, opts?: { morph?: boolean }): Promise<AppSettings>
   onSettingsChanged(cb: (s: AppSettings) => void): Unsubscribe
   /** 設定落盤失敗(2026-10-20):訊息為人看得懂的說明 */
   onPersistFailed(cb: (message: string) => void): Unsubscribe

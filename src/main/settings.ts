@@ -166,7 +166,9 @@ export function loadSettingsFrom(read: () => string): SettingsLoad {
 
 export function loadSettings(): AppSettings {
   const r = loadSettingsFrom(() => readFileSync(settingsFile(), 'utf-8'))
-  if (r.fallback !== null) {
+  // 第十四輪:檔案根本不存在 = 首次啟動,不是「讀取失敗」。以前每個全新安裝的主日誌第一行就是
+  // 一條 WARN「settings.json 讀取失敗…ENOENT」,診斷報告看起來像一開始就壞了。
+  if (r.fallback !== null && existsSync(settingsFile())) {
     loadFallback = `settings.json 讀取失敗，已回退預設值：${r.fallback}`
     // 檔案在、只是壞了(半截 JSON、非 UTF-8、被手改壞):先留一份原檔再說。
     // 2026-10-20 審計:回退後第一次存設定就會用預設值蓋掉它 —— 使用者連手動救回

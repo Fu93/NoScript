@@ -86,6 +86,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     else if (format === 'md') text = markdownToText(text)
     else if (format === 'html') text = htmlToText(text)
     else if (format === 'rtf') text = rtfToText(text)
+    if (dec.lossy) warnings.push(`檔案裡有 ${dec.lossy} 處讀不出來的字元（可能是複製時被截斷），已用「\uFFFD」代替；其餘內容照 UTF-8 讀入，請匯入後檢查一下。`)
     if (isGuessedEncoding(encoding) && encoding) warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
   }
   text = clamp(cleanScriptText(text).split(String.fromCharCode(0)).join(''), warnings)

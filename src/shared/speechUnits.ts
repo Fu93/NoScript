@@ -16,7 +16,6 @@
  */
 export const WORD_UNITS = 1.6
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 const CJK_G = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
 /** 拉丁詞:字母或數字開頭,可含內部的 ' . - : / @ % , (網址、縮寫、3.50、1,299 都算一個詞) */
 const LATIN_WORD = /[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N}'’.\-:/@%,_#?=&+]*/gu
@@ -67,8 +66,4 @@ export function formatPace(cpm: number, lang: ScriptLang): { value: string; unit
   if (lang === 'en') return { value: String(wpm), unit: 'wpm', detail: `${wpm} wpm(≈ ${cpm} 字/分換算)` }
   if (lang === 'mixed') return { value: String(cpm), unit: '字/分', detail: `${cpm} 字/分(英文部分約 ${wpm} wpm;1 英文詞 ≈ ${WORD_UNITS} 字,估計)` }
   return { value: String(cpm), unit: '字/分', detail: `${cpm} 字/分` }
-}
-
-export function hasCjk(t: string): boolean {
-  return CJK.test(t)
 }

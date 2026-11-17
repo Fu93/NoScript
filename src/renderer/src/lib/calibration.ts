@@ -449,6 +449,6 @@ export function describeDistanceSource(i: {
   const src = i.ipdSource === 'measured' ? '量測估計' : i.ipdSource === 'manual' ? '手動' : '預設值'
   return {
     tag: '推導',
-    text: `由 IPD 推導（估計）：距離 = 焦距px × IPD ${i.ipdMm}mm(${src}) ÷ 影像中瞳距px；焦距px = （畫面寬/2） ÷ tan(${DEFAULT_HFOV_DEG}°/2),${DEFAULT_HFOV_DEG}° 是假設的鏡頭水平視角`
+    text: `由 IPD 推導（估計）：距離 = 焦距px × IPD ${i.ipdMm}mm（${src}） ÷ 影像中瞳距px；焦距px = （畫面寬/2） ÷ tan(${DEFAULT_HFOV_DEG}°/2)，${DEFAULT_HFOV_DEG}° 是假設的鏡頭水平視角`
   }
 }

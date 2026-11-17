@@ -124,7 +124,14 @@ function watchRendererHealth(win: BrowserWindow, label: string): void {
   })
 }
 
-export function applyOverlayWindowSettings(): void {
+/**
+ * @param opts.keepSize morph 動畫途中的形態旗標寫入（第十四輪）：視窗尺寸由 renderer 的彈簧
+ *   每幀接手，這裡**不要**先一步把視窗瞬間跳到新形態的設計尺寸。
+ *   以前 `compact: true` 一寫入就立刻 setSize(320×48)，彈簧卻還從 720×260 出發，
+ *   於是視窗先縮成藥丸、再被拉回 ~650 寬、最後才收合（約 0.7 秒的閃跳）。
+ *   動畫收斂時的 overlaySetSize 會走完整路徑把尺寸定案，所以這裡跳過是安全的。
+ */
+export function applyOverlayWindowSettings(opts: { keepSize?: boolean } = {}): void {
   if (!state.overlayWindow) return
   const o = state.settings.overlay
   state.overlayWindow.setContentProtection(o.captureProtected)
@@ -145,6 +152,11 @@ export function applyOverlayWindowSettings(): void {
   state.overlayWindow.setIgnoreMouseEvents(o.clickThrough)
   state.overlayWindow.setAlwaysOnTop(o.alwaysOnTop, 'screen-saver')
   if (!state.overlayWindow.isDestroyed()) {
+    if (opts.keepSize) {
+      const wantResizableNow = overlayShapeOf(o) === 'expanded'
+      if (state.overlayWindow.isResizable() !== wantResizableNow) state.overlayWindow.setResizable(wantResizableNow)
+      return
+    }
     // 順序有意義:setSize 會被最小尺寸夾住,所以下限必須先對齊形態
     applyOverlayMinSize()
     const min = overlayShapeMin(o)

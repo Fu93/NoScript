@@ -136,6 +136,38 @@ describe('編碼偵測(第十二輪 P2-4:cp1252／Shift-JIS／無 BOM UTF-16)', 
   })
 })
 
+
+describe('編碼偵測(第十四輪:幾乎是 UTF-8 的檔案不能整份變亂碼)', () => {
+  const zh = '各位同學大家好，今天我們要討論的主題是如何在螢幕錄影的時候保持自然流暢。首先，準備好講稿，其次，練習語速。'.repeat(20)
+  it('大檔 UTF-8 中文稿只有 1 個壞位元組：仍是 UTF-8，只有那一處被替代，其餘正常', () => {
+    const b = new TextEncoder().encode(zh)
+    b[1000] = 0xff
+    const r = decodeText(b)
+    expect(r.encoding).toBe('utf-8')
+    expect(r.lossy).toBeGreaterThan(0)
+    expect(r.lossy).toBeLessThanOrEqual(3)
+    expect(r.text.startsWith('各位同學大家好')).toBe(true)
+    expect(r.text.length).toBeGreaterThan(zh.length - 5)
+  })
+  it('檔案尾巴被切在字中間：仍是 UTF-8', () => {
+    const b = new TextEncoder().encode(zh)
+    const r = decodeText(b.slice(0, b.length - 1))
+    expect(r.encoding).toBe('utf-8')
+    expect(r.text.startsWith('各位同學大家好')).toBe(true)
+  })
+  it('真正的 GBK／Big5 檔不會被這條新規則吞掉', () => {
+    expect(decodeText(encoder('big5')(zh)).encoding).toBe('big5')
+    expect(decodeText(encoder('gbk')(SAMPLE_CN.repeat(10))).encoding).toBe('gbk')
+  })
+  it('完整的 UTF-8（含 emoji、日文、韓文、簡體）沒有 lossy 標記', () => {
+    for (const t of ['大家好😀今天👍分享🎉'.repeat(30), '皆さんこんにちは。今日は原稿の話をします。'.repeat(20), '안녕하세요 여러분 오늘은 대본 이야기를 합니다 '.repeat(20)]) {
+      const r = decodeText(new TextEncoder().encode(t))
+      expect(r.encoding).toBe('utf-8')
+      expect(r.lossy).toBeUndefined()
+    }
+  })
+})
+
 describe('字幕去時間碼', () => {
   it('srt', () => {
     const srt = '1\n00:00:01,000 --> 00:00:03,000\n大家好\n\n2\n00:00:03,500 --> 00:00:05,000\n<i>歡迎</i>收看\n第二行\n'
