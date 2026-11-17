@@ -4430,7 +4430,7 @@ async function stepInventory(app, main, stt) {
       // .anim-rise 的 from 是 opacity 0 且 fill-mode 是 both,所以容器先出現、
       // 裡面的按鈕過一會兒才進得了列舉。固定 500ms 在有負載時會量到 0 顆,
       // 而那會讓 confirm-ok/confirm-cancel 被報成「有登記但從沒出現過」。
-      const dlgControls = await waitScopeControls(main, 'dialog', '[role="dialog"]', 2)
+      const dlgControls = await waitScopeControls(main, 'dialog', '[role="dialog"][aria-labelledby="confirm-title"]', 2)
       if (dlgControls < 2) {
         blocked(
           `狀態:${st.id}`,
@@ -4573,7 +4573,7 @@ async function stepInventory(app, main, stt) {
       await sleep(900)
     }
 
-    const scope = st.page === 'dialog' ? '[role="dialog"]' : st.page === 'toast' ? '[role="status"]' : st.page === 'crash' ? '[data-testid="crash-screen"]' : null
+    const scope = st.page === 'dialog' ? '[role="dialog"][aria-labelledby="confirm-title"]' : st.page === 'toast' ? '[role="status"]' : st.page === 'crash' ? '[data-testid="crash-screen"]' : null
     const win = st.page === 'overlay' ? app.windows().find((w) => w !== main) : main
     if (!win) {
       blocked(`狀態:${st.id}`, '找不到對應的視窗')

@@ -491,7 +491,18 @@ async function stepCoreActions(app, main) {
   // 仍然只拿資料層當證據,不拿 toast 的存在當成功 —— 見這一則開頭的說明。
   const afterDel = clickedDel ? await countScripts(main) : beforeDel
   report.note('刪除講稿 scripts before→after', beforeDel + ' → ' + afterDel)
-  const undoClicked = clickedDel ? await clickByText(main, '復原') : false
+  // 不能用 clickByText('復原'):刪除鈕的 title 是「刪除這份講稿(10 秒內可復原)」,
+  // 也含「復原」,會先點到它而再刪一份。指名 toast 上的行動鈕。
+  const undoClicked = clickedDel
+    ? await main
+        .evaluate(() => {
+          const b = [...document.querySelectorAll('[data-effect-id="toast-action"]')].find((x) => (x.textContent || '').includes('復原'))
+          if (!b) return false
+          b.click()
+          return true
+        })
+        .catch(() => false)
+    : false
   if (!clickedDel) {
     report.unreached('core/delete-script', '找不到刪除講稿的按鈕')
   } else if (afterDel >= beforeDel) {
