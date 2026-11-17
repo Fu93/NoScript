@@ -375,7 +375,6 @@ export default function MainApp(): JSX.Element {
   return (
     <div className="flex h-full flex-col">
       <UpdateBanner />
-      <OverlayDiscoveryHint />
       <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="flex items-center gap-3 px-5 py-6">
@@ -413,9 +412,17 @@ export default function MainApp(): JSX.Element {
         </nav>
         <SidebarHotkeyHint onNavigate={(p, section) => void navigate(p, section)} />
       </aside>
-      <main className="flex-1 overflow-y-auto">
-        <Suspense fallback={null}>{render()}</Suspense>
-      </main>
+      {/*
+        * 浮層入口提示放在**右欄**頂端，不在整個版面之上：它要等一次資料庫查詢才決定顯不顯示，
+        * 晚到的那一刻若把整個版面（含側欄按鈕）往下推，使用者剛瞄準的導覽鈕就會滑走、點空。
+        * 放在右欄，側欄的位置從第一個畫面起就不會動。
+        */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <OverlayDiscoveryHint />
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={null}>{render()}</Suspense>
+        </main>
+      </div>
       </div>
       <OnboardingTour goto={(p) => void navigate(p)} />
       <ToastHost />

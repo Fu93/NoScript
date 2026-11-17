@@ -9,12 +9,12 @@ const PLATFORM_LABEL: Record<string, string> = { win32: 'Windows', darwin: 'macO
 /** 「關於」:產品名 + 版本 + 平台。回報問題時使用者第一個被問的就是版本,
  *  之前只有除錯層(DebugPanel)看得到 —— 一般使用者無從得知自己裝的是哪一版。 */
 export function AboutLine(): JSX.Element {
-  const [info, setInfo] = useState<{ version: string; platform: string } | null>(null)
+  const [info, setInfo] = useState<{ version: string; buildId: string; platform: string } | null>(null)
   useEffect(() => {
     let alive = true
     void window.api
       .appInfo()
-      .then((a) => alive && setInfo({ version: a.version, platform: a.platform }))
+      .then((a) => alive && setInfo({ version: a.version, buildId: a.buildId, platform: a.platform }))
       .catch(() => {})
     return () => {
       alive = false
@@ -27,7 +27,7 @@ export function AboutLine(): JSX.Element {
       <img data-brand="wordmark" src={wordmark} alt={APP_DISPLAY_NAME} width={143} height={60} className="h-[60px] w-auto shrink-0" />
       <div data-testid="about-version" className="text-xs text-ink-400">
         <span className="font-semibold text-ink-200">{APP_DISPLAY_NAME}</span>
-        {info ? ` · 版本 ${info.version} · ${PLATFORM_LABEL[info.platform] ?? info.platform}` : ''}
+        {info ? ` · 版本 ${info.version}（建置 ${info.buildId}） · ${PLATFORM_LABEL[info.platform] ?? info.platform}` : ''}
       </div>
     </div>
   )

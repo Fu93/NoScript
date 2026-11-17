@@ -90,6 +90,13 @@ const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 } else {
+  // GPU／工具進程崩潰（Electron 會自己重啟它們，使用者只看到畫面閃一下或變慢）：
+  // 沒有這一行，日誌裡完全沒有線索。renderer 進程消失另在 windows.ts watchRendererHealth 記錄。
+  app.on('child-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit') return
+    logMain('ERROR', `子進程消失：type=${details.type} reason=${details.reason} exitCode=${details.exitCode}${details.name ? ` name=${details.name}` : ''}`)
+  })
+
   app.on('second-instance', () => {
     if (!state.mainWindow) {
       // 用回傳值而非 state.mainWindow:後者在 if 內已被窄化成 null,

@@ -4,11 +4,13 @@ title = "NoScript gitleaks config"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "刻意的假金鑰:observability 遮罩測試、outbound 防護測試、偵測規則本身"
+[allowlist]
+description = "刻意的假金鑰:診斷包隱私測試、observability 遮罩測試、outbound 防護測試、偵測規則本身"
 paths = [
   '''src/main/__tests__/observability\.test\.ts''',
   '''src/main/__tests__/outboundFetchGuard\.test\.ts''',
   '''src/shared/observability\.ts''',
   '''e2e/settings-persistence\.spec\.ts''',
+  '''e2e/diagnostics-bundle\.spec\.ts''',
+  '''src/main/__tests__/diagnosticsBundle\.test\.ts''',
 ]

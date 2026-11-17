@@ -327,6 +327,8 @@ export const CONTROLS = [
   // 而那與「儲存/已儲存」的 disabled 面同一類,不需要單獨一筆。
   // 探針驗的是「剪貼簿真的拿到報告」並且「報告裡沒有敏感欄位」。
   { key: idKey('settings', 'copy-diagnostics'), step: 'settings', note: '剪貼簿真的拿到診斷報告,且報告不含金鑰與逐字稿' },
+  // 「匯出診斷包」。效果 = 主程序真的組出 zip 並寫到使用者選的位置(對話框以 stub 取代)。
+  { key: idKey('settings', 'export-diagnostics-bundle'), step: 'settings', note: '按下去後,選定的路徑真的出現一個 zip,內含 README／診斷報告／系統資訊三份必備檔' },
   // 「回報問題」。效果是**開啟系統瀏覽器** + 把報告放進剪貼簿 ——
   // 前者 headless 攔不到(與「開啟記錄資料夾」同一類),
   // 後者不是本 App 的邏輯。這一顆真正會出錯的部分是 **URL 的內容**

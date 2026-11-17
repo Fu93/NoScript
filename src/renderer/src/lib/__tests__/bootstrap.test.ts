@@ -35,6 +35,7 @@ function deferredInfo<T>(): { promise: Promise<T>; resolve: (v: T) => void; reje
 function fakeInfo(over: Partial<Pick<AppInfo, 'audit' | 'e2eEnv'>> = {}): AppInfo {
   return {
     version: '0.2.0',
+    buildId: 'test123',
     platform: 'win32',
     userDataPath: 'C:/tmp',
     debug: false,

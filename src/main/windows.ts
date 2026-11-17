@@ -98,6 +98,9 @@ export function hardenWebContents(win: BrowserWindow): void {
 const BENIGN_GONE_REASONS = new Set<string>(['clean-exit', 'application-exit'])
 
 function watchRendererHealth(win: BrowserWindow, label: string): void {
+  // 視窗卡住（無回應）：實機上最難回報的一種問題。留下一行，診斷包裡才看得到「幾點幾分卡過」。
+  win.on('unresponsive', () => logMain('WARN', `${label} 視窗沒有回應（unresponsive）`))
+  win.on('responsive', () => logMain('INFO', `${label} 視窗恢復回應`))
   win.webContents.on('render-process-gone', (_e, details) => {
     if (BENIGN_GONE_REASONS.has(details.reason)) return
     logMain('ERROR', `${label} renderer 進程消失：reason=${details.reason} exitCode=${details.exitCode}`)

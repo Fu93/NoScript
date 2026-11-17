@@ -21,6 +21,9 @@ export const ALLOWLIST = [
   'src/main/__tests__/outboundFetchGuard.test.ts',
   'src/shared/observability.ts',
   'e2e/settings-persistence.spec.ts',
+  // 診斷包的隱私測試：刻意放假金鑰與假的使用者路徑，驗證它們不會出現在匯出的 zip 裡
+  'src/main/__tests__/diagnosticsBundle.test.ts',
+  'e2e/diagnostics-bundle.spec.ts',
   'scripts/lib/scan-secrets.mjs',
   'scripts/lib/__tests__/scan-secrets.test.mjs'
 ]

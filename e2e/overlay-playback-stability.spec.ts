@@ -100,7 +100,8 @@ for (const [lang, content] of [['en', EN], ['zh', ZH]] as const) {
 }
 
 test('暫停後 transform 清除，畫面位置 = scrollTop（手動捲動/跳章以 DOM 為準）', async () => {
-  const { app, main, overlay } = await launchApp(e2eEnv({ audit: true }))
+  test.setTimeout(60_000)
+  const { app, main, overlay, diagnose } = await launchApp(e2eEnv({ audit: true }))
   try {
     const ov = overlay!
     await main.evaluate(async (c) => {
@@ -108,7 +109,40 @@ test('暫停後 transform 清除，畫面位置 = scrollTop（手動捲動/跳�
       await window.api.overlayShow({ title: 'stability-pause', content: c })
     }, ZH)
     const surf = ov.locator('[data-scroll-surface]')
-    await expect.poll(() => surf.evaluate((el) => el.scrollTop), { timeout: 10_000 }).toBeGreaterThan(2)
+    // 與同檔另兩條一致：先等浮層真的畫好（表面可見、語速讀數出現）再等它開始捲。
+    // 第十四輪 master CI 上這條偶發「10 秒內 scrollTop 一直是 0」（Windows 執行器；本機 Linux 15/15、
+    // 實機 Windows 30/30 都重現不了）。放寬到 25 秒吸收執行器的卡頓，並且**失敗時把現場印出來**
+    // （播放鈕狀態、視窗可見性、rAF 是否在跑），下次再發生就有根因證據而不是猜。
+    await expect(surf).toBeVisible({ timeout: 15_000 })
+    await expect(ov.locator('[data-overlay-pace]')).toBeVisible({ timeout: 15_000 })
+    try {
+      await expect.poll(() => surf.evaluate((el) => el.scrollTop), { timeout: 25_000 }).toBeGreaterThan(2)
+    } catch (err) {
+      const scene = await ov
+        .evaluate(
+          () =>
+            new Promise((resolve) => {
+              let frames = 0
+              const t0 = performance.now()
+              const f = (): void => {
+                frames++
+                if (performance.now() - t0 < 500) requestAnimationFrame(f)
+                else
+                  resolve({
+                    visibility: document.visibilityState,
+                    hasFocus: document.hasFocus(),
+                    rafFramesIn500ms: frames,
+                    playButtons: [...document.querySelectorAll('[data-toolbar-shell] button')].map((b) => (b as HTMLElement).title).slice(0, 8),
+                    scrollTop: (document.querySelector('[data-scroll-surface]') as HTMLElement | null)?.scrollTop
+                  })
+              }
+              requestAnimationFrame(f)
+              setTimeout(() => resolve({ note: 'rAF 500ms 內沒有任何一幀（視窗被節流／隱藏）' }), 3000)
+            })
+        )
+        .catch((e: unknown) => ({ evalFailed: String(e) }))
+      throw new Error(`浮層一直沒開始捲動。現場：${JSON.stringify(scene)}\n${await diagnose().catch(() => '')}\n原始錯誤：${String(err)}`)
+    }
     await ov.locator('[data-toolbar-shell] button[title^="暫停"]').first().click()
     await expect.poll(() => surf.evaluate((el) => (el.firstElementChild as HTMLElement).style.transform)).toBe('')
     // 暫停中手動捲動 → 再播放從新位置接續(不被拉回)

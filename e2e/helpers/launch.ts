@@ -106,8 +106,16 @@ const DEFAULT_ARGS = ['.', '--use-fake-device-for-media-stream', '--use-fake-ui-
   }
   await main.waitForLoadState('domcontentloaded')
 
-  // 浮層是選用的:有些測試(如 backup)全程不碰它,不該為了等它而拖慢
-  const overlay = app.windows().find((w) => w !== main)
+  // 浮層是選用的:有些測試(如 backup)全程不碰它,不該為了等它而拖慢——
+  // 但「選用」不等於「立刻就在」:浮層與主視窗幾乎同時建立,Playwright 登記到它的時間點
+  // 在慢機器上會晚幾百毫秒到幾秒(CI 上 overlay-line-breaks 因此拿到 undefined,
+  // 在 `ov.locator` 上炸出 TypeError,看不出是時序)。所以找得到就立刻用,找不到最多再等 5 秒;
+  // 正常情況第一次就找到,不增加任何耗時。
+  let overlay = app.windows().find((w) => w !== main)
+  for (let i = 0; i < 20 && !overlay; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    overlay = app.windows().find((w) => w !== main)
+  }
 
   const diagnose = async (): Promise<string> => {
     const info = await main

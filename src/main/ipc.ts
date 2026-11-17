@@ -51,6 +51,8 @@ import {
 import { recordEvent } from './events'
 import { setTrayCaptureIndicator } from './tray'
 import { buildDiagnosticsReport } from './diagnostics'
+import { buildDiagnosticsBundle } from './diagnosticsExport'
+import { BUILD_ID } from './buildId'
 import { wipeMainLocalData } from './localData'
 import { readFreeBytes } from './diskSpace'
 import type { EventPayload } from '@shared/observability'
@@ -450,6 +452,7 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.AppInfo, (): AppInfo => ({
     version: app.getVersion(),
+    buildId: BUILD_ID,
     platform: process.platform,
     userDataPath: app.getPath('userData'),
     debug: DEBUG,
@@ -877,6 +880,32 @@ export function registerIpc(): void {
     // 熱鍵衝突數**必須傳進去**:不傳的話報告會寫 0,而「六個熱鍵全部被佔走」
     // 正是使用者會來回報的那件事 —— 一個寫 0 的欄位會讓我們主動排除它。
     return buildDiagnosticsReport(state.settings, { hotkeyConflicts: state.hotkeyConflicts.length })
+  })
+
+  // 診斷包：實機測試時把「報告＋系統／顯示器資訊＋日誌」打成一個 zip 讓使用者寄回。
+  // 內容組成與遮蔽在 diagnosticsBundle.ts（有測試）；這裡只負責對話框與落盤。
+  ipcMain.handle(IPC.DiagnosticsExportBundle, async () => {
+    if (!state.mainWindow) return { ok: false, error: 'no-window' }
+    recordEvent({ name: 'diagnostics_report_requested' })
+    let bundle: { fileName: string; data: Buffer }
+    try {
+      bundle = buildDiagnosticsBundle(state.settings, { hotkeyConflicts: state.hotkeyConflicts.length })
+    } catch (err) {
+      throw new Error(`診斷包組不起來（${err instanceof Error ? err.message : String(err)}）`)
+    }
+    const { canceled, filePath } = await dialog.showSaveDialog(state.mainWindow, {
+      defaultPath: bundle.fileName,
+      filters: [{ name: 'Zip', extensions: ['zip'] }]
+    })
+    if (canceled || !filePath) return { ok: false, error: 'canceled' }
+    try {
+      await writeFile(filePath, bundle.data)
+    } catch (err) {
+      throw new Error(`診斷包沒有寫入（${err instanceof Error ? err.message : String(err)}）`)
+    }
+    // e2e 不彈檔案總管（會偷走焦點、也不是被測行為）
+    if (!E2E) shell.showItemInFolder(filePath)
+    return { ok: true, filePath }
   })
 
   // ---- 匯出檔案 ----
