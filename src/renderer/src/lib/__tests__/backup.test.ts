@@ -427,3 +427,23 @@ describe('parseBackup BOM 容錯（第十二輪 P3-3）', () => {
     expect(() => parseBackup('\uFEFF' + text)).not.toThrow()
   })
 })
+
+describe('parseBackup 欄位大小上限（第十二輪 P3-5）', () => {
+  const wrap = (scripts: unknown[]): string =>
+    JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: 1, counts: { scripts: scripts.length }, data: { scripts } })
+  const mk = (over: Record<string, unknown>) => ({ ...SCRIPT, ...over })
+
+  it('正常大小照收', () => {
+    expect(() => parseBackup(wrap([mk({}), mk({ id: 2, content: '字'.repeat(1_000_000) })]))).not.toThrow()
+  })
+  it('300 萬字的標題被拒，說明是哪一份，且未取代現有資料', () => {
+    expect(() => parseBackup(wrap([mk({}), mk({ title: 'x'.repeat(3_000_000) })]))).toThrow(/第 2 份講稿的標題/)
+  })
+  it('超過 500 萬字的內容被拒', () => {
+    expect(() => parseBackup(wrap([mk({ content: 'x'.repeat(5_000_001) })]))).toThrow(/內容長達/)
+  })
+  it('標籤太多或太長被拒', () => {
+    expect(() => parseBackup(wrap([mk({ tags: Array.from({ length: 201 }, (_, i) => `t${i}`) })]))).toThrow(/標籤/)
+    expect(() => parseBackup(wrap([mk({ tags: ['x'.repeat(201)] })]))).toThrow(/標籤/)
+  })
+})

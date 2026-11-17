@@ -392,3 +392,29 @@ describe('BOM 容錯（第十二輪 P3-3）', () => {
     expect(r.settings.overlay.fontSize).toBe(41)
   })
 })
+
+describe('列舉型設定值驗證（第十二輪 P3-5）', () => {
+  it('載入：engine／language／localModel 不是選項之一 → 預設值，其餘欄位照舊', () => {
+    const raw = JSON.stringify({ stt: { engine: 'banana', language: 'klingon', localModel: 'huge-xl' }, overlay: { fontSize: 44, displayMode: 'nope' } })
+    const s = mergeLoadedSettings(raw)
+    expect(s.stt.engine).toBe(DEFAULT_SETTINGS.stt.engine)
+    expect(s.stt.language).toBe(DEFAULT_SETTINGS.stt.language)
+    expect(s.stt.localModel).toBe(DEFAULT_SETTINGS.stt.localModel)
+    expect(s.overlay.displayMode).toBe(DEFAULT_SETTINGS.overlay.displayMode)
+    expect(s.overlay.fontSize).toBe(44)
+  })
+  it('合法值不動', () => {
+    const s = mergeLoadedSettings(JSON.stringify({ stt: { engine: 'cloud', language: 'auto', localModel: 'small' }, overlay: { displayMode: 'karaoke' } }))
+    expect([s.stt.engine, s.stt.language, s.stt.localModel, s.overlay.displayMode]).toEqual(['cloud', 'auto', 'small', 'karaoke'])
+  })
+  it('寫入（IPC／備份還原）：非法值退回「寫入前的值」而不是預設值', () => {
+    const base = { ...DEFAULT_SETTINGS, stt: { ...DEFAULT_SETTINGS.stt, engine: 'cloud' as const, language: 'en' } }
+    const r = mergeSettingsPatch(base, { stt: { engine: 'banana', language: 'klingon', localModel: 'huge-xl' } })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.settings.stt.engine).toBe('cloud')
+      expect(r.settings.stt.language).toBe('en')
+      expect(r.settings.stt.localModel).toBe(DEFAULT_SETTINGS.stt.localModel)
+    }
+  })
+})

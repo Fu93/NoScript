@@ -6,6 +6,7 @@ import { AppSettings, DEFAULT_SETTINGS, HOTKEY_REV, type StartupNotice } from '@
 import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
 import { snapPace } from '@shared/scrollPace'
 import { sanitizeOverlayNumbers } from '@shared/overlayBounds'
+import { sanitizeSettingsEnums } from '@shared/settingsEnums'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 export { validateSettingsPatch } from '@shared/settingsPatch'
 export { sanitizeSettingsPatch } from '@shared/settingsPatch'
@@ -46,6 +47,7 @@ export function mergeSettingsPatch(base: AppSettings, patch: unknown): SettingsP
   merged.overlay.paceCpm = snapPace(merged.overlay.paceCpm)
   // 寫入端也夾限(有限但荒謬的數值:備份還原與 IPC 都經過這裡,見 shared/overlayBounds.ts)
   sanitizeOverlayNumbers(merged.overlay, DEFAULT_SETTINGS.overlay)
+  sanitizeSettingsEnums(merged, base)
   return { ok: true, settings: merged }
 }
 
@@ -112,6 +114,8 @@ export function mergeLoadedSettings(raw: string): AppSettings {
   // 「有限但荒謬」的數值(例如先前被 IPC 寫進去的 width=1e9):夾回合理範圍。
   // 沒有這一步,已被汙染的 settings.json 會讓每次啟動都建立不了視窗(第十二輪實測)。
   sanitizeOverlayNumbers(merged.overlay, DEFAULT_SETTINGS.overlay)
+  // 列舉型字串（engine/localModel/language/displayMode）不是選項之一 → 預設值（第十二輪 P3-5）
+  sanitizeSettingsEnums(merged, DEFAULT_SETTINGS)
   return merged
 }
 

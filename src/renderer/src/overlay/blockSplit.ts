@@ -41,7 +41,7 @@ function hardCut(text: string, at: number): number {
   const c = text.charCodeAt(p - 1)
   if (c >= 0xd800 && c <= 0xdbff) p += 1
   // 在英文單字中間：往回找最近的空白（最多 120 字），找不到就照切
-  const word = /[A-Za-z0-9'’\-]/
+  const word = /[A-Za-z0-9'’-]/
   if (word.test(text[p - 1] ?? '') && word.test(text[p] ?? '')) {
     for (let q = p; q > p - 120 && q > 0; q--) if (/\s/.test(text[q - 1])) return q
   }

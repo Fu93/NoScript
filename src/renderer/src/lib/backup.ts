@@ -133,6 +133,12 @@ export function serializeBackup(b: BackupFile): string {
 /** 驗證並解析。每一種失敗都給人話 —— 呼叫端直接把訊息顯示出來,不吞。 */
 export class BackupError extends Error {}
 
+/** 備份檔的欄位大小上限（第十二輪 P3-5）：標題 / 內文 / 標籤。超過就拒收整份（不截斷，免得悄悄丟資料）。 */
+export const BACKUP_MAX_TITLE_CHARS = 1_000
+export const BACKUP_MAX_CONTENT_CHARS = 5_000_000
+export const BACKUP_MAX_TAGS = 200
+export const BACKUP_MAX_TAG_CHARS = 200
+
 function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
@@ -149,6 +155,15 @@ function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
       (s.lastUsedAt !== undefined && !Number.isFinite(s.lastUsedAt))
     ) {
       throw new BackupError(`備份檔第 ${i + 1} 份講稿缺少必要欄位或欄位格式不正確，未取代現有資料。`)
+    }
+    if (s.title!.length > BACKUP_MAX_TITLE_CHARS) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的標題長達 ${s.title!.length} 字（上限 ${BACKUP_MAX_TITLE_CHARS}），檔案可能損毀，未取代現有資料。`)
+    }
+    if (s.content!.length > BACKUP_MAX_CONTENT_CHARS) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的內容長達 ${s.content!.length} 字（上限 ${BACKUP_MAX_CONTENT_CHARS}），檔案可能損毀，未取代現有資料。`)
+    }
+    if (s.tags && (s.tags.length > BACKUP_MAX_TAGS || s.tags.some((tag) => tag.length > BACKUP_MAX_TAG_CHARS))) {
+      throw new BackupError(`備份檔第 ${i + 1} 份講稿的標籤數量或長度超出合理範圍，檔案可能損毀，未取代現有資料。`)
     }
   }
 }
