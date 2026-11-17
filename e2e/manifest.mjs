@@ -38,6 +38,7 @@ export const BLOCKING_SPECS = [
   'overlay-giant-line.spec.ts',
   'storage-persist.spec.ts',
   'sidebar-stable-hint.spec.ts',
+  'diagnostics-bundle.spec.ts',
   'editor-shortcuts.spec.ts',
   'overlay-morph-monotonic.spec.ts',
   'keys-hardening.spec.ts',

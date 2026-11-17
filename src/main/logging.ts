@@ -1,6 +1,7 @@
 import { app, dialog } from 'electron'
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'fs'
 import { join } from 'path'
+import { BUILD_ID } from './buildId'
 
 /**
  * logging.ts — 產品化基礎:崩潰與未捕捉例外的落盤日誌
@@ -97,7 +98,7 @@ export function initLogging(): void {
     write('ERROR', `unhandledRejection: ${reason instanceof Error ? reason.stack : String(reason)}`)
   })
 
-  write('INFO', `--- app start v${app.getVersion()} (${process.platform}) ---`)
+  write('INFO', `--- app start v${app.getVersion()} build ${BUILD_ID} (${process.platform} ${process.arch}, Electron ${process.versions.electron ?? '?'}) ---`)
 }
 
 /** main 進程的一般訊息(啟動宣告、模式切換)——renderer 前綴留給 logFromRenderer */

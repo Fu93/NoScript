@@ -97,6 +97,7 @@ const api: Api = {
   logFromRenderer: (level, message) => ipcRenderer.invoke(IPC.LogFromRenderer, { level, message }),
   logEvent: (payload) => ipcRenderer.invoke(IPC.LogEvent, payload),
   diagnosticsReport: () => ipcRenderer.invoke(IPC.DiagnosticsReport),
+  diagnosticsExportBundle: () => ipcRenderer.invoke(IPC.DiagnosticsExportBundle),
   openLogDir: () => ipcRenderer.invoke(IPC.OpenLogDir),
   deleteAllLocalData: () => ipcRenderer.invoke(IPC.DataDeleteAll)
 }

@@ -25,6 +25,7 @@ import { endpointHost, type DiagnosticsReport } from '@shared/observability'
 // renderer 的設定頁也要用它,而這個檔案 import 了 electron 的 `app` ——
 // 讓前端匯入它會把整個 electron 模組拖進 bundle。
 import { recentErrorCounts, recentEvents } from './events'
+import { BUILD_ID } from './buildId'
 
 /**
  * 設定摘要:只放會影響診斷的欄位。
@@ -44,10 +45,12 @@ export function settingsSummary(settings: AppSettings): Record<string, string | 
     // 布林而不是字串 'true'/'false':這個欄位名含 key(會被遮蔽規則視為敏感),
     // 而「敏感命名的欄位只准放布林或數字」是 observability.test.ts 釘住的契約 ——
     // 用字串的話契約會被自己的欄位破掉,那道閘門就等於沒有。
-    stt_key_set: !!settings.stt.cloud.apiKey,    overlay_display_mode: settings.overlay.displayMode,
+    stt_key_set: !!settings.stt.cloud.apiKey,
+    overlay_display_mode: settings.overlay.displayMode,
     overlay_click_through: settings.overlay.clickThrough,
     overlay_capture_protected: settings.overlay.captureProtected,
-    overlay_mac_private_capture_beta: settings.overlay.macPrivateCapture === true,    // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
+    overlay_mac_private_capture_beta: settings.overlay.macPrivateCapture === true,
+    // 只記「有沒有校準過」,不記眼距數值 —— 那是生理事實,不是診斷依據。
     calibrated: settings.personal.profile ? 'true' : 'false',
     // 固定 0,之後由 buildDiagnosticsReport 蓋掉。
     // 這裡不直接讀 state:settingsSummary 是純函式,而引入 state 會讓它
@@ -78,6 +81,7 @@ export function buildDiagnosticsReport(
   summary.hotkey_conflict_count = opts.hotkeyConflicts ?? 0
   return {
     appVersion: app.getVersion(),
+    buildId: BUILD_ID,
     platform: `${process.platform} (Electron ${process.versions.electron ?? '?'}, Node ${process.versions.node})`,
     generatedAt: new Date().toISOString(),
     settings: summary,

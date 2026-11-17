@@ -347,6 +347,8 @@ export const IPC = {
   LogEvent: 'util:log-event',
   /** 產生診斷報告(設定頁「複製診斷報告」) */
   DiagnosticsReport: 'util:diagnostics-report',
+  /** 匯出診斷包（zip：報告＋系統資訊＋日誌），彈儲存對話框 */
+  DiagnosticsExportBundle: 'util:diagnostics-export-bundle',
   OpenLogDir: 'util:open-log-dir',
   /**
    * 刪除**全部**本機資料(見 shared/localData.ts 的清單)。
@@ -510,6 +512,8 @@ export interface DomFinding {
 
 export interface AppInfo {
   version: string
+  /** 建置編號（git 短雜湊；非 git 建置為 'dev'）。回報問題時用來對應到確切的原始碼 */
+  buildId: string
   platform: string
   userDataPath: string
   /** 除錯能力是否啟用(判斷邏輯見 src/main/debug.ts —— 刻意排除 e2e,避免污染稽核量測) */

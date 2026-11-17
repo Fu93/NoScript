@@ -138,6 +138,8 @@ export interface EventPayload {
 /** 診斷報告(使用者複製後貼給我們的東西)的形狀。 */
 export interface DiagnosticsReport {
   appVersion: string
+  /** 建置編號（git 短雜湊）；舊版報告沒有這一欄 */
+  buildId?: string
   platform: string
   /** 產生報告的時間(ISO 8601) */
   generatedAt: string
@@ -310,7 +312,7 @@ export function redactMessageSecrets(message: string): string {
 export function formatDiagnosticsReport(r: DiagnosticsReport): string {
   const lines: string[] = [
     '=== 真詞 ScriptZen 診斷報告 ===',
-    `版本：${r.appVersion}`,
+    `版本：${r.appVersion}${r.buildId ? `（建置 ${r.buildId}）` : ''}`,
     `平台：${r.platform}`,
     `產生時間：${r.generatedAt}`,
     '',

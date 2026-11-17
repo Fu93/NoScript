@@ -271,6 +271,11 @@ export interface Api {
    * 放在 renderer 做的話,任何一條未來新增的取值路徑都會漏掉它。
    */
   diagnosticsReport(): Promise<DiagnosticsReport>
+  /**
+   * 匯出診斷包（zip）：報告＋系統／顯示器資訊＋日誌，已遮蔽金鑰與使用者路徑，不含講稿內容。
+   * 彈儲存對話框；取消回 { ok:false, error:'canceled' }。
+   */
+  diagnosticsExportBundle(): Promise<{ ok: boolean; filePath?: string; error?: string }>
   /** 開啟記錄資料夾(設定頁用) */
   openLogDir(): Promise<void>
   /**
