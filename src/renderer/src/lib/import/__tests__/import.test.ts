@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
-import { decodeText } from '../encoding'
+import { decodeText, looksBinary } from '../encoding'
 import { stripSubtitles } from '../subtitles'
 import { htmlToText, rtfToText } from '../markup'
 import { docxToText, pptxToText } from '../ooxml'
@@ -28,6 +28,21 @@ function encoder(label: 'big5' | 'gbk'): (s: string) => Uint8Array {
     return new Uint8Array(out)
   }
 }
+/** Shift-JIS 單字元編碼:以 TextDecoder 反推 */
+const sjisMap = (() => {
+  const map = new Map<string, number[]>()
+  const dec = new TextDecoder('shift_jis')
+  for (let a = 0x81; a <= 0xfc; a++)
+    for (let b = 0x40; b <= 0xfc; b++) {
+      if (b === 0x7f) continue
+      const ch = dec.decode(new Uint8Array([a, b]))
+      if (ch.length === 1 && ch !== '\uFFFD' && !map.has(ch)) map.set(ch, [a, b])
+    }
+  return map
+})()
+function sjisBytes(ch: string): number[] {
+  return ch.charCodeAt(0) < 0x80 ? [ch.charCodeAt(0)] : (sjisMap.get(ch) ?? [0x3f])
+}
 const SAMPLE_TW = '大家好，今天要跟各位介紹我們的新產品。這個產品可以幫助你在會議中更有自信，也可以讓整個團隊的工作變得更簡單。'
 const SAMPLE_CN = '大家好，今天要跟各位介绍我们的新产品。这个产品可以帮助你在会议中更有自信，也可以让整个团队的工作变得更简单。'
 
@@ -48,6 +63,76 @@ describe('編碼偵測', () => {
     const r = decodeText(encoder('gbk')(SAMPLE_CN))
     expect(r.encoding).toBe('gbk')
     expect(r.text).toBe(SAMPLE_CN)
+  })
+})
+
+/** Windows-1252:只涵蓋測試用到的符號,其餘 ASCII 原樣 */
+function cp1252(s: string): Uint8Array {
+  const special: Record<string, number> = { '“': 0x93, '”': 0x94, '‘': 0x91, '’': 0x92, '—': 0x97, '–': 0x96, '€': 0x80, 'é': 0xe9, 'ü': 0xfc, 'ñ': 0xf1, '…': 0x85, '•': 0x95 }
+  return new Uint8Array([...s].map((ch) => special[ch] ?? ch.charCodeAt(0)))
+}
+function utf16(s: string, le: boolean): Uint8Array {
+  const out: number[] = []
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    out.push(...(le ? [c & 0xff, c >> 8] : [c >> 8, c & 0xff]))
+  }
+  return new Uint8Array(out)
+}
+const SAMPLE_EN = '“Hello”, she said — it’s the café’s ‘best’ price: €5. Piñata • naïve… the quick brown fox jumps over the lazy dog.'
+const SAMPLE_JA = '皆さんこんにちは。今日はスクリーン録画のときに自然に話すためのコツをお話しします。まず原稿を用意してください。'
+
+describe('編碼偵測(第十二輪 P2-4:cp1252／Shift-JIS／無 BOM UTF-16)', () => {
+  it('Windows-1252 英文稿(彎引號、破折號、重音字)不再被判成 GBK', () => {
+    const r = decodeText(cp1252(SAMPLE_EN))
+    expect(r.encoding).toBe('windows-1252')
+    expect(r.text).toBe(SAMPLE_EN)
+  })
+  it('短的 cp1252 句子也判得對', () => {
+    const t = '“Hello”, she said — it’s the café’s ‘best’ price: €5.'
+    expect(decodeText(cp1252(t))).toEqual({ text: t, encoding: 'windows-1252' })
+  })
+  it('Shift-JIS 日文稿', () => {
+    const bytes = new Uint8Array([
+      ...[...SAMPLE_JA].flatMap((ch) => {
+        const b = sjisBytes(ch)
+        return b
+      })
+    ])
+    const r = decodeText(bytes)
+    expect(r.encoding).toBe('shift-jis')
+    expect(r.text).toBe(SAMPLE_JA)
+  })
+  it('沒有 BOM 的 UTF-16 LE／BE(中文與英文)', () => {
+    expect(decodeText(utf16(SAMPLE_TW, true))).toEqual({ text: SAMPLE_TW, encoding: 'utf-16le-nobom' })
+    expect(decodeText(utf16(SAMPLE_TW, false))).toEqual({ text: SAMPLE_TW, encoding: 'utf-16be-nobom' })
+    expect(decodeText(utf16('Hello world, this is a plain English script.', true)).encoding).toBe('utf-16le-nobom')
+    expect(decodeText(utf16('Hello world, this is a plain English script.', false)).encoding).toBe('utf-16be-nobom')
+  })
+  it('不能回歸:Big5／GBK 的中文(含夾英文、很短、英文為主夾幾個中文字)仍判對', () => {
+    const mixedTw = 'Hello 大家好，今天要介紹 ScriptZen 這個 app，它可以 record 你的畫面。'
+    expect(decodeText(encoder('big5')(mixedTw)).encoding).toBe('big5')
+    const mixedCn = 'Hello 大家好，今天要介绍 ScriptZen 这个 app，它可以 record 你的画面。'
+    expect(decodeText(encoder('gbk')(mixedCn)).encoding).toBe('gbk')
+    const englishWithFew = 'The product is called 真詞 and it is a teleprompter for creators who record their screen every day.'
+    expect(decodeText(encoder('big5')(englishWithFew)).encoding).toBe('big5')
+    expect(decodeText(encoder('gbk')('你好，世界')).encoding).toBe('gbk')
+    expect(decodeText(encoder('big5')('你好，世界')).encoding).toBe('big5')
+  })
+  it('looksBinary:NUL／大量控制字元是二進位;一般文字不是', () => {
+    expect(looksBinary(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 8]))).toBe(true)
+    expect(looksBinary(new Uint8Array(Array.from({ length: 200 }, (_, i) => (i % 3 === 0 ? 1 : 65))))).toBe(true)
+    expect(looksBinary(new TextEncoder().encode('第一行\r\n第二行\t\n'))).toBe(false)
+    expect(looksBinary(cp1252(SAMPLE_EN))).toBe(false)
+  })
+  it('二進位檔改名成 .txt 匯入 → 明確拒絕,不是匯入亂碼', async () => {
+    const bin = new Uint8Array(400).map((_, i) => (i * 37) % 251)
+    await expect(buildImportPreview('fake.txt', bin)).rejects.toThrow(/不是文字檔/)
+  })
+  it('依內容猜的編碼會在預覽裡提醒', async () => {
+    const p = await buildImportPreview('en.txt', cp1252(SAMPLE_EN))
+    expect(p.encodingText).toContain('Windows-1252')
+    expect(p.warnings.join('')).toContain('已依內容判斷為')
   })
 })
 
