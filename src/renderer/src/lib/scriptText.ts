@@ -14,12 +14,14 @@
  * 不改變可見文字,所以也不會改變「字數」的使用者感受。
  */
 // 用跳脫碼寫而不是字面字元:原始碼裡的不可見字元看不出來,也會被編輯器悄悄吃掉
+import { stripDisplayHazards } from '@shared/displayText'
+
 const INVISIBLE = /[\u200B\u2060\uFEFF\u00AD\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 const ODD_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F]/g
 const LINE_SEPARATORS = /[\u2028\u2029]/g
 
 export function cleanScriptText(text: string): string {
-  return text
+  return stripDisplayHazards(text)
     .replace(/\r\n?/g, '\n')
     .replace(LINE_SEPARATORS, '\n')
     .replace(INVISIBLE, '')

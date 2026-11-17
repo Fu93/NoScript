@@ -12,6 +12,7 @@ import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
 import { consumeStartupNotice, mergeSettingsPatch, sanitizeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
+import { stripDisplayHazards } from '@shared/displayText'
 import { cloudSttHttpFailure, cloudSttThrownFailure } from './cloudSttErrors'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
@@ -303,8 +304,8 @@ export function registerIpc(): void {
     if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
       const raw = payload as Record<string, unknown>
       state.lastOverlayPayload = {
-        ...(typeof raw.title === 'string' ? { title: raw.title.slice(0, 200) } : {}),
-        ...(typeof raw.content === 'string' ? { content: raw.content.slice(0, 4_000_000) } : {}),
+        ...(typeof raw.title === 'string' ? { title: stripDisplayHazards(raw.title.slice(0, 200)) } : {}),
+        ...(typeof raw.content === 'string' ? { content: stripDisplayHazards(raw.content.slice(0, 4_000_000)) } : {}),
         ...(Number.isFinite(raw.scriptId) ? { scriptId: raw.scriptId as number } : {}),
         ...(typeof raw.lang === 'string' ? { lang: raw.lang.slice(0, 10) } : {}),
         ...(raw.sync === true ? { sync: true } : {})
@@ -345,8 +346,8 @@ export function registerIpc(): void {
     const clamped: OverlayShowPayload = {}
     // typeof 而非 truthy:使用者把稿清空後存檔,content 是 '' —— 也必須同步過去,
     // 否則浮層會繼續顯示清空前的舊稿。
-    if (typeof payload.title === 'string') clamped.title = payload.title.slice(0, 200)
-    if (typeof payload.content === 'string') clamped.content = payload.content.slice(0, 4_000_000)
+    if (typeof payload.title === 'string') clamped.title = stripDisplayHazards(payload.title.slice(0, 200))
+    if (typeof payload.content === 'string') clamped.content = stripDisplayHazards(payload.content.slice(0, 4_000_000))
     if (Number.isFinite(payload.scriptId)) clamped.scriptId = payload.scriptId
     const { sync: _ignored, ...rest } = clamped
     state.lastOverlayPayload = rest
