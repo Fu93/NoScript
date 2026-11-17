@@ -1361,6 +1361,8 @@ export default function Scripts({
       )}
       {/* 講稿列表 */}
       <div className="flex w-72 shrink-0 flex-col border-r border-rule bg-ink-900">
+        {/* 頁首標題：給螢幕閱讀器（axe：page-has-heading-one）；畫面上由左側導覽列說明目前頁面 */}
+        <h1 className="sr-only">講稿</h1>
         <div className="space-y-2.5 p-4">
           <div className="flex gap-2">
             <button className="btn-primary flex-1 text-xs" disabled={loadingScripts || !!loadError} onClick={() => void newScript()}>

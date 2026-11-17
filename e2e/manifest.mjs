@@ -38,6 +38,7 @@ export const BLOCKING_SPECS = [
   'overlay-giant-line.spec.ts',
   'keys-hardening.spec.ts',
   'overlay-display-hazards.spec.ts',
+  'a11y-round13.spec.ts',
   'overlay-chapter-landing.spec.ts',
   'overlay-edit-during-playback.spec.ts',
   'overlay-font-change-position.spec.ts',

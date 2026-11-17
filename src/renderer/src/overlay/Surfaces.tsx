@@ -309,7 +309,11 @@ export function ScrollSurface({
     <div
       ref={scrollRef}
       data-scroll-surface="1"
-      className="min-h-0 flex-1 cursor-pointer overflow-y-auto px-7 py-5"
+      // 鍵盤可聚焦（Tab）才能用方向鍵捲動；沒有它，只用鍵盤的人完全進不到講稿區（axe：scrollable-region-focusable）
+      tabIndex={0}
+      role="region"
+      aria-label="講稿內容"
+      className="min-h-0 flex-1 cursor-pointer overflow-y-auto px-7 py-5 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-300"
       style={{ scrollbarWidth: 'none', marginBottom: bottomInset }}
       onClick={followChunks ? undefined : onTogglePlay}
       onWheel={(e) => onWheelAdjust(e.deltaY)}
