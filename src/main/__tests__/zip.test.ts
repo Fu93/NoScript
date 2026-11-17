@@ -62,10 +62,10 @@ describe('zip 寫出器', () => {
     try {
       const f = join(dir, 't.zip')
       writeFileSync(f, createZip([{ name: 'x.txt', data: Buffer.from('hello 你好') }, { name: 'logs/y.log', data: Buffer.from('log') }]))
-      const py = spawnSync('python3', ['-c', `import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(z.read('x.txt').decode())`, f], { encoding: 'utf8' })
-      if (py.status === 0) expect(py.stdout.trim()).toBe('hello 你好')
+      const py = spawnSync('python3', ['-c', `import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;sys.stdout.buffer.write(z.read('x.txt'))`, f])
+      if (py.status === 0) expect(py.stdout.toString('utf8')).toBe('hello 你好') // 以位元組輸出：Windows 的 python 預設 stdout 是 cp1252
       else if (py.error) return // 沒有 python3 就略過（CI 的 Windows 可能沒有）
-      else throw new Error(py.stderr)
+      else throw new Error(py.stderr.toString('utf8'))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

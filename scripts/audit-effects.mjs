@@ -41,7 +41,8 @@
  *
  * 執行:npm run audit:effects(需先 npm run build)
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron } from 'playwright'
 import { createReport } from './lib/audit-report.mjs'
@@ -3213,6 +3214,41 @@ async function stepSettingsExtra(app, main, stt) {
       )
     }
   }
+
+  // 「匯出診斷包」(疑難排解區)。效果 = 在使用者選的位置真的寫出一個 zip。
+  // 對話框以 stub 取代(headless 沒有人按「儲存」),所以量到的是主程序真的組包、真的落檔;
+  // zip 的檔名清單存在區域標頭裡(不壓縮),可以不靠解壓就確認三份必備檔都在。
+  // 內容是否遮蔽金鑰與路徑,由 diagnosticsBundle 單元測試與 e2e/diagnostics-bundle.spec.ts 覆蓋。
+  const pBundle = probe(idKey('settings', 'export-diagnostics-bundle'), '設定')
+  const bundleDir = mkdtempSync(join(tmpdir(), 'audit-bundle-'))
+  const bundlePath = join(bundleDir, 'bundle.zip')
+  await app.evaluate(({ dialog }, target) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
+  }, bundlePath)
+  const bundleClick = await clickEffectId(main, 'export-diagnostics-bundle')
+  if (bundleClick !== true) {
+    pBundle.unreachable('已回到設定頁,但「匯出診斷包」鈕找不到或點不到')
+  } else {
+    let size = 0
+    let head = ''
+    for (let k = 0; k < 30 && size === 0; k++) {
+      await sleep(300)
+      try {
+        const buf = readFileSync(bundlePath)
+        size = buf.length
+        head = buf.toString('latin1')
+      } catch {
+        /* 還沒寫出來 */
+      }
+    }
+    const names = ['README.txt', 'diagnostics.txt', 'system.txt'].filter((n) => head.includes(n))
+    if (size > 200 && head.startsWith('PK') && names.length === 3) {
+      pBundle.works(`寫出 ${size} B 的 zip,內含 ${names.join('、')}`, EVIDENCE.DATA)
+    } else {
+      pBundle.dead(`按下去後 zip 不合格:size=${size} PK=${head.startsWith('PK')} 找到的檔=${JSON.stringify(names)}`)
+    }
+  }
+  rmSync(bundleDir, { recursive: true, force: true })
 }
 
 // (「複製診斷報告」的探針在 stepSettingsExtra 裡 —— 它需要 stt 才能斷言

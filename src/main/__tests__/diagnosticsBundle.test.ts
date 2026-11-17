@@ -1,18 +1,18 @@
 import { describe, it, expect } from 'vitest'
 import { assembleBundle, bundleFileName, scrubText, MAX_LINE_CHARS } from '../diagnosticsBundle'
 
-const home = 'C:\\Users\\nn201'
-const userData = 'C:\\Users\\nn201\\AppData\\Roaming\\ai-teleprompter'
+const home = 'C:\\Users\\alice'
+const userData = 'C:\\Users\\alice\\AppData\\Roaming\\ai-teleprompter'
 
 describe('診斷包的隱私規則（這個檔案會離開這台電腦）', () => {
   it('使用者資料夾路徑換成佔位符：兩種斜線、大小寫都算', () => {
     const t = [
       `載入失敗 ${userData}\\logs\\main.log`,
-      `at C:/Users/NN201/AppData/Local/Temp/x.js:1`,
+      `at C:/Users/ALICE/AppData/Local/Temp/x.js:1`,
       `D:\\other\\path`
     ].join('\n')
     const out = scrubText(t, { home, userData })
-    expect(out).not.toMatch(/nn201/i)
+    expect(out).not.toMatch(/alice/i)
     expect(out).toContain('%USERDATA%\\logs\\main.log')
     expect(out).toContain('%USERPROFILE%/AppData/Local/Temp/x.js:1')
     expect(out).toContain('D:\\other\\path')
@@ -54,7 +54,7 @@ describe('診斷包的隱私規則（這個檔案會離開這台電腦）', () =
     const names = entries.map((e) => e.name)
     expect(names).toEqual(['README.txt', 'diagnostics.txt', 'system.txt', 'logs/main.log', 'logs/evil.log'])
     const all = entries.map((e) => e.data.toString('utf8')).join('\n')
-    expect(all).not.toMatch(/nn201/i)
+    expect(all).not.toMatch(/alice/i)
     expect(all).not.toContain('sk-live-secret1234567890')
     expect(all).not.toContain('SHOULD NOT BE HERE')
     expect(all).not.toContain('zzz')
