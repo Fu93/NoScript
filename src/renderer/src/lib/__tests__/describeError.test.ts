@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classifyError, describeError, isActionable } from '../describeError'
+import { classifyError, describeError, describeErrorAction, isActionable } from '../describeError'
 
 // 這組測試的價值在於「不要給錯誤的診斷」。
 // 反例:Record 停止時原本把「辨識失敗」說成「沒有偵測到語音」,
@@ -276,5 +276,35 @@ describe('describeError:語音模型下載', () => {
     const m = describeError(new Error('模型下載失敗:Failed to fetch'))
     expect(m).toContain('再按一次')
     expect(m).not.toContain('重試')
+  })
+})
+
+describe('講稿庫(ctx.store)的失敗要說講稿,不是語音模型(第十二輪 P2-2／P2-3)', () => {
+  const quota = Object.assign(new Error('The current transaction exceeded its quota limitations.'), { name: 'QuotaExceededError' })
+  const backing = Object.assign(new Error('Internal error opening backing store for indexedDB.open.'), { name: 'UnknownError' })
+
+  it('寫入 + 空間不足 → E_STORAGE_DISK_FULL,而不是借用「語音模型下載失敗」', () => {
+    expect(classifyError(quota)).toBe('E_MODEL_DISK_FULL') // 沒有 ctx 時維持舊行為
+    expect(classifyError(quota, { store: 'write' })).toBe('E_STORAGE_DISK_FULL')
+    const d = describeErrorAction(quota, { store: 'write' })
+    expect(d.body).toContain('講稿')
+    expect(d.body).toContain('不會遺失')
+    expect(d.body).not.toContain('語音')
+  })
+  it('寫入 + 其他原因 → E_STORAGE_WRITE_FAILED,仍承諾內容還在、會重試', () => {
+    const d = describeErrorAction(backing, { store: 'write' })
+    expect(d.code).toBe('E_STORAGE_WRITE_FAILED')
+    expect(d.body).toContain('自動重試')
+  })
+  it('讀取失敗 → 中文說明,且明講講稿沒有被刪除(原本是英文 UnknownError 原文)', () => {
+    const d = describeErrorAction(backing, { store: 'read' })
+    expect(d.code).toBe('E_STORAGE_READ_FAILED')
+    expect(d.body).toContain('沒有被刪除')
+    expect(d.body).not.toMatch(/backing store|UnknownError/)
+  })
+  it('我們自己拋的中文錯誤原樣保留(例如「講稿已不存在」)', () => {
+    const d = describeErrorAction(new Error('講稿已不存在，請重新開啟講稿'), { store: 'write' })
+    expect(d.known).toBe(false)
+    expect(d.body).toBe('講稿已不存在，請重新開啟講稿')
   })
 })

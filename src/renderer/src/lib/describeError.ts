@@ -116,6 +116,8 @@ interface MatchRule {
   code: ErrorCode | ((ctx: ErrorContext) => ErrorCode)
 }
 
+const DISK_FULL_RE = /ENOSPC|QuotaExceeded|quota.*exceed|disk.*(full|space)|no space left|磁碟.*(滿|空間不足)|空間不足/i
+
 const MATCH_RULES: MatchRule[] = [
   {
     // 磁碟/配額不足,排在**所有下載類之前**。
@@ -183,6 +185,12 @@ const MATCH_RULES: MatchRule[] = [
  */
 export function classifyError(err: unknown, ctx: ErrorContext = {}): ErrorCode {
   const text = textOf(err)
+  // 講稿庫（IndexedDB）的讀寫失敗：呼叫端用 ctx.store 明說，才不會被下面「磁碟滿 = 模型下載失敗」
+  // 那條規則借走。我們自己拋的中文錯誤（例如「講稿已不存在」）本身就能讀，原樣交回。
+  if (ctx.store && !/[\u4e00-\u9fff]/.test(text)) {
+    if (ctx.store === 'read') return 'E_STORAGE_READ_FAILED'
+    return DISK_FULL_RE.test(text) ? 'E_STORAGE_DISK_FULL' : 'E_STORAGE_WRITE_FAILED'
+  }
   for (const r of MATCH_RULES) {
     if (!r.test.test(text)) continue
     return typeof r.code === 'function' ? r.code(ctx) : r.code

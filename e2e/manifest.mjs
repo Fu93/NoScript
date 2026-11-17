@@ -75,6 +75,8 @@ export const BLOCKING_SPECS = [
   'app-menu-hardening.spec.ts',
   // 第十三輪:浮層尺寸上下限(IPC 荒謬值不掛 App、被汙染的 settings.json 啟動時自癒)
   'overlay-size-clamp.spec.ts',
+  // 第十三輪:磁碟滿時自動存檔失敗要有聲(中文、內容留著、自動重試);資料庫打不開不能裝成空庫
+  'storage-failure.spec.ts',
   // 第十一輪:說明文字不留孤字行(校準頁原有兩處「…跳\n過」「…兩回\n事」)。量真實排版,
   // 因為 text-wrap: pretty 對 CJK 沒有作用,只能靠量測守住。
   'layout-orphans.spec.ts',

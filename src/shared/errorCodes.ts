@@ -35,6 +35,9 @@ export type ErrorCode =
   | 'E_NETWORK_GENERIC'
   | 'E_MODEL_DOWNLOAD_FAILED'
   | 'E_MODEL_DISK_FULL'
+  | 'E_STORAGE_DISK_FULL'
+  | 'E_STORAGE_WRITE_FAILED'
+  | 'E_STORAGE_READ_FAILED'
   | 'E_UNKNOWN'
 
 /**
@@ -65,9 +68,18 @@ export type ErrorProvider = 'cloud-api'
  */
 export type ErrorDevice = 'mic' | 'camera'
 
+/**
+ * 本機講稿庫（IndexedDB）的讀或寫。第十三輪新增：
+ * 磁碟滿時 Chromium 吐出的是 `QuotaExceededError`／「UnknownError Internal error opening
+ * backing store」這類英文原文，而且 `E_MODEL_DISK_FULL` 的說法是「語音模型下載失敗」，
+ * 套到講稿上是錯的。有了這根軸，講稿庫的失敗才能說對的話。
+ */
+export type ErrorStore = 'read' | 'write'
+
 export interface ErrorContext {
   provider?: ErrorProvider
   device?: ErrorDevice
+  store?: ErrorStore
 }
 
 /** 可行動提示裡,使用者可以按的下一個步驟。宣告式(不帶 callback)。 */
@@ -286,6 +298,40 @@ export const ERROR_CODES: Record<ErrorCode, ErrorCodeInfo> = {
     message:
       '這台電腦的磁碟空間不足，語音模型下載失敗。請清出空間後再按一次「開始」，或到「設定 → 語音辨識」改用 tiny（約 75MB）或改用雲端辨識。',
     actions: [SETTINGS_STT],
+    retryable: true
+  },
+
+  /**
+   * 講稿存不進去，因為磁碟（或瀏覽器配額）滿了。
+   * 重點是三句話：修改還在畫面上、不會遺失；清出空間就會自動重試；現在可以先把內容複製出來。
+   */
+  E_STORAGE_DISK_FULL: {
+    code: 'E_STORAGE_DISK_FULL',
+    title: '磁碟空間不足，講稿存不進去',
+    message:
+      '這台電腦的磁碟空間不足，講稿暫時存不進去。畫面上的修改還在，不會遺失；清出空間後會自動重試。想先保險的話，可以把內容全選複製出來。',
+    actions: [],
+    retryable: true
+  },
+  /** 講稿存不進去，原因不明（不是明確的空間不足）。同樣：內容還在、會重試。 */
+  E_STORAGE_WRITE_FAILED: {
+    code: 'E_STORAGE_WRITE_FAILED',
+    title: '講稿暫時存不進去',
+    message:
+      '講稿暫時存不進去（可能是磁碟空間不足或資料夾無法寫入）。畫面上的修改還在，不會遺失；程式會自動重試。想先保險的話，可以把內容全選複製出來。',
+    actions: [],
+    retryable: true
+  },
+  /**
+   * 講稿庫讀不出來。要同時回答使用者此刻最怕的那件事：我的講稿呢？
+   * （第十二輪：資料其實都在，但畫面是「尚未建立講稿」，會讓人去新建。）
+   */
+  E_STORAGE_READ_FAILED: {
+    code: 'E_STORAGE_READ_FAILED',
+    title: '講稿庫暫時讀不出來',
+    message:
+      '講稿庫暫時讀不出來，可能是磁碟空間不足或資料夾無法讀寫。你的講稿沒有被刪除；清出空間後重新開啟程式就會回來。在那之前請先不要新增講稿。',
+    actions: [],
     retryable: true
   },
 

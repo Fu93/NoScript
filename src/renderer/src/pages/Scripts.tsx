@@ -4,7 +4,7 @@ import { FileDown, FilePlus2, FolderOpen, Info, Loader2, Pause, Play, Save, Sear
 import { db } from '../lib/db'
 import type { OverlayDisplayMode, Script } from '@shared/types'
 import { cn, formatClock, formatDateTime, formatDuration, normalizeScriptTitle } from '../lib/utils'
-import { AUTOSAVE_DELAY_MS, createAutosave } from '../lib/autoSave'
+import { AUTOSAVE_DELAY_MS, createAutosave, saveRetryDelayMs } from '../lib/autoSave'
 import { createScriptWriteQueue } from '../lib/scriptWriteQueue'
 import { toast } from '../lib/toast'
 import { reportError } from '../lib/reportError'
@@ -93,6 +93,15 @@ export default function Scripts({
    * 這個確認從一個小實驗變成一眼可見的事實。
    */
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  /**
+   * 自動存檔失敗(磁碟滿等)的狀態(第十三輪 P2-2)。以前只寫一行日誌,畫面與「還沒到點」完全一樣,
+   * 使用者以為存了,實際上沒有。現在:紅字說清楚「還沒存進去、內容還在」,並用指數退避重試。
+   */
+  const [saveFailure, setSaveFailure] = useState<{ attempts: number } | null>(null)
+  const saveFailureRef = useRef<{ attempts: number } | null>(null)
+  const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 講稿庫讀不出來(IndexedDB 打不開):不能裝成「尚未建立講稿」(第十三輪 P2-3) */
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   /**
    * 自動存檔的接線。
@@ -139,11 +148,15 @@ export default function Scripts({
   useEffect(() => {
     autosaveRef.current?.cancel()
     setSavedAt(null)
+    clearSaveFailure()
   }, [selectedId])
 
   // 卸載時取消。反過來說:**切換頁面不會取消**,使用者打了字還沒停手就離開,
   // 那一次寫入仍然必須發生 —— 否則離開這一頁就等於回到沒有自動存檔的世界。
-  useEffect(() => () => autosaveRef.current?.cancel(), [])
+  useEffect(() => () => {
+    autosaveRef.current?.cancel()
+    if (saveRetryTimerRef.current !== null) clearTimeout(saveRetryTimerRef.current)
+  }, [])
 
   // 未存變更狀態上報給 App:側欄切頁前的防呆要看到這個旗標
   useEffect(() => {
@@ -260,7 +273,8 @@ export default function Scripts({
       try {
         await loadScripts()
       } catch (err) {
-        reportError('講稿清單載入失敗', err, { event: 'storage_read_failed' })
+        reportError('講稿清單載入失敗', err, { event: 'storage_read_failed', store: 'read' })
+        setLoadError(describeError(err, { store: 'read' }))
       } finally {
         setLoadingScripts(false)
       }
@@ -384,6 +398,36 @@ export default function Scripts({
    * —— 使用者只是打了一段字,不是執行了一個動作。留 dirty 讓他在關窗時還被問,
    * 並寫進診斷日誌。
    */
+  const clearSaveFailure = (): void => {
+    if (saveRetryTimerRef.current !== null) {
+      clearTimeout(saveRetryTimerRef.current)
+      saveRetryTimerRef.current = null
+    }
+    saveFailureRef.current = null
+    setSaveFailure(null)
+  }
+
+  /** 自動存檔失敗:第一次跳 toast(寫進診斷),之後只更新紅字並排下一次重試。 */
+  const noteSaveFailure = (err: unknown): void => {
+    const first = saveFailureRef.current === null
+    const attempts = (saveFailureRef.current?.attempts ?? 0) + 1
+    saveFailureRef.current = { attempts }
+    setSaveFailure({ attempts })
+    if (first) reportError('自動儲存失敗', err, { event: 'storage_write_failed', store: 'write' })
+    if (saveRetryTimerRef.current !== null) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = setTimeout(() => {
+      saveRetryTimerRef.current = null
+      void persistQuietlyRef.current?.()
+    }, saveRetryDelayMs(attempts))
+  }
+
+  /** 存好了:若先前失敗過,明講「剛才的修改沒有遺失」。 */
+  const noteSaveRecovered = (): void => {
+    if (saveFailureRef.current === null) return
+    clearSaveFailure()
+    toast.success('已存好了，剛才的修改沒有遺失。')
+  }
+
   const persistQuietly = async (): Promise<boolean> => {
     if (selectedId == null || !dirty) return false
     const id = selectedId
@@ -401,8 +445,10 @@ export default function Scripts({
       void window.api
         .logFromRenderer('WARN', `講稿自動儲存失敗：${err instanceof Error ? err.message : String(err)}`)
         .catch(() => undefined)
+      noteSaveFailure(err)
       return false
     }
+    noteSaveRecovered()
     // 切換講稿時編輯器從清單快照載入。只更新已落盤的文字，不動排序時間，
     // 避免自動存檔讓清單跳位；即使寫入期間又有新編輯，這份快照仍須反映 DB。
     setScripts((list) => list.map((item) => item.id === id
@@ -432,9 +478,10 @@ export default function Scripts({
       if (updated === 0) throw new Error('講稿已不存在，請重新開啟講稿')
     } catch (err) {
       // 寫入失敗(磁碟滿/隱私模式等)要有聲:保持 dirty 讓使用者重試,而不是看著「已儲存」以為存好了
-      toast.error(`儲存失敗。${describeError(err)}`)
+      toast.error(`儲存失敗。${describeError(err, { store: 'write' })}`)
       return false
     }
+    noteSaveRecovered()
     setScripts((list) => list.map((item) => item.id === id
       ? { ...item, title: storedTitle, content: draft.content, updatedAt }
       : item))
@@ -1316,12 +1363,12 @@ export default function Scripts({
       <div className="flex w-72 shrink-0 flex-col border-r border-rule bg-ink-900">
         <div className="space-y-2.5 p-4">
           <div className="flex gap-2">
-            <button className="btn-primary flex-1 text-xs" disabled={loadingScripts} onClick={() => void newScript()}>
+            <button className="btn-primary flex-1 text-xs" disabled={loadingScripts || !!loadError} onClick={() => void newScript()}>
               <FilePlus2 size={14} /> 新講稿
             </button>
             <button
               className="btn-outline text-xs"
-              disabled={loadingScripts}
+              disabled={loadingScripts || !!loadError}
               title="匯入講稿：.txt .md .docx .pptx .pdf .rtf .html .srt .vtt"
               onClick={() => fileInputRef.current?.click()}
             >
@@ -1377,7 +1424,9 @@ export default function Scripts({
         <div className="flex-1 overflow-y-auto px-2 pb-3">
           {filtered.length === 0 && (
             <div className="px-3 py-6 text-center text-xs text-ink-400">
-              {loadingScripts ? '載入講稿中…' : scripts.length === 0 ? '尚未建立講稿' : (
+              {loadingScripts ? '載入講稿中…' : loadError ? (
+                <span className="text-bad-600" data-load-error="list">講稿庫讀不出來</span>
+              ) : scripts.length === 0 ? '尚未建立講稿' : (
                 <>
                   沒有符合的講稿
                   {query && (
@@ -1595,8 +1644,18 @@ export default function Scripts({
         )}
         {selectedId == null ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-ink-400">
-            <span>{loadingScripts ? '載入講稿中…' : '選擇或建立一份講稿'}</span>
-            {!loadingScripts && (
+            {loadError && !loadingScripts ? (
+              <div role="alert" data-load-error="panel" className="flex max-w-md flex-col items-center gap-3 text-center">
+                <span className="text-base font-medium text-ink-100">講稿庫暫時讀不出來</span>
+                <span className="text-xs leading-relaxed text-ink-300">{loadError}</span>
+                <button className="btn-outline text-xs" onClick={() => window.location.reload()}>
+                  重新讀取
+                </button>
+              </div>
+            ) : (
+              <span>{loadingScripts ? '載入講稿中…' : '選擇或建立一份講稿'}</span>
+            )}
+            {!loadingScripts && !loadError && (
               <>
                 <div className="flex items-center gap-2">
                   <button className="btn-primary text-xs" onClick={() => void newScript()}>
@@ -1671,6 +1730,16 @@ export default function Scripts({
                   那個登記表會開始漏掉新的按鈕身分,於是「按了沒效果」的檢查
                   對**這一頁**失效,而它失效的原因正是我加的這行字。
                   非互動的 <span> 不會被列舉成控制項,所以時間放這裡是安全的。 */}
+              {dirty && saveFailure && (
+                <span
+                  role="status"
+                  data-save-failed="1"
+                  className="shrink-0 text-[11px] leading-tight text-bad-600"
+                  title="自動儲存失敗，程式會自動重試；也可以按「儲存」立刻再試一次。"
+                >
+                  還沒存進去，內容仍在畫面上，會自動重試
+                </span>
+              )}
               {!dirty && savedAt != null && (
                 <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-400">
                   已寫入 {formatClock(savedAt)}

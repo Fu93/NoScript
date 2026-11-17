@@ -93,3 +93,16 @@ describe('createAutosave', () => {
     }
   })
 })
+
+describe('saveRetryDelayMs（第十二輪 P2-2:磁碟滿時自動存檔失敗後的退避）', () => {
+  it('5s、10s、20s、40s,之後封頂 60s', async () => {
+    const { saveRetryDelayMs } = await import('../autoSave')
+    expect([1, 2, 3, 4, 5, 6, 50].map(saveRetryDelayMs)).toEqual([5000, 10000, 20000, 40000, 60000, 60000, 60000])
+  })
+  it('壞輸入不會得到 0 或負數(避免失控的密集重試)', async () => {
+    const { saveRetryDelayMs } = await import('../autoSave')
+    expect(saveRetryDelayMs(0)).toBe(5000)
+    expect(saveRetryDelayMs(-3)).toBe(5000)
+    expect(saveRetryDelayMs(2.9)).toBe(10000)
+  })
+})

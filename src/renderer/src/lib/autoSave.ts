@@ -71,3 +71,12 @@ export function createAutosave(delayMs: number, run: () => void | Promise<unknow
     }
   }
 }
+
+/**
+ * 自動存檔失敗後的重試間隔（第十三輪 P2-2）：5s、10s、20s、40s，之後每 60s。
+ * 第 N 次失敗後等多久再試。磁碟滿通常要使用者動手清空間，密集重試只會製造噪音與寫入壓力。
+ */
+export function saveRetryDelayMs(failures: number): number {
+  const n = Math.max(1, Math.floor(failures))
+  return Math.min(60_000, 5_000 * 2 ** (n - 1))
+}
