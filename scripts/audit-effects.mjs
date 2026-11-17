@@ -4421,7 +4421,6 @@ async function stepInventory(app, main, stt) {
       const taDlg = main.locator('main textarea').first()
       await taDlg.click().catch(() => {})
       const imp = await importAndExpectConfirmDialog(main, taDlg, '狀態')
-      const clicked = true
       const opened = imp.up
       if (!opened) {
         blocked(`狀態:${st.id}`, '匯入覆蓋時確認對話框沒有出現')
