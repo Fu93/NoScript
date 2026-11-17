@@ -130,6 +130,11 @@ let startupNotice: StartupNotice | null = null
 /** 最近一次 mergeLoadedSettings 遷移掉的熱鍵欄位（loadSettings 讀完就清） */
 let lastHotkeyMigration: string[] = []
 
+/** 其他模組（例如 keys.enc 檢查）要補一則啟動提示：已有更重要的就不蓋掉。 */
+export function offerStartupNotice(notice: StartupNotice): void {
+  if (!startupNotice || (startupNotice.level === 'info' && notice.level === 'error')) startupNotice = notice
+}
+
 /** 單次取出啟動提示(renderer 掛載後經 IPC.StartupNotice 拿) */
 export function consumeStartupNotice(): StartupNotice | null {
   const v = startupNotice

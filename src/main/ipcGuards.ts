@@ -101,7 +101,17 @@ export function sanitizeSecureKeys(v: unknown): { sttApiKey?: string } | null {
   const out: { sttApiKey?: string } = {}
   if (typeof k.sttApiKey === 'string') {
     if (k.sttApiKey.length > 4096) return null
+    if (k.sttApiKey === MASKED_KEY) return null // 遮罩值不是金鑰：防止「把遮罩寫回去」覆蓋真的金鑰
     out.sttApiKey = k.sttApiKey
   }
+  return out
+}
+
+/** keysGet 給非主視窗（浮層）的版本：只告訴「有沒有」，不給明文（第十二輪 P3-6）。 */
+export const MASKED_KEY = '••••••••'
+export function maskSecureKeys(keys: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!keys) return keys
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(keys)) out[k] = typeof v === 'string' && v ? MASKED_KEY : v
   return out
 }

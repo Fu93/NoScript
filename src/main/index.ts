@@ -14,7 +14,7 @@ import {
 } from './windows'
 import { installPermissionHandlers } from './permissions'
 import { registerHotkeys, registerIpc } from './ipc'
-import { consumeSettingsLoadFallback, flushSettingsSave, saveSettings } from './settings'
+import { consumeSettingsLoadFallback, flushSettingsSave, offerStartupNotice, saveSettings } from './settings'
 import { initLogging, logMain } from './logging'
 import { recordEvent } from './events'
 import { DEBUG } from './debug'
@@ -22,7 +22,7 @@ import { appMenuPlan, macMinimalMenuTemplate } from './appMenu'
 import { initUpdater } from './updater'
 import { createQuitGuard } from './quitGuard'
 import { createTray, destroyTray } from './tray'
-import { migrateLegacyKeys } from './secureKeys'
+import { KEYS_CORRUPT_NOTICE, checkUserKeysFile, migrateLegacyKeys } from './secureKeys'
 import { registerAppAssetProtocol, registerAppAssetScheme } from './appProtocol'
 import { resolveE2EIsolation } from './e2eIsolation'
 import { shouldPinUserData } from './userDataPin'
@@ -108,6 +108,12 @@ if (!gotLock) {
     // safeStorage 必須等 Electron ready 後才可依賴；在此遷移舊 settings.json 明文金鑰。
     // saveSettings 走靜態 import:settings.ts 已被 state/ipc/windows 靜態引入,
     // 動態 import 只是讓 vite 每次啟動都警告「dynamic import will not move module」。
+    // keys.enc 解不開：留存原檔並給使用者一句話（以前是靜默當成沒有金鑰）
+    const keysCheck = checkUserKeysFile()
+    if (keysCheck.status === 'corrupt') {
+      logMain('WARN', `keys.enc 解不開（${keysCheck.reason}）${keysCheck.backupPath ? `，原檔留存為 ${keysCheck.backupPath}` : '，且無法改名留存'}`)
+      offerStartupNotice({ level: 'error', message: KEYS_CORRUPT_NOTICE(keysCheck.backupPath) })
+    }
     if (migrateLegacyKeys(state.settings)) {
       saveSettings(state.settings)
     }

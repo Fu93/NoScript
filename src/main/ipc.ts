@@ -22,7 +22,7 @@ import { gazeInfo, resolveGazeDock } from './gaze'
 import { applyMacPrivateCapture, macPrivateCaptureStatus } from './macCaptureHost'
 import { planShareShots } from '@shared/shareSimulation'
 import { getDisplaySize } from './displayInfo'
-import { clampMaxBytes, isSafeExternalUrl, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
+import { clampMaxBytes, isSafeExternalUrl, maskSecureKeys, sanitizeFileName, sanitizeSecureKeys, validateCloudTranscribeArgs } from './ipcGuards'
 
 /** 匯入備份的大小硬上限(renderer 傳來的 maxBytes 不得超過) */
 const MAX_IMPORT_BYTES_HARD = 200 * 1024 * 1024
@@ -908,7 +908,12 @@ export function registerIpc(): void {
   })
 
   // ---- 安全儲存裡的金鑰(keys.enc;雲端語音辨識用)----
-  ipcMain.handle(IPC.KeysGet, () => getUserKeys())
+  // 明文只給主視窗（設定頁要顯示／編輯它）；浮層等其他視窗只拿到「有沒有」。
+  // cloudTranscribe 的金鑰本來就由 main 端 getUserKeys() 補，浮層不需要明文。
+  ipcMain.handle(IPC.KeysGet, (e) => {
+    const keys = getUserKeys()
+    return e.sender === state.mainWindow?.webContents ? keys : maskSecureKeys(keys)
+  })
 
   ipcMain.handle(IPC.KeysSet, (_e, keys: unknown) => {
     // 只收已知欄位、限制長度(見 ipcGuards.sanitizeSecureKeys)
