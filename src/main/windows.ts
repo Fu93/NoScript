@@ -9,6 +9,7 @@ import { pickTestDisplay, placeOnDisplay } from './testDisplay'
 import { logMain } from './logging'
 import { trayIconPath } from './tray'
 import { DEBUG } from './debug'
+import { fitSizeToDisplays } from '@shared/overlayBounds'
 import { isBlockedBrowserShortcut } from './appMenu'
 import { applyMacPrivateCapture } from './macCaptureHost'
 import { broadcastSettings, state } from './state'
@@ -511,7 +512,10 @@ export function createOverlayWindow(): void {
   const testDisplay = 'x' in savedPos ? null : e2eTestDisplay()
   // 初始尺寸就跟著還原後的形態走:直接沿用展開尺寸的話,啟動時會先出現一個
   // 720×260 的暗方塊,renderer 掛載後才被還原成藥丸(那一眼就是「閃一下」)。
-  const initial = overlayShapeDesignSize(s.overlay) ?? { w: s.overlay.width, h: s.overlay.height }
+  const initial = fitSizeToDisplays(
+    overlayShapeDesignSize(s.overlay) ?? { w: s.overlay.width, h: s.overlay.height },
+    screen.getAllDisplays().map((d) => d.workArea)
+  )
   state.overlayWindow = new BrowserWindow({
     width: initial.w,
     height: initial.h,

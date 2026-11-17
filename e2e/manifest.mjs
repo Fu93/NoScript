@@ -73,6 +73,8 @@ export const BLOCKING_SPECS = [
   'scripts-delete-undo.spec.ts',
   // 第十三輪:正式版沒有 Electron 預設選單／Ctrl+R／Ctrl+Shift+I／Alt 選單列（兩個視窗）
   'app-menu-hardening.spec.ts',
+  // 第十三輪:浮層尺寸上下限(IPC 荒謬值不掛 App、被汙染的 settings.json 啟動時自癒)
+  'overlay-size-clamp.spec.ts',
   // 第十一輪:說明文字不留孤字行(校準頁原有兩處「…跳\n過」「…兩回\n事」)。量真實排版,
   // 因為 text-wrap: pretty 對 CJK 沒有作用,只能靠量測守住。
   'layout-orphans.spec.ts',

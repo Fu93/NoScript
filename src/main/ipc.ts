@@ -6,7 +6,8 @@ import {
   type AppSettings,
   type DebugOverlayAction,
 } from '@shared/types'
-import { EXPANDED_MIN, overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
+import { overlayShapeOf, patchTouchesOverlayWindow } from '@shared/overlayShapes'
+import { clampOverlayExpandedSize, clampOverlayLiveSize } from '@shared/overlayBounds'
 import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
@@ -409,11 +410,14 @@ export function registerIpc(): void {
     // 壞幀防護:Math.round(NaN)=NaN、Math.max(280,NaN) 仍是 NaN,會以 NaN 寫進 settings,
     // JSON 序列化成 null → 下次啟動 validateSettingsPatch 拒整份檔 → 全部設定回退預設。
     // morph 動畫的退化幀真的會送出 NaN(實測過),所以這裡必須在賦值之前擋掉。
-    if (!Number.isFinite(w) || !Number.isFinite(h)) return
+    // 第十二輪 P2-1:只擋 NaN 不夠 —— 1e9 會讓原生 setSize 直接把整個 App 帶走,
+    // 而且會被存進 settings.json 讓之後每次啟動都開不起來。上下限見 shared/overlayBounds.ts。
+    const size = clampOverlayExpandedSize(w, h)
+    if (!size) return
     const shape = overlayShapeOf(state.settings.overlay)
     if (shape === 'expanded') {
-      state.settings.overlay.width = Math.max(EXPANDED_MIN.w, Math.round(w))
-      state.settings.overlay.height = Math.max(EXPANDED_MIN.h, Math.round(h))
+      state.settings.overlay.width = size.w
+      state.settings.overlay.height = size.h
       saveSettings(state.settings)
     }
     applyOverlayWindowSettings()
@@ -427,7 +431,8 @@ export function registerIpc(): void {
    *  (兩者都是實測結論,見 windows.ts 的 createOverlayWindow)。 */
   ipcMain.handle(IPC.OverlaySetSizeLive, (_e, w: number, h: number) => {
     // 同 OverlaySetSize 的壞幀防護:每幀 setSize(NaN) 會讓 morph 動畫以原生例外收場。
-    if (!Number.isFinite(w) || !Number.isFinite(h)) return
+    const size = clampOverlayLiveSize(w, h)
+    if (!size) return
     if (state.overlayWindow && !state.overlayWindow.isDestroyed()) {
       // 形態下限必須跟著動畫走,理由見 applyOverlayMinSize 的註解。
       // 這裡不能整包走 applyOverlayWindowSettings:那會每帧做 setContentProtection 與
@@ -435,7 +440,7 @@ export function registerIpc(): void {
       applyOverlayMinSize()
       // 刻意不寫 settings.overlay.width/height:那兩個欄位是「使用者選的展開尺寸」，
       // 這條路徑每帧呼叫(morph 動畫)，寫進去等於用動畫中的尺寸不斷污染它。
-      state.overlayWindow.setSize(Math.round(w), Math.round(h))
+      state.overlayWindow.setSize(size.w, size.h)
     }
   })
 

@@ -14,6 +14,7 @@ import {
   loadSettings,
   loadSettingsFrom,
   mergeLoadedSettings,
+  mergeSettingsPatch,
   saveSettings,
   saveSettingsThrottled,
   writeSettingsFileAtomic
@@ -360,5 +361,24 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
       consumeSettingsLoadFallback()
       expect(readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))).toHaveLength(0)
     })
+  })
+})
+
+describe('第十二輪 P2-1:有限但荒謬的浮層數值在載入與寫入時被夾回', () => {
+  it('已被汙染的 settings.json（width=1e9）載入後回到合理範圍，而不是原樣帶進視窗建立', () => {
+    const loaded = mergeLoadedSettings(JSON.stringify({ overlay: { width: 1e9, height: 1e9, x: 1e9, y: 1e9, fontSize: 0 } }))
+    expect(loaded.overlay.width).toBe(7680)
+    expect(loaded.overlay.height).toBe(4320)
+    expect(loaded.overlay.fontSize).toBe(12)
+    expect([loaded.overlay.x, loaded.overlay.y]).toEqual([null, null])
+  })
+  it('寫入路徑（備份還原／setSettings）同一張桌子', () => {
+    const r = mergeSettingsPatch(structuredClone(DEFAULT_SETTINGS), { overlay: { width: 1e9, height: -9, opacity: 7 } })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.settings.overlay.width).toBe(7680)
+      expect(r.settings.overlay.height).toBe(40)
+      expect(r.settings.overlay.opacity).toBe(1)
+    }
   })
 })
