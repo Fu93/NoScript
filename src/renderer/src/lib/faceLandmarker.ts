@@ -5,22 +5,13 @@ import { APP_ASSET_MEDIAPIPE_BASE } from '@shared/appOrigin'
 import {
   IRIS_CENTER_MODEL_LEFT,
   IRIS_CENTER_MODEL_RIGHT,
-  createWithDelegateFallback,
-  type FaceDelegate
+  createWithDelegateFallback
 } from './faceLandmarkerConfig'
 import { isFrontalMatrix } from './facePose'
 import { irisScaleFromLandmarks } from './ipdMeasure'
 import { reportEvent } from './reportError'
 
 let landmarkerPromise: Promise<FaceLandmarker> | null = null
-
-/**
- * 實際用來建起模型的那一個 delegate;模型還沒建起來時為 null。
- *
- * 為什麼要留這個值:使用者回報「校準很慢 / 很耗電 / 風扇一直轉」時,第一個要
- * 回答的問題就是「他走的是 GPU 還是 CPU」—— 沒有這個值,那只能靠猜。
- */
-let activeFaceDelegate: FaceDelegate | null = null
 
 /**
  * mediapipe 資源的載入來源。
@@ -63,7 +54,6 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
         modelUrl(),
         (fs, options) => FaceLandmarker.createFromOptions(fs, options)
       )
-      activeFaceDelegate = delegate
       if (delegate !== 'GPU') {
         // 這**不是**失敗 —— 量測照常進行。但它是「為什麼這台機器的校準比較慢、
         // 比較耗電」的唯一答案,而這個問題在使用者回報時只能從日誌回答:
@@ -80,11 +70,6 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
     })
   }
   return landmarkerPromise
-}
-
-/** 目前實際使用的 delegate;模型還沒建起來(或建失敗)時為 null。 */
-export function activeDelegate(): FaceDelegate | null {
-  return activeFaceDelegate
 }
 
 export interface IrisDetection {

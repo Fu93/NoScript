@@ -88,29 +88,6 @@ export function formatClock(ts: number): string {
 }
 
 /**
- * 人話的檔案/磁碟大小。使用者看到的是 MB/GB,不是 bytes。
- *
- * 為什麼放在這裡而不是各自的模組:畫面上有兩個地方要說大小(講稿匯入的上限
- * 與語音模型下載的剩餘空間),而它們說的必須是同一種寫法 —— 兩份各自 `toFixed(1)`
- * 的實作會在某一天漂成「1.5 GB」與「1.50 GB」,而那種漂移沒有任何測試會紅。
- *
- * 拿不到可信數字(負數/NaN/Infinity)時回**空字串**而不是「0.0 MB」:
- * 一個看起來很具體的假數字比什麼都不說更糟。呼叫端負責決定要顯示什麼。
- */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return ''
-  const gb = 1024 ** 3
-  const mb = 1024 ** 2
-  return bytes >= gb ? `${(bytes / gb).toFixed(1)} GB` : `${(bytes / mb).toFixed(1)} MB`
-}
-
-let uidCounter = 0
-export function uid(): string {
-  uidCounter += 1
-  return `${Date.now().toString(36)}-${uidCounter}`
-}
-
-/**
  * 精度降級取代截斷(Island 慣例):寬度不足時直接降到前 N 字,永不出現「…」。
  * 比起 CSS truncate,保留完整資訊語意(關鍵詞可見即可用),也避免 CJK 斷字位置怪異。
  */
