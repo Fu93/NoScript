@@ -12,6 +12,7 @@ import type { DebugOverlayInfo, OverlayShowPayload } from '@shared/api'
 import { canSyncOverlayScript } from '@shared/overlayScript'
 import { AUDIT, DEBUG, E2E, E2E_ENV } from './debug'
 import { consumeStartupNotice, mergeSettingsPatch, sanitizeSettingsPatch, saveSettings, saveSettingsThrottled, setPersistFailureNotifier } from './settings'
+import { cloudSttHttpFailure, cloudSttThrownFailure } from './cloudSttErrors'
 import { describeOutboundDenial, normalizeCloudEndpointUrl } from './outbound/outboundEndpoint'
 import { getUserKeys, setUserKeys } from './secureKeys'
 import { importJsonFile } from './importJsonFile'
@@ -494,12 +495,12 @@ export function registerIpc(): void {
       })
       if (!res.ok) {
         const detail = await res.text().catch(() => '')
-        throw new Error(`語音 API 回應 ${res.status}: ${detail.slice(0, 200)}`)
+        return cloudSttHttpFailure(res.status, detail)
       }
       const data = (await res.json()) as { text?: string }
       return { ok: true, text: (data.text ?? '').trim() }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return cloudSttThrownFailure(err)
     }
   })
 

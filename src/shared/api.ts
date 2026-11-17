@@ -114,7 +114,7 @@ export interface Api {
   // 會把明文金鑰**交給任何掛了 preload 的視窗**(含浮層),cloudTranscribe 也接受
   // renderer 傳入的 apiKey fallback。要收緊的話:cloudTranscribe 以 main 端
   // getUserKeys() 為準、keysGet 只回「存在與否」,編輯框只在使用者輸入新值時寫回。
-  cloudTranscribe(args: CloudTranscribeArgs): Promise<{ ok: boolean; text?: string; error?: string }>
+  cloudTranscribe(args: CloudTranscribeArgs): Promise<{ ok: boolean; text?: string; error?: string; fatal?: boolean }>
   /** 安全儲存裡的雲端金鑰(keys.enc;現在只剩語音辨識那一顆)。明文往返,見上。 */
   keysGet(): Promise<Record<string, unknown> | null>
   keysSet(keys: Record<string, unknown>): Promise<boolean>

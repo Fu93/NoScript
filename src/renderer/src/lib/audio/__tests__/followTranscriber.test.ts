@@ -61,10 +61,62 @@ describe('雲端跟讀轉錄器', () => {
     expect(order).toEqual(['start1', 'end1', 'start2', 'end2'])
   })
 
-  it('一段失敗只讓那一段 reject,後面照常', async () => {
+  it('一段失敗只讓那一段 reject,退避期過後照常', async () => {
     let n = 0
-    const t = createCloudTranscriber(cloudStt(), async () => (++n === 1 ? { ok: false, error: '401 Unauthorized' } : { ok: true, text: '第二段' }))
-    await expect(t.transcribe(new Float32Array(10), 'zh')).rejects.toThrow('401')
+    let clock = 1000
+    const t = createCloudTranscriber(cloudStt(), async () => (++n === 1 ? { ok: false, error: '500 oops' } : { ok: true, text: '第二段' }), () => clock)
+    await expect(t.transcribe(new Float32Array(10), 'zh')).rejects.toThrow('500')
+    clock += 2_001
     await expect(t.transcribe(new Float32Array(10), 'zh')).resolves.toBe('第二段')
+  })
+
+  it('第十二輪 P3-4：失敗後退避——期間不再把聲音送出去，而且間隔倍增、成功即歸零', async () => {
+    let calls = 0
+    let ok = false
+    let clock = 0
+    const t = createCloudTranscriber(cloudStt(), async () => {
+      calls++
+      return ok ? { ok: true, text: '好了' } : { ok: false, error: '雲端語音 API 暫時出問題（500）' }
+    }, () => clock)
+    const seg = (): Promise<string> => t.transcribe(new Float32Array(10), 'zh')
+    await expect(seg()).rejects.toThrow('500')
+    expect(calls).toBe(1)
+    // 退避中（2 秒內）：連送 5 段都不會打到服務，錯誤原因照舊回報
+    for (let i = 0; i < 5; i++) {
+      clock += 300
+      await expect(seg()).rejects.toThrow('500')
+    }
+    expect(calls).toBe(1)
+    // 過了 2 秒：再試一次，仍失敗 → 這次要等 4 秒
+    clock = 2_100
+    await expect(seg()).rejects.toThrow('500')
+    expect(calls).toBe(2)
+    clock += 3_900
+    await expect(seg()).rejects.toThrow('500')
+    expect(calls).toBe(2)
+    clock += 200
+    ok = true
+    await expect(seg()).resolves.toBe('好了')
+    expect(calls).toBe(3)
+    // 成功後不再退避
+    await expect(seg()).resolves.toBe('好了')
+    expect(calls).toBe(4)
+  })
+
+  it('第十二輪 P3-4：設定錯誤（fatal，如 401）直接退避 60 秒；34 秒內只送一次', async () => {
+    let calls = 0
+    let clock = 0
+    const t = createCloudTranscriber(cloudStt(), async () => {
+      calls++
+      return { ok: false, error: '雲端語音 API 拒絕了金鑰（401）', fatal: true }
+    }, () => clock)
+    for (let s = 0; s < 34; s += 2) {
+      clock = s * 1000
+      await t.transcribe(new Float32Array(10), 'zh').catch(() => undefined)
+    }
+    expect(calls).toBe(1)
+    clock = 61_000
+    await t.transcribe(new Float32Array(10), 'zh').catch(() => undefined)
+    expect(calls).toBe(2)
   })
 })
