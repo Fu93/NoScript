@@ -35,6 +35,7 @@ export const BLOCKING_SPECS = [
   'smoke.spec.ts',
   'overlay-playback-stability.spec.ts',
   'overlay-long-script.spec.ts',
+  'overlay-giant-line.spec.ts',
   'overlay-chapter-landing.spec.ts',
   'overlay-edit-during-playback.spec.ts',
   'overlay-font-change-position.spec.ts',
