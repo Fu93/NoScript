@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { stripBom } from '@shared/stripBom'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { AppSettings, DEFAULT_SETTINGS, HOTKEY_REV, type StartupNotice } from '@shared/types'
@@ -77,7 +78,7 @@ const settingsFile = () => join(app.getPath('userData'), 'settings.json')
  * 展開的視窗」。
  */
 export function mergeLoadedSettings(raw: string): AppSettings {
-  const parsed: unknown = JSON.parse(raw)
+  const parsed: unknown = JSON.parse(stripBom(raw))
   // settings.json 的內容不是 JSON 物件(例如曾被寫進 'null')時丟錯,讓
   // loadSettings 走預設值:deepMerge 對非物件的 patch 是原樣回傳,若把 null
   // 帶進去,啟動載入經同一條 deepMerge 又是 null —— 每一次啟動都是 null,

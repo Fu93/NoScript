@@ -32,6 +32,7 @@ import { dismissUndoToasts } from './toast'
 import type { AppSettings, Script } from '@shared/types'
 import { validateSettingsPatch } from '@shared/settingsPatch'
 import { migrateLegacyHotkeys } from '@shared/hotkeyMigration'
+import { stripBom } from '@shared/stripBom'
 
 export const BACKUP_FORMAT = 'ai-teleprompter-backup'
 export const BACKUP_VERSION = 1
@@ -155,7 +156,7 @@ function assertValidScripts(rows: unknown[]): asserts rows is Script[] {
 export function parseBackup(text: string): BackupFile {
   let raw: unknown
   try {
-    raw = JSON.parse(text)
+    raw = JSON.parse(stripBom(text))
   } catch {
     throw new BackupError('這不是一個 JSON 檔。請確認選到的是真詞 ScriptZen 匯出的備份檔（ScriptZen-backup-*.json；改名前的 ai-teleprompter-backup-*.json 也可以）。')
   }

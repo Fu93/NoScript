@@ -382,3 +382,13 @@ describe('第十二輪 P2-1:有限但荒謬的浮層數值在載入與寫入時�
     }
   })
 })
+
+describe('BOM 容錯（第十二輪 P3-3）', () => {
+  it('帶 UTF-8 BOM 的 settings.json 照常載入（不是壞檔）', () => {
+    const raw = '\uFEFF' + JSON.stringify({ overlay: { fontSize: 41 } })
+    expect(mergeLoadedSettings(raw).overlay.fontSize).toBe(41)
+    const r = loadSettingsFrom(() => raw)
+    expect(r.fallback).toBeNull()
+    expect(r.settings.overlay.fontSize).toBe(41)
+  })
+})

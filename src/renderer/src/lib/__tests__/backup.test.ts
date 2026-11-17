@@ -420,3 +420,10 @@ describe('還原備份與「復原刪除」提示(第十二輪 P3-1)', () => {
     expect(useToasts.getState().items.some((t) => t.action?.kind === 'undo')).toBe(true)
   })
 })
+
+describe('parseBackup BOM 容錯（第十二輪 P3-3）', () => {
+  it('帶 UTF-8 BOM 的備份檔（記事本另存）可以匯入', () => {
+    const text = JSON.stringify({ format: 'ai-teleprompter-backup', version: 1, exportedAt: 1, counts: { scripts: 0 }, data: { scripts: [] } })
+    expect(() => parseBackup('\uFEFF' + text)).not.toThrow()
+  })
+})
