@@ -78,12 +78,13 @@ export function localDataFileTargets(dirs: LocalDataDirs, io: Pick<WipeIo, 'read
     { id: 'apiKeys', path: join(dirs.userData, 'keys.enc') }
   ]
   // 啟動時為損毀設定留下的救援副本可能含舊版明文金鑰；「刪除所有」必須一併清理。
-  // 原子寫入中途當機也可能留下同目錄暫存檔。只匹配 App 自己產生的名稱。
+  // keys.enc 損毀時啟動流程會改名成 keys.corrupt-<時間>.enc 保留（裡面仍是使用者的加密金鑰），
+  // 「刪除所有」同樣要清掉。原子寫入中途當機也可能留下同目錄暫存檔。只匹配 App 自己產生的名稱。
   try {
     for (const name of io.readdirSync(dirs.userData)) {
       if (/^settings\.corrupt-\d+\.json$/.test(name) || name === 'settings.json.tmp') {
         targets.push({ id: 'settings', path: join(dirs.userData, name) })
-      } else if (/^keys\.enc\.tmp-[0-9a-f-]{36}$/i.test(name)) {
+      } else if (/^keys\.enc\.tmp-[0-9a-f-]{36}$/i.test(name) || /^keys\.corrupt-\d+\.enc$/.test(name)) {
         targets.push({ id: 'apiKeys', path: join(dirs.userData, name) })
       }
     }

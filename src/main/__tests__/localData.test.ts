@@ -89,13 +89,16 @@ describe('localDataFileTargets —— 刪除範圍', () => {
     const oldSettings = seed('userData/settings.corrupt-1760000000000.json', '{"stt":{"cloud":{"apiKey":"legacy"}}}')
     const settingsTmp = seed('userData/settings.json.tmp', 'partial settings')
     const keyTmp = seed('userData/keys.enc.tmp-12345678-1234-1234-1234-123456789abc', 'partial cipher')
+    const keysCorrupt = seed('userData/keys.corrupt-1760000000000.enc', 'old cipher')
     const unrelated = seed('userData/settings.corrupt-not-ours.json', 'keep')
+    const unrelated2 = seed('userData/keys.corrupt-not-ours.enc', 'keep')
 
     const outcome = wipeMainLocalData({ userData, logDir })
     expect(outcome.ok).toBe(true)
     expect(outcome.removed.sort()).toEqual(['apiKeys', 'settings'])
-    for (const file of [oldSettings, settingsTmp, keyTmp]) expect(existsSync(file)).toBe(false)
+    for (const file of [oldSettings, settingsTmp, keyTmp, keysCorrupt]) expect(existsSync(file)).toBe(false)
     expect(readFileSync(unrelated, 'utf-8')).toBe('keep')
+    expect(readFileSync(unrelated2, 'utf-8')).toBe('keep')
   })
 
   it('日誌目錄不存在時不拋例外(全新安裝還沒寫過日誌)', () => {
