@@ -34,6 +34,9 @@ import { describeRecordingStartError, probeMediaPresence } from '../lib/recordin
 import { rendererPlatform } from '../lib/rendererPlatform'
 import { cleanScriptText } from '../lib/scriptText'
 
+/** 刪除鈕連點守衛的時間窗(毫秒),見 remove() */
+const DELETE_GUARD_MS = 700
+
 export default function Scripts({
   onDirtyChange,
   onGuardChange,
@@ -476,8 +479,15 @@ export default function Scripts({
    * 先做、給一個看得見的後悔窗口。快照取的是**畫面上的草稿**(含尚未存檔的修改):
    * 復原要回到「刪掉前一秒你看到的樣子」,不是回到上一次存檔。
    */
+  const lastRemoveAtRef = useRef(0)
   const remove = async (): Promise<void> => {
     if (selectedId == null) return
+    // 連點守衛(第十三輪 P1-2):垃圾桶連點兩下,第一下刪完會立刻選到下一份,第二下就把
+    // 那份也刪了(實測一次刪兩份)。一次「刪除」之後的 DELETE_GUARD_MS 內,按鈕不再受理 ——
+    // 真正想連刪兩份的人不會在 0.7 秒內做到,而誤觸的第二下一定在 0.3 秒內。
+    const now = Date.now()
+    if (now - lastRemoveAtRef.current < DELETE_GUARD_MS) return
+    lastRemoveAtRef.current = now
     const id = selectedId
     const stored = scripts.find((s) => s.id === id)
     const snapshot: Script = {
