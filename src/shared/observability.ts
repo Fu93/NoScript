@@ -68,6 +68,7 @@ export type EventName =
    */
   | 'overlay_click_through_released'
   | 'diagnostics_report_failed'
+  | 'diagnostics_bundle_failed'
   /** 使用者按「回報問題」(開啟預填 issue)失敗 */
   | 'issue_report_failed'
   /**

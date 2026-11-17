@@ -83,14 +83,14 @@
 
 **麥克風沒反應?** 到系統隱私設定允許本 App 使用麥克風,然後在總覽的「開始前檢查」按「重新檢查」。
 
-**回報問題時要附什麼?** 設定 → 「複製診斷報告」(版本、設定摘要、錯誤統計與最近事件,不含講稿內容與 API Key)。
+**回報問題時要附什麼?** 設定 → 「複製診斷報告」(版本、設定摘要、錯誤統計與最近事件,不含講稿內容與 API Key);要附日誌時按「匯出診斷包」存成 zip(另含系統與顯示器資訊、程式日誌;路徑與金鑰樣式已遮蔽,不含講稿)。實機測試步驟見 [docs/實機測試清單.md](docs/實機測試清單.md)。
 
 ## 開發
 
 ```bash
 npm install
 npm run dev          # 開發模式(熱更新)
-npm test             # 1787 單元測試(180 個檔案)
+npm test             # 1800 單元測試(183 個檔案)
 npm run lint         # ESLint(0 error;warning 上限由 eslint-baseline.json 釘死)
 npm run lint:baseline # 確認 warning 沒有超過 baseline(這條會擋合併)
 npm run test:e2e     # Playwright e2e 阻塞套件(需先 npm run build;與 CI 同一份清單)

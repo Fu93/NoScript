@@ -803,7 +803,7 @@ export default function SettingsPage({
       if (r.ok) toast.success(`診斷包已存好，並在資料夾中標示出來：${r.filePath ?? ''}。把這個 zip 寄給開發者即可。`)
       else if (r.error !== 'canceled') toast.error('診斷包沒有存成功。可以改用「開啟記錄資料夾」，把 main.log 附在回報裡。')
     } catch (err) {
-      reportError('匯出診斷包失敗', err, { event: 'diagnostics_report_failed' })
+      reportError('匯出診斷包失敗', err, { event: 'diagnostics_bundle_failed' })
       toast.info('可以改用「開啟記錄資料夾」，把 main.log 附在回報裡。')
     } finally {
       setExportingBundle(false)
@@ -1891,8 +1891,7 @@ export default function SettingsPage({
           </button>
         </div>
         <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-          main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。
-          要把問題寄給開發者，按「匯出診斷包」：會存成一個 zip（報告、系統與顯示器資訊、日誌），使用者資料夾路徑與金鑰樣式的字串已遮蔽，不含講稿內容。
+          main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。要把問題寄給開發者，按「匯出診斷包」：會存成一個 zip（報告、系統與顯示器資訊、日誌），使用者資料夾路徑與金鑰樣式的字串已遮蔽，不含講稿內容。
           <span className="mt-0.5 block text-ink-500">
             診斷報告只含版本、平台、設定旗標與錯誤碼——<strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。這是刻意的：報告唯一的傳遞方式是貼到公開的問題回報裡，寫進去的東西必須假設它會離開這台電腦。
           </span>
