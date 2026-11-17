@@ -1383,9 +1383,7 @@ export default function SettingsPage({
               所以「倍率 = 你會看到的尺寸」是精確的,不需要寫「約」。
               順帶把「下一個關鍵詞」會縮到幾字一起講:那是這個寬度下唯一會變的東西。 */}
           <div className="mt-1.5 text-[11px] text-ink-400">
-            收合成精簡列時的實際尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（無法用滑鼠拖曳改大小，這就是實際尺寸）；
-            只縮放列本身，字級與按鈕大小不變。
-            「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
+            收合成精簡列時的實際尺寸：{pillSizeOf(o.pillScale).w}×{pillSizeOf(o.pillScale).h}（無法用滑鼠拖曳改大小，這就是實際尺寸）；只縮放列本身，字級與按鈕大小不變。「下一個關鍵詞」在這個寬度下顯示 {pillKeywordCharsOf(pillSizeOf(o.pillScale).w)} 字。
           </div>
         </div>
         <div>
@@ -1487,8 +1485,7 @@ export default function SettingsPage({
             onChange={(v) => patchO({ columnChars: v > COLUMN_CHARS_MAX ? 0 : clampColumnChars(v) })}
           />
           <div className="text-[11px] text-ink-400" data-settings="chars-per-line">
-            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字（估計，依浮層寬度與字級換算）。
-            欄寬只作用在「連續捲動」；窄一點可以減少視線左右掃動，英文資料常建議每行 5–8 個詞，中文沒有現成的標準，請自己試。
+            目前連續捲動每行約 {scrollLayout({ width: o.width, fontSize: o.fontSize, lineHeight: o.lineHeight, columnChars: o.columnChars }).charsPerLine} 字（估計，依浮層寬度與字級換算）。欄寬只作用在「連續捲動」；窄一點可以減少視線左右掃動，英文資料常建議每行 5–8 個詞，中文沒有現成的標準，請自己試。
           </div>
         </div>
         {/* 說明文字來自 lib/clickThroughCopy(與浮層底欄、狀態點 title 同一份)——
@@ -1508,8 +1505,7 @@ export default function SettingsPage({
             className="rounded-lg border border-bad-500/40 bg-bad-100 px-3 py-2 text-xs text-bad-600"
           >
             <span className="font-semibold">現在開穿透就只剩主視窗這條路。</span>
-            「顯示 / 隱藏浮層」與「隱藏浮層」兩顆熱鍵都被其他程式佔走（見下面的「快速鍵」區塊），而浮層一旦穿透就收不到任何點擊 ——
-            要取回滑鼠得回到主視窗：總覽頁的「提詞」按鈕，或這一頁的那顆開關。請先把其中一顆熱鍵改成沒有被佔用的組合。
+            「顯示 / 隱藏浮層」與「隱藏浮層」兩顆熱鍵都被其他程式佔走（見下面的「快速鍵」區塊），而浮層一旦穿透就收不到任何點擊 ——要取回滑鼠得回到主視窗：總覽頁的「提詞」按鈕，或這一頁的那顆開關。請先把其中一顆熱鍵改成沒有被佔用的組合。
           </div>
         )}
         <Switch label="永遠置頂" checked={o.alwaysOnTop} onChange={(v) => patchO({ alwaysOnTop: v })} />        </AdvancedGroup>
@@ -1868,8 +1864,7 @@ export default function SettingsPage({
         <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
           main.log 記錄啟動、未捕捉例外、結構化錯誤碼與前端錯誤（輪替保留 3 檔）。
           <span className="mt-0.5 block text-ink-500">
-            診斷報告只含版本、平台、設定旗標與錯誤碼——<strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。
-            這是刻意的：報告唯一的傳遞方式是貼到公開的問題回報裡，寫進去的東西必須假設它會離開這台電腦。
+            診斷報告只含版本、平台、設定旗標與錯誤碼——<strong className="text-ink-400">不含講稿內容與 API 金鑰</strong>。這是刻意的：報告唯一的傳遞方式是貼到公開的問題回報裡，寫進去的東西必須假設它會離開這台電腦。
           </span>
         </div>
         {/*
@@ -1891,8 +1886,7 @@ export default function SettingsPage({
         <div className="border-t border-rule pt-3.5">
           <div className="text-xs font-semibold text-ink-300">刪除所有本機資料</div>
           <div className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-            把這台電腦上的講稿、校準結果、設定與 API 金鑰全部刪除。
-            資料只存在這台電腦上，所以刪掉之後沒有地方可以救回來——需要留的話，請先用上面的「匯出備份」存一份。
+            把這台電腦上的講稿、校準結果、設定與 API 金鑰全部刪除。資料只存在這台電腦上，所以刪掉之後沒有地方可以救回來——需要留的話，請先用上面的「匯出備份」存一份。
             <span className="mt-0.5 block text-ink-500">
               刪完 App 會自動重新啟動。已經匯出的備份檔、你存到硬碟的錄影檔不受影響。
             </span>

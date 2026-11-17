@@ -1798,8 +1798,7 @@ export default function Scripts({
               >
                 <Info size={13} className="mt-0.5 shrink-0 text-ink-500" />
                 <span>
-                  還沒有內容 ——「開始提詞」與「錄影提詞」要有一份寫了內容的講稿才能按。
-                  在下方輸入，或按左上角的資料夾圖示匯入 Word、PowerPoint、PDF、字幕檔、Markdown 或純文字。
+                  還沒有內容 ——「開始提詞」與「錄影提詞」要有一份寫了內容的講稿才能按。在下方輸入，或按左上角的資料夾圖示匯入 Word、PowerPoint、PDF、字幕檔、Markdown 或純文字。
                 </span>
               </div>
             )}

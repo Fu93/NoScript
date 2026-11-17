@@ -358,8 +358,16 @@ describe('第十輪:settings.json 的寫入/退出/載入三條路', () => {
     it('首次啟動(沒有 settings.json)不產生備份', () => {
       const dir = freshDir()
       loadSettings()
-      consumeSettingsLoadFallback()
+      expect(consumeSettingsLoadFallback(), '第十四輪:首次啟動不是「讀取失敗」,不該留 WARN').toBeNull()
       expect(readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))).toHaveLength(0)
+    })
+
+    it('檔案存在但壞了:仍然記錄回退原因並備份原檔', () => {
+      const dir = freshDir()
+      writeFileSync(join(dir, 'settings.json'), '{ 半截', 'utf-8')
+      loadSettings()
+      expect(consumeSettingsLoadFallback()).toContain('settings.json 讀取失敗')
+      expect(readdirSync(dir).filter((f) => f.startsWith('settings.corrupt-'))).toHaveLength(1)
     })
   })
 })

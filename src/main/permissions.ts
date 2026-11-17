@@ -61,7 +61,12 @@ export const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set([
   // 麥克風(語音跟讀、錄影提詞)與相機(眼距校準)
   'media',
   // 「複製」鈕寫入剪貼簿(寫入專用;讀取仍被拒,見上面)
-  'clipboard-sanitized-write'
+  'clipboard-sanitized-write',
+  // 持久儲存(第十四輪):bootstrap.ts 啟動時 navigator.storage.persist() 向使用者代理申請,
+  // 目的是讓只存在 IndexedDB 的講稿不被磁碟壓力下的 LRU 靜默撤除。以前這項不在名單上 ——
+  // 申請永遠被我們自己拒絕(而且每次啟動在主日誌留一行 WARN),那道保護從來沒生效過。
+  // 仍受來源檢查約束:只有本 app 自己的頁面能拿到。
+  'persistent-storage'
 ])
 
 /**

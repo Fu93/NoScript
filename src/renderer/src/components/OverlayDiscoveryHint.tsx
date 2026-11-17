@@ -55,7 +55,7 @@ export function OverlayDiscoveryHint(): JSX.Element | null {
       <Eye size={14} className="shrink-0 text-ink-300" />
       <span className="min-w-0 flex-1">
         提詞<b>浮層</b>是另一個浮在螢幕上的小視窗。按 <kbd className="rounded bg-ink-800 px-1.5 py-0.5">{key}</kbd> 顯示 / 隱藏，
-        或到「提詞講稿」按「開始提詞」。
+        {'或到「提詞講稿」按「開始提詞」。'}
       </span>
       <button className="btn-primary shrink-0 text-xs" onClick={() => void window.api.overlayToggle()}>
         <Eye size={13} /> {overlayVisible ? '關閉浮層' : '顯示浮層'}

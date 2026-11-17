@@ -1281,8 +1281,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               data-testid="no-face-hint"
               className="rounded-lg border border-warn-600/40 px-3 py-2 text-xs text-warn-600"
             >
-              還是沒偵測到人臉。請正對鏡頭、讓臉部有足夠的光線（避免背光、不要只開螢幕光）。
-              不想等的話，可以直接在下方「手動輸入距離」。
+              還是沒偵測到人臉。請正對鏡頭、讓臉部有足夠的光線（避免背光、不要只開螢幕光）。不想等的話，可以直接在下方「手動輸入距離」。
             </div>
           )}
           {cameraOn && poseOffAxis && (
@@ -1326,8 +1325,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               <div className="mb-2 text-[11px] text-ink-400" data-testid="distance-crosscheck">
                 多路徑交叉驗證(信心：{CONFIDENCE_LABEL[crossCheck.confidence]}):
                 {crossCheck.routes.map((r) => ` ${r.label} → ${r.cm.toFixed(0)} cm`).join('；')}。
-                綜合約 {crossCheck.meanCm.toFixed(0)} ± {crossCheck.errCm.toFixed(0)} cm（估計）。
-                視角 {hfovRef.current.toFixed(0)}°【{hfovSource === 'track' ? '相機回報' : '假設'}】
+                綜合約 {crossCheck.meanCm.toFixed(0)} ± {crossCheck.errCm.toFixed(0)} cm（估計）。視角 {hfovRef.current.toFixed(0)}°【{hfovSource === 'track' ? '相機回報' : '假設'}】
                 {hfovSource === 'assumed' ? '——視角錯誤會讓各路徑同比例偏移，交叉驗證抓不到。' : '。'}
                 {crossCheck.advice && <span className="text-warn" data-testid="distance-crosscheck-advice"> {crossCheck.advice}</span>}
               </div>
@@ -1534,8 +1532,7 @@ export default function Calibration({ onDone }: { onDone: () => void }): JSX.Ele
               大小、一次性、之後離線,與「沒有網路」的退出條(跳過 + 設定可換 tiny)。 */}
           {!recording && rateResult == null && (
             <p className="text-[11px] leading-relaxed text-ink-400">
-              首次朗讀前會先下載語音模型（約 {Math.round(WHISPER_MODELS[modelKey].bytes / 1024 / 1024)}MB，只需一次，之後完全離線）；
-              沒有網路或不想等，可以「跳過語速量測」，之後可在設定改用更小的模型。
+              首次朗讀前會先下載語音模型（約 {Math.round(WHISPER_MODELS[modelKey].bytes / 1024 / 1024)}MB，只需一次，之後完全離線）；沒有網路或不想等，可以「跳過語速量測」，之後可在設定改用更小的模型。
             </p>
           )}
           <div className="flex gap-2">
