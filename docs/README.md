@@ -9,6 +9,7 @@
 | [PLATFORMS.md](PLATFORMS.md) | 平台支援矩陣、簽章/公證、CI |
 | [CAPTURE_COMPATIBILITY.md](CAPTURE_COMPATIBILITY.md) | 各錄影/會議軟體對「擷取隱形」的相容性(Windows 可靠、macOS 盡力而為,含 Beta 私有 API 說明,未在 Mac 驗證) |
 | [MAC_VERIFICATION_CHECKLIST.md](MAC_VERIFICATION_CHECKLIST.md) | 有 Mac 的人可以照著做的真機驗證步驟與回報範本 |
+| [實機測試清單.md](實機測試清單.md) | Windows 實機測試的 16 項步驟、預期結果與回報方式（含「匯出診斷包」） |
 | [RELEASE_ROLLBACK.md](RELEASE_ROLLBACK.md) | 壞版本怎麼撤回 |
 | [UPGRADE_BLOCKED.md](UPGRADE_BLOCKED.md) | 被上游阻塞的依賴升級 |
 | [POLISH_RESEARCH.md](POLISH_RESEARCH.md)、[research/](research/) | 打磨階段的研究筆記 |
