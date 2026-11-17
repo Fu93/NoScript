@@ -11,4 +11,6 @@ paths = [
   '''src/main/__tests__/outboundFetchGuard\.test\.ts''',
   '''src/shared/observability\.ts''',
   '''e2e/settings-persistence\.spec\.ts''',
+  '''e2e/diagnostics-bundle\.spec\.ts''',
+  '''src/main/__tests__/diagnosticsBundle\.test\.ts''',
 ]
