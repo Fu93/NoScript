@@ -3,6 +3,7 @@
  * 只讀文字層,不做 OCR:掃描檔(沒有文字層)會明確告知。
  * 上限:檔案 25MB、400 頁、抽出文字 1,000,000 字;加密檔回 encrypted。
  */
+import { assemblePdfText, type PdfPageText } from './pdfLayout'
 import { ImportError, MAX_CONTAINER_BYTES, MAX_EXTRACTED_CHARS, MAX_PDF_PAGES } from './limits'
 
 /** PDF 讀不出來時的下一步(兩種 corrupt 共用) */
@@ -41,29 +42,40 @@ export async function pdfToText(data: Uint8Array): Promise<PdfResult> {
   try {
     if (doc.numPages > MAX_PDF_PAGES)
       throw new ImportError('too-many-pages', `這份 PDF 有 ${doc.numPages} 頁，超過上限 ${MAX_PDF_PAGES} 頁。講稿通常不需要這麼長，請拆分後再匯入。`)
-    let out = ''
+    const pages: PdfPageText[] = []
+    let total = 0
     let truncated = false
     for (let i = 1; i <= doc.numPages; i++) {
       // 單頁即時檢查,不等整頁累加完:getTextContent() 會把整頁的文字項一次性
       // 建進記憶體,pdfjs worker 端的 inflate 對惡意/損毀檔沒有等價於 zip 炸彈
       // 四重檢查的防線(見 ooxml.ts)—— 上限檢查每多晚一行,就多餵它一行。
       // (worker 端單頁內部的膨脹仍無法完全約束,這裡收的是「我們這一側」的界。)
-      if (out.length > MAX_EXTRACTED_CHARS) {
-        out = out.slice(0, MAX_EXTRACTED_CHARS)
+      if (total > MAX_EXTRACTED_CHARS) {
         truncated = true
         break
       }
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
-      let line = ''
+      const items: PdfPageText['items'] = []
       for (const it of content.items) {
         if (!('str' in it)) continue
-        line += it.str
-        if (it.hasEOL) line += '\n'
+        total += it.str.length
+        const t = it.transform as number[]
+        items.push({
+          str: it.str,
+          x: t[4],
+          y: t[5],
+          height: it.height,
+          width: it.width,
+          upright: Math.abs(t[1]) < 0.01 && Math.abs(t[2]) < 0.01,
+          hasEOL: it.hasEOL
+        })
       }
-      out += line.trim() + '\n\n'
+      pages.push({ height: page.view[3] - page.view[1], items })
       page.cleanup()
     }
+    // 版面整理(行內依 x 排序、濾掉重複的頁首／頁尾與頁碼)見 pdfLayout.ts
+    let out = assemblePdfText(pages)
     if (out.length > MAX_EXTRACTED_CHARS) {
       out = out.slice(0, MAX_EXTRACTED_CHARS)
       truncated = true

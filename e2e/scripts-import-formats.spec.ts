@@ -5,6 +5,8 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { zipSync, strToU8 } from 'fflate'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { launchApp } from './helpers/launch'
 import { e2eEnv } from './helpers/env'
 import { evidenceDir } from './helpers/evidence'
@@ -112,6 +114,47 @@ test('匯入：損毀的 docx 與 zip 炸彈，給明確錯誤而且不開編輯
     await input.setInputFiles({ name: '炸彈.docx', mimeType: 'application/octet-stream', buffer: bomb })
     await expect(main.locator('text=/壓縮結構異常/').first()).toBeVisible({ timeout: 10_000 })
     await expect(main.locator('[data-import-preview]')).toHaveCount(0)
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+})
+test('匯入（第十二輪 P2-4／P2-5）：真實 PDF 的頁首頁尾被濾掉、cp1252／Shift-JIS 不亂碼、二進位改名 .txt 被拒絕', async () => {
+  test.setTimeout(120_000)
+  const { app, main } = await launchApp(e2eEnv({ audit: true }))
+  try {
+    await openScripts(main)
+    const input = main.locator('input[type=file]')
+    const dlg = main.locator('[data-import-preview]')
+    const fx = (n: string): Buffer => readFileSync(join(__dirname, 'fixtures', n))
+
+    // LibreOffice 輸出的 3 頁 PDF：每頁有頁首「ACME 內部資料｜講稿草稿 v3」與頁尾「機密 — 請勿外流」
+    await input.setInputFiles({ name: '含頁首頁尾.pdf', mimeType: 'application/pdf', buffer: fx('header-footer.pdf') })
+    await expect(dlg).toBeVisible({ timeout: 20_000 })
+    const text = await dlg.locator('[data-import-text]').innerText()
+    expect(text).toContain('這是講稿的正文')
+    expect(text).not.toContain('ACME')
+    expect(text).not.toContain('機密')
+    expect(text).not.toContain('請勿外流')
+    await dlg.getByRole('button', { name: '取消', exact: true }).click()
+
+    // Windows「ANSI」英文稿：彎引號、破折號、重音字
+    await input.setInputFiles({ name: 'english.txt', mimeType: 'text/plain', buffer: fx('cp1252-english.txt') })
+    await expect(dlg).toBeVisible()
+    await expect(dlg.locator('[data-import-encoding]')).toContainText('Windows-1252')
+    await expect(dlg.locator('[data-import-text]')).toContainText('“Hello”, she said — it’s the café’s')
+    await dlg.getByRole('button', { name: '取消', exact: true }).click()
+
+    // Shift-JIS 日文稿
+    await input.setInputFiles({ name: 'japanese.txt', mimeType: 'text/plain', buffer: fx('shift-jis.txt') })
+    await expect(dlg).toBeVisible()
+    await expect(dlg.locator('[data-import-encoding]')).toContainText('Shift-JIS')
+    await expect(dlg.locator('[data-import-text]')).toContainText('皆さんこんにちは')
+    await dlg.getByRole('button', { name: '取消', exact: true }).click()
+
+    // 二進位檔（這裡用 docx 的 zip 位元組）改名成 .txt：明確拒絕，不開預覽
+    await input.setInputFiles({ name: '假文字.txt', mimeType: 'text/plain', buffer: docx() })
+    await expect(main.locator('.toast-item', { hasText: '無法匯入「假文字.txt」：這個檔案看起來不是文字檔' }).first()).toBeVisible({ timeout: 5_000 })
+    await expect(dlg).toHaveCount(0)
   } finally {
     await app.close().catch(() => undefined)
   }
