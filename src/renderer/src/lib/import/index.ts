@@ -5,7 +5,7 @@
 import { decodeText, encodingLabel, isGuessedEncoding, looksBinary, type DetectedEncoding } from './encoding'
 import { cleanScriptText } from '../scriptText'
 import { stripSubtitles } from './subtitles'
-import { htmlToText, rtfToText } from './markup'
+import { htmlToText, markdownToText, rtfToText } from './markup'
 import { docxToText, pptxToText } from './ooxml'
 import { pdfToText } from './pdf'
 import { parseChapters, type Chapter } from './chapters'
@@ -83,6 +83,7 @@ export async function buildImportPreview(name: string, bytes: Uint8Array): Promi
     if (!encoding.startsWith('utf-16') && looksBinary(bytes))
       throw new ImportError('corrupt', '這個檔案看起來不是文字檔（裡面有大量無法顯示的控制字元），可能是 Word、PDF 或圖片被改了副檔名。請用原本的程式開啟，另存成 .txt、.docx 或 .pdf 後再匯入。')
     if (format === 'srt' || format === 'vtt') text = stripSubtitles(text)
+    else if (format === 'md') text = markdownToText(text)
     else if (format === 'html') text = htmlToText(text)
     else if (format === 'rtf') text = rtfToText(text)
     if (isGuessedEncoding(encoding) && encoding) warnings.push(`這個檔案不是 UTF-8，已依內容判斷為 ${encodingLabel(encoding)}。如果有亂碼，請在原程式另存成 UTF-8。`)
