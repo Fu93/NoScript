@@ -4,6 +4,9 @@ import { pickExpandedForCompact, pickExpandedForLens, planExitLens } from '../li
 import type { AppSettings } from '@shared/types'
 import { clampPillScale, LENS_SIZE, PILL_SIZE, pillRadiusOf, pillSizeOf } from '@shared/overlayShapes'
 
+/** 形態旗標寫入的選項：後面緊接尺寸動畫，視窗尺寸由彈簧每幀接手（見 main 的 applyOverlayWindowSettings keepSize） */
+const MORPH_PATCH = { morph: true } as const
+
 /** 進入藥丸/貼鏡模式前的視窗尺寸(morph 動畫的還原基準;module-level 供切頁保留) */
 const expandedSize = { current: null as { w: number; h: number } | null }
 const lensPrevSize = { current: null as { w: number | null; h: number | null } | null }
@@ -22,7 +25,8 @@ const lensPrevSize = { current: null as { w: number | null; h: number | null } |
 export { PILL_SIZE, LENS_SIZE }
 
 export interface UseMorphParams {
-  patchOverlay: (patch: Partial<AppSettings['overlay']>) => Promise<void>
+  /** opts.morph：這次寫入緊接著會有一段尺寸動畫，main 不要先一步把視窗跳到新形態的尺寸 */
+  patchOverlay: (patch: Partial<AppSettings['overlay']>, opts?: { morph?: boolean }) => Promise<void>
 }
 
 export interface UseMorphResult {
@@ -238,7 +242,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
       expandedSize.current = expanded
       // 藥丸要多大由設定的 pillScale 決定(0.8×–1.3×),不是常數 —— 見 overlayShapes.ts
       const pill = pillSizeOf(o.pillScale)
-      void patchOverlay({ compact: true })
+      void patchOverlay({ compact: true }, MORPH_PATCH)
       morphSize(pill.w, pill.h, false, expanded, true, false, o.pillScale)
     },
     [patchOverlay, morphSize]
@@ -246,7 +250,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
 
   const exitCompact = useCallback((): void => {
     const size = expandedSize.current ?? settledSizeRef.current ?? { w: 720, h: 260 }
-    void patchOverlay({ compact: false })
+    void patchOverlay({ compact: false }, MORPH_PATCH)
     morphSize(size.w, size.h, true, size, false, true)
   }, [patchOverlay, morphSize])
 
@@ -254,7 +258,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
     (o: AppSettings['overlay']): void => {
       const expanded = pickExpandedForLens(settledSizeRef.current, expandedSize.current, o)
       lensPrevSize.current = expanded
-      void patchOverlay({ lensMode: true, compact: false })
+      void patchOverlay({ lensMode: true, compact: false }, MORPH_PATCH)
       morphSize(LENS_SIZE.w, LENS_SIZE.h, false, expanded, false, o.compact, o.pillScale)
       // 凝視錨點的自動停靠**不在這裡**:它搬到呼叫端(OverlayApp 的貼鏡鈕)——
       // 「磁吸」的兌現沒有變,但退回(未鎖定/螢幕已拔)必須對使用者說一句話,
@@ -270,7 +274,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
       const plan = planExitLens(lensPrevSize.current)
       if (plan.kind === 'pill') {
         const pill = pillSizeOf(pillScaleRef.current)
-        void patchOverlay({ lensMode: false, compact: true })
+        void patchOverlay({ lensMode: false, compact: true }, MORPH_PATCH)
         // settleSize 是「之後展開要還原的尺寸」:必須是**使用者設定的展開尺寸**,
         // 不能硬編 720×260 —— 那會污染 settledSizeRef,「啟動即貼鏡 → 退成藥丸 →
         // 展開」這條序列會展開成預設尺寸(expandedSize 只在 enterCompact 賦值,
@@ -280,7 +284,7 @@ export function useMorph(params: UseMorphParams): UseMorphResult {
         return
       }
       const size = plan.size
-      void patchOverlay({ lensMode: false })
+      void patchOverlay({ lensMode: false }, MORPH_PATCH)
       morphSize(size.w, size.h, true, size, false, false)
     },
     [patchOverlay, morphSize],
