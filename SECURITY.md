@@ -1,6 +1,14 @@
-# 安全政策
+# Security Policy / 安全政策
 
-本專案目前是私有倉庫、僅供個人使用與測試，沒有公開發行版。
+## Reporting a Vulnerability
+
+Please **do not** post vulnerability details, API keys, transcripts, or personal files in public Issues or Pull Requests.
+
+- Use GitHub's private reporting channel: **Security → Report a vulnerability** (if enabled), or contact the repository owner (`Fu93`) directly.
+- Include the app version (`package.json`), operating system, reproduction steps, and impact scope.
+- Supported versions: latest `master` branch only.
+
+---
 
 ## 回報安全問題
 

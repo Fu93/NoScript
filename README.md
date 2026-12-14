@@ -1,3 +1,88 @@
+<div align="center">
+
+**🌐 [English](#scriptzen-noscript) · [繁體中文](#真詞-scriptzen)**
+
+</div>
+
+---
+
+# ScriptZen (NoScript)
+
+> Formerly **AI Teleprompter**. Renamed without moving local data: settings and scripts remain in `%APPDATA%\ai-teleprompter` so upgrades from earlier versions carry over cleanly.
+
+A local-first desktop teleprompter built for **screen-recording creators** (tutorials, livestreams, vlogs, unboxings) and **students presenting or recording coursework**. Your script floats above other windows and follows your voice, while remaining hidden from screen captures and screen shares on supported platforms.
+
+- **Teleprompter overlay:** Always-on-top translucent overlay with continuous scroll, phrase-by-phrase, word-level highlight, bullet points, and near-camera mirror mode. Adjust font size, line height, letter spacing, column width, reading guide, timed scroll (auto-paced from target duration), click-through mode, pill bar, or compact lens window.
+- **Voice-following:** Uses local Whisper offline and free by default to track where you are speaking and scroll automatically, with an option to connect your own OpenAI-compatible endpoint.
+- **Teleprompter recording:** Record video while reading your script. Video chunks flush to disk continuously so a crash or power cut will not wipe the whole take, with one-click offline SRT transcript export via local Whisper.
+- **Personal calibration:** Measure viewing distance and speaking pace to auto-tune font size, scroll speed, and safe margins.
+- **Local backup & undo:** Export or restore scripts and settings from a single file in Settings, with a 10-second undo window after deleting a script.
+- **Multi-format import:** Paste or import `txt`, `md`, `docx`, `srt`, `vtt`, `pptx`, `pdf`, `rtf`, or `html` with section navigation and Markdown export.
+- **Pre-flight check:** One-click check before recording covering script, microphone, camera, font size, overlay placement, capture-exclusion status, and disk space.
+- **Pre-share simulation test:** Captures thumbnails across all connected displays (putting the overlay's display first) so you can visually verify the overlay does not appear in captured frames before going live.
+
+![Teleprompter overlay (continuous scroll)](docs/screenshots/06-overlay-scroll.png)
+![Compact pill mode](docs/screenshots/10-overlay-pill.png)
+![Dashboard overview](docs/screenshots/01-dashboard.png)
+
+## Platform Support & Limits (Please Read First)
+
+| Platform | Status |
+| :--- | :--- |
+| **Windows 10 22H2 / Windows 11** | Primary supported platform (unit tests, Playwright E2E suite, and CI installer smoke test). Uses OS-level window capture exclusion (`WDA_EXCLUDEFROMCAPTURE`, Win10 2004+). Designed to work reliably with most conferencing, recording, and screen-sharing apps, though not every third-party app has been tested individually. Always run a 10-second test recording beforehand. Exceptions include filming the screen with a physical camera and certain hardware capture-card mirror outputs. |
+| **macOS (Apple Silicon / Intel)** | **Best-effort, not verified on physical Mac hardware.** DMG builds are produced in CI only. OS support for capture exclusion is limited: **macOS 15+ ScreenCaptureKit captures may still record the overlay**. A disabled-by-default **Beta** toggle in Mac settings ("Advanced capture exclusion (private API)") calls private macOS APIs, is unverified on real hardware, may break across OS updates, and is omitted from Mac App Store builds. |
+| **Linux** | Capture exclusion is not supported. |
+
+**Honest recommendation:** On any platform, do a 10-second test recording in your actual capture or meeting app before going live, or place the teleprompter on a second display. Details are documented in [docs/CAPTURE_COMPATIBILITY.md](docs/CAPTURE_COMPATIBILITY.md), [docs/PLATFORMS.md](docs/PLATFORMS.md), and [docs/MAC_VERIFICATION_CHECKLIST.md](docs/MAC_VERIFICATION_CHECKLIST.md).
+
+## System Requirements & Installation
+
+- **Windows 10 22H2 or Windows 11** (capture exclusion requires Win10 2004+; unsupported builds fall back with a clear notice)
+- **macOS (arm64 / x64)**: see platform caveats above
+- Local voice-following downloads the Whisper base model once (~145 MB) on first use, then runs offline
+
+Build installers locally from source:
+
+```bash
+npm install
+npm run dist
+```
+
+This generates platform installers (`ScriptZen-Setup-x.x.x-x64.exe` / `ScriptZen-Portable-x.x.x-x64.exe` on Windows, or `.dmg` on macOS). Installers are currently unsigned to avoid certificate costs, so Windows SmartScreen or macOS Gatekeeper may show an unrecognized-publisher prompt; you can inspect the source and build locally with `npm run dist`.
+
+## Privacy by Design
+
+**Your data stays on your machine by default.** There are no user accounts, no cloud sync, and zero analytics or telemetry in the codebase. Full policy: [PRIVACY.md](PRIVACY.md).
+
+- **Scripts:** Stored locally in IndexedDB.
+- **Settings:** `%APPDATA%\ai-teleprompter\settings.json` (`~/Library/Application Support/ai-teleprompter` on macOS).
+- **Optional cloud STT API keys:** Encrypted via OS `safeStorage` (Windows DPAPI / macOS Keychain) in `keys.enc`.
+- **Network calls only happen for:** (1) first-time local Whisper model download from Hugging Face (and transformers.js runtime assets), (2) optional user-configured OpenAI-compatible cloud STT over HTTPS (off by default), and (3) opening a bug-report URL in your browser when clicked (diagnostic summaries stay local on your clipboard or exported zip until you choose to share them).
+
+## Development & Verification
+
+```bash
+npm install
+npm run dev               # Development mode (hot reload)
+npm test                  # 1800 unit tests across 183 files
+npm run lint              # ESLint (0 errors; warning cap locked in eslint-baseline.json)
+npm run lint:baseline     # Fails if warnings exceed baseline
+npm run test:e2e          # Blocking Playwright E2E suite (requires npm run build)
+npm run test:e2e:advisory # Non-blocking advisory E2E suite (reasons in e2e/manifest.mjs)
+npm run release           # Release gate: build, lint, typecheck, unit, 6 audits, E2E
+npm run dist              # Build platform installer
+```
+
+Tech stack: Electron 44, React 19, TypeScript, Tailwind CSS 4, `transformers.js` (Whisper WebGPU), Dexie, Vitest, and Playwright.
+
+## License & Attribution
+
+Licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Fu93`). Third-party notices are tracked in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and verified against an allowlist via `npm run notices:check`.
+
+See the Traditional Chinese section below for detailed provenance notes on internal files ported from `flowprompt-v3` and model license verification items.
+
+---
+
 # 真詞 ScriptZen
 
 > 原名「AI 提詞機」。改名不搬資料:設定與講稿仍在 `%APPDATA%\ai-teleprompter`,從舊版升級直接沿用。
@@ -35,7 +120,7 @@
 
 ## 安裝
 
-本專案是**私有倉庫、不公開發佈**。安裝檔來自私有倉庫的 draft Release 或 CI 的 workflow artifacts(`.github/workflows/release.yml`),也可以自己 `npm run dist` 建置。檔名如下:
+本專案以 MIT 授權公開原始碼；未另外發佈預編譯安裝檔時，可由 CI 的 workflow artifacts(`.github/workflows/release.yml`)取得或自行 `npm run dist` 建置。檔名如下:
 
 - Windows:`ScriptZen-Setup-x.x.x-x64.exe`(安裝版)或 `ScriptZen-Portable-x.x.x-x64.exe`(免安裝)
 - macOS(未實機驗證):`ScriptZen-x.x.x-arm64.dmg` / `-x64.dmg`
@@ -70,7 +155,7 @@
 
 1. **本機語音辨識的模型下載**:首次使用時從 Hugging Face 下載 Whisper 模型並快取在本機;辨識所需的執行元件依 transformers.js 的預設行為,可能從 jsDelivr CDN 取得(此點未逐一驗證,見 [docs/PRODUCTIZATION_GAPS.md](docs/PRODUCTIZATION_GAPS.md) 的相關說明)。下載完成後辨識在本機進行,錄音不會離開電腦。
 2. **雲端語音辨識(選用,預設關)**:只有你填了 API 位址並選擇雲端引擎,才會把**錄音內容與你的 API Key**送到**你自己指定的**端點。公網位址必須用 `https://`;只有本機與區網位址可以用 `http://`。App 不會跟隨該服務的轉址。
-3. **自動更新**:目前**未設定更新來源**(倉庫私有、`electron-builder.yml` 的 `publish` 為 `null`),安裝版不會自動更新;更新安裝檔需手動取得。
+3. **自動更新**:目前**未設定更新來源**(`electron-builder.yml` 的 `publish` 為 `null`),安裝版不會自動更新;更新安裝檔需手動取得。
 4. **回報問題**:設定頁的「回報問題」會把網址交給你的瀏覽器開啟(診斷內容走剪貼簿,不會自動送出)。
 
 想徹底清除:設定 → 「疑難排解」→「刪除所有本機資料」。解除安裝程式不會刪除 `%APPDATA%` 下的資料(設計如此);錄影檔存放在你選的儲存位置(預設「影片/ScriptZen」),同樣不隨解除安裝刪除,請自行管理。
