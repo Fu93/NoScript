@@ -1,7 +1,7 @@
 {
   "name": "ai-teleprompter",
   "version": "0.3.0-rc.1",
-  "description": "真詞 ScriptZen — 提詞浮層 / 語音跟讀 / 錄影提詞",
+  "description": "ScriptZen (NoScript): local-first desktop teleprompter hidden from screen capture with offline Whisper voice sync",
   "main": "./out/main/index.js",
   "author": "Fu93",
   "license": "MIT",

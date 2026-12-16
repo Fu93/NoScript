@@ -18,4 +18,4 @@
 
 下列文件是當時的稽核/設計/規劃紀錄,**原文保留**,因為它們記錄的是「為什麼這樣修」。2026-10-15 產品範圍縮小為純提詞機,已移除錄音轉錄、練習教練、雙軌轉錄與 AI 助理;這些文件裡凡是提到那些功能(會議、練習、面試場景等)的句子都是歷史,**不要當作現在的功能或定位**。
 
-[UX_FINDINGS.md](UX_FINDINGS.md) · [PRODUCTIZATION_GAPS.md](PRODUCTIZATION_GAPS.md) · [DESIGN_RESEARCH.md](DESIGN_RESEARCH.md) · [AUDIT_BLINDSPOTS.md](AUDIT_BLINDSPOTS.md) · [UI_REDESIGN.md](UI_REDESIGN.md) · [FLOWPROMPT_ROADMAP_REVIEW.md](FLOWPROMPT_ROADMAP_REVIEW.md) · [archive/](archive/) · plan-*.md · audit-*.md
+[DESIGN_RESEARCH.md](DESIGN_RESEARCH.md) · [UI_REDESIGN.md](UI_REDESIGN.md) · [archive/](archive/) · plan-*.md · audit-*.md
